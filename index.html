@@ -1,0 +1,171 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="description" content="항도중학교 바이브 코딩 작품 전시관">
+<title>항도중학교 바이브 코딩 작품 전시관</title>
+<style>
+  :root {
+    --ink: #182235; --muted: #667085; --line: #e6eaf0;
+    --primary: #4257d6; --primary-soft: #eef0ff; --bg: #f5f7fb; --white: #fff;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: "Pretendard","Noto Sans KR","Malgun Gothic",sans-serif; color: var(--ink); background: var(--bg); }
+  .hero { padding: 54px 20px 42px; color: white; text-align: center; background: linear-gradient(135deg,#25356f,#5367df 58%,#7b69d9); }
+  .eyebrow { margin: 0 0 12px; font-size: 13px; font-weight: 700; letter-spacing: .16em; opacity: .82; }
+  h1 { margin: 0; font-size: clamp(27px,5vw,42px); letter-spacing: -.04em; }
+  .hero p { margin: 13px 0 0; color: #e7eaff; font-size: 15px; }
+  .wrap { width: min(1080px,calc(100% - 32px)); margin: 0 auto; }
+  .summary { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; margin: 26px 0 18px; }
+  .summary strong { font-size: 16px; }
+  .count { color: var(--muted); font-size: 14px; }
+  .tabs { display: flex; gap: 9px; margin: 20px 0 22px; flex-wrap: wrap; }
+  .tab { border: 1px solid var(--line); background: var(--white); color: #465064; border-radius: 999px; padding: 11px 19px; font-size: 14px; font-weight: 700; cursor: pointer; transition: .18s; }
+  .tab[aria-selected="true"] { background: var(--primary); border-color: var(--primary); color: white; box-shadow: 0 5px 14px #4257d633; }
+  .grid { display: grid; grid-template-columns: repeat(5,minmax(0,1fr)); gap: 13px; padding-bottom: 46px; }
+  .slot { min-height: 132px; border: 1px solid var(--line); border-radius: 16px; background: var(--white); padding: 17px 14px; text-align: left; display: flex; flex-direction: column; justify-content: space-between; color: inherit; text-decoration: none; transition: transform .16s,box-shadow .16s; }
+  a.slot:hover { transform: translateY(-3px); box-shadow: 0 9px 24px #18223514; border-color: #c7cdfd; }
+  .slot-top { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+  .number { font-size: 13px; font-weight: 800; color: #7b8496; }
+  .status { font-size: 11px; font-weight: 700; border-radius: 999px; padding: 5px 8px; }
+  .available .status { color: #246b4a; background: #e8f6ee; }
+  .empty .status { color: #8b93a2; background: #f0f2f5; }
+  .slot-title { margin-top: 18px; font-size: 15px; font-weight: 800; line-height: 1.35; overflow-wrap: anywhere; }
+  .slot-sub { margin-top: 5px; color: var(--muted); font-size: 12px; }
+  .empty { background: #fafbfc; color: #9299a6; border-style: dashed; }
+  .empty .slot-title { color: #8992a2; }
+  .notice { margin: 0 0 34px; padding: 15px 17px; border-radius: 12px; background: #fff; border: 1px solid var(--line); color: var(--muted); font-size: 13px; line-height: 1.7; }
+  footer { text-align: center; padding: 22px 12px 34px; color: #8992a2; font-size: 12px; }
+  .loading { color: var(--muted); font-size: 14px; padding: 24px 0; }
+  @media (max-width:850px) { .grid { grid-template-columns: repeat(4,minmax(0,1fr)); } }
+  @media (max-width:600px) { .hero { padding: 42px 16px 34px; } .grid { grid-template-columns: repeat(2,minmax(0,1fr)); gap: 10px; } .slot { min-height: 118px; padding: 14px 12px; } .tabs { gap: 7px; } .tab { padding: 10px 14px; } }
+</style>
+</head>
+<body>
+<header class="hero">
+  <p class="eyebrow">HANGDO MIDDLE SCHOOL · VIBE CODING</p>
+  <h1>바이브 코딩 작품 전시관</h1>
+  <p>상상한 아이디어를 나만의 웹 작품으로 만들다</p>
+</header>
+<main class="wrap">
+  <section class="summary" aria-live="polite">
+    <strong id="grade-heading">1학년 작품</strong>
+    <span class="count" id="count">작품 파일을 확인하고 있습니다.</span>
+  </section>
+  <nav class="tabs" aria-label="학년 선택">
+    <button class="tab" type="button" data-grade="1" aria-selected="true">1학년</button>
+    <button class="tab" type="button" data-grade="2" aria-selected="false">2학년</button>
+    <button class="tab" type="button" data-grade="3" aria-selected="false">3학년</button>
+  </nav>
+  <section id="works-grid" class="grid" aria-label="학생 작품 목록">
+    <p class="loading">작품 파일을 확인하고 있습니다.</p>
+  </section>
+  <aside class="notice">
+    <strong>작품 이용 안내</strong><br>
+    작품이 등록된 칸을 선택하면 해당 학생의 웹 작품이 새 창에서 열립니다.
+    아직 등록되지 않은 칸은 비활성화되어 있습니다.
+  </aside>
+</main>
+<footer>항도중학교 바이브 코딩 수업 작품</footer>
+<script>
+const TOTAL_SLOTS = 30;
+const FOLDER_BY_GRADE = { 1: "grade1", 2: "grade2", 3: "grade3" };
+const grid = document.getElementById("works-grid");
+const countText = document.getElementById("count");
+const heading = document.getElementById("grade-heading");
+let currentGrade = 1;
+let worksByGrade = { 1: [], 2: [], 3: [] };
+
+function createSlot(number, work) {
+  const numberText = String(number).padStart(2, "0");
+  if (work) {
+    const link = document.createElement("a");
+    link.className = "slot available";
+    link.href = work.path;
+    link.target = "_blank";
+    link.rel = "noopener noreferrer";
+    const top = document.createElement("div");
+    top.className = "slot-top";
+    const num = document.createElement("span");
+    num.className = "number";
+    num.textContent = `${numberText}번`;
+    const status = document.createElement("span");
+    status.className = "status";
+    status.textContent = "작품 보기";
+    top.append(num, status);
+    const content = document.createElement("div");
+    const title = document.createElement("div");
+    title.className = "slot-title";
+    title.textContent = `${work.studentName} 학생 작품`;
+    const sub = document.createElement("div");
+    sub.className = "slot-sub";
+    sub.textContent = "클릭하여 작품 열기 ↗";
+    content.append(title, sub);
+    link.append(top, content);
+    return link;
+  }
+  const card = document.createElement("div");
+  card.className = "slot empty";
+  card.setAttribute("aria-disabled", "true");
+  const top = document.createElement("div");
+  top.className = "slot-top";
+  const num = document.createElement("span");
+  num.className = "number";
+  num.textContent = `${numberText}번`;
+  const status = document.createElement("span");
+  status.className = "status";
+  status.textContent = "미등록";
+  top.append(num, status);
+  const content = document.createElement("div");
+  const title = document.createElement("div");
+  title.className = "slot-title";
+  title.textContent = "작품 준비 중";
+  const sub = document.createElement("div");
+  sub.className = "slot-sub";
+  sub.textContent = "등록된 작품이 없습니다.";
+  content.append(title, sub);
+  card.append(top, content);
+  return card;
+}
+
+function showGrade(grade) {
+  currentGrade = grade;
+  heading.textContent = `${grade}학년 작품`;
+  const works = worksByGrade[grade] || [];
+  const byNumber = new Map(works.map(work => [work.number, work]));
+  const count = works.length;
+  countText.textContent = `등록 작품 ${count}개 · 전체 ${TOTAL_SLOTS}개`;
+  grid.replaceChildren(...Array.from({length: TOTAL_SLOTS}, (_, i) =>
+    createSlot(i + 1, byNumber.get(i + 1))
+  ));
+  document.querySelectorAll(".tab").forEach(button => {
+    button.setAttribute("aria-selected", button.dataset.grade === String(grade) ? "true" : "false");
+  });
+}
+
+async function loadWorks() {
+  try {
+    const response = await fetch(`works.json?v=${Date.now()}`, { cache: "no-store" });
+    if (!response.ok) throw new Error("works.json을 불러오지 못했습니다.");
+    const data = await response.json();
+    worksByGrade = { 1: data.grade1 || [], 2: data.grade2 || [], 3: data.grade3 || [] };
+    showGrade(currentGrade);
+  } catch (error) {
+    grid.innerHTML = "";
+    const message = document.createElement("p");
+    message.className = "loading";
+    message.textContent = "작품 목록을 불러오지 못했습니다. Netlify 배포 설정과 works.json 생성 여부를 확인해 주세요.";
+    grid.append(message);
+    countText.textContent = "목록을 불러올 수 없습니다.";
+    console.error(error);
+  }
+}
+
+document.querySelectorAll(".tab").forEach(button => {
+  button.addEventListener("click", () => showGrade(Number(button.dataset.grade)));
+});
+loadWorks();
+</script>
+</body>
+</html>
