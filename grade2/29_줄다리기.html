@@ -1,0 +1,503 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>2인용 줄다리기 연타 배틀 (A vs L)</title>
+    <!-- Tailwind CSS 로드 -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- 구글 폰트: Black Han Sans (임팩트 타이틀) & Noto Sans KR -->
+    <link href="https://fonts.googleapis.com/css2?family=Black+Han+Sans&family=Noto+Sans+KR:wght@400;700;900&family=Orbitron:wght@700;900&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Noto Sans KR', sans-serif;
+            background-color: #090d16;
+            background-image: 
+                radial-gradient(circle at 15% 50%, rgba(244, 63, 94, 0.14) 0%, transparent 45%),
+                radial-gradient(circle at 85% 50%, rgba(56, 189, 248, 0.14) 0%, transparent 45%);
+            user-select: none;
+            overflow-x: hidden;
+        }
+
+        .impact-font {
+            font-family: 'Black Han Sans', sans-serif;
+        }
+
+        .digital-font {
+            font-family: 'Orbitron', monospace;
+            font-variant-numeric: tabular-nums;
+        }
+
+        /* 밧줄 꼬임 패턴 CSS */
+        .rope-texture {
+            background: repeating-linear-gradient(
+                -45deg,
+                #d97706,
+                #d97706 10px,
+                #f59e0b 10px,
+                #f59e0b 20px,
+                #b45309 20px,
+                #b45309 24px
+            );
+            box-shadow: 0 6px 14px rgba(0, 0, 0, 0.6), inset 0 2px 3px rgba(255, 255, 255, 0.35);
+        }
+
+        /* 타격 시 화면 미세 흔들림 (Screen Shake) */
+        @keyframes shakeLeft {
+            0%, 100% { transform: translate(0, 0); }
+            30% { transform: translate(-5px, 2px); }
+            70% { transform: translate(3px, -1px); }
+        }
+
+        @keyframes shakeRight {
+            0%, 100% { transform: translate(0, 0); }
+            30% { transform: translate(5px, 2px); }
+            70% { transform: translate(-3px, -1px); }
+        }
+
+        .shake-left {
+            animation: shakeLeft 0.12s ease-out;
+        }
+
+        .shake-right {
+            animation: shakeRight 0.12s ease-out;
+        }
+
+        /* 승리 폭죽 바운스 */
+        @keyframes winnerPop {
+            0% { transform: scale(0.6); opacity: 0; }
+            60% { transform: scale(1.08); opacity: 1; }
+            100% { transform: scale(1); opacity: 1; }
+        }
+
+        .winner-banner {
+            animation: winnerPop 0.45s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+        }
+
+        /* 키캡 눌림 효과 */
+        .keycap-active-p1 {
+            transform: translateY(5px) scale(0.95);
+            box-shadow: 0 0 25px rgba(244, 63, 94, 0.9) !important;
+            background-color: #f43f5e !important;
+            color: #ffffff !important;
+        }
+
+        .keycap-active-p2 {
+            transform: translateY(5px) scale(0.95);
+            box-shadow: 0 0 25px rgba(56, 189, 248, 0.9) !important;
+            background-color: #0ea5e9 !important;
+            color: #ffffff !important;
+        }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col items-center justify-center p-3 sm:p-6 text-slate-100">
+
+    <!-- 메인 경기장 컨테이너 -->
+    <main id="arenaContainer" class="w-full max-w-4xl bg-slate-900/90 backdrop-blur-md rounded-3xl p-5 sm:p-8 border border-slate-700/80 shadow-2xl relative overflow-hidden">
+        
+        <!-- 상단 타이틀 & 스코어보드 -->
+        <header class="flex flex-col sm:flex-row items-center justify-between gap-4 mb-6 pb-4 border-b border-slate-800">
+            <!-- 1P 스코어 -->
+            <div class="flex items-center gap-3 bg-rose-950/50 border border-rose-500/40 px-4 py-2 rounded-2xl w-full sm:w-auto justify-between sm:justify-start">
+                <div class="flex items-center gap-2">
+                    <span class="text-2xl">🔴</span>
+                    <div>
+                        <div class="text-xs text-rose-300 font-bold">LEFT PLAYER (A키)</div>
+                        <div class="text-base font-black text-white">1P 도전자</div>
+                    </div>
+                </div>
+                <div class="digital-font text-3xl font-black text-rose-400 pl-3" id="p1ScoreText">0</div>
+            </div>
+
+            <!-- 중앙 타이틀 -->
+            <div class="text-center">
+                <h1 class="impact-font text-3xl sm:text-4xl tracking-wider text-transparent bg-clip-text bg-gradient-to-r from-rose-400 via-amber-300 to-sky-400">
+                    ⚡ 줄다리기 연타 배틀 ⚡
+                </h1>
+                <p class="text-xs text-slate-400 mt-1">
+                    자기 쪽 <span class="text-amber-300 font-bold">승리선</span>까지 밧줄의 빨간 리본을 끌어오면 승리!
+                </p>
+            </div>
+
+            <!-- 2P 스코어 -->
+            <div class="flex items-center gap-3 bg-sky-950/50 border border-sky-500/40 px-4 py-2 rounded-2xl w-full sm:w-auto justify-between sm:justify-end">
+                <div class="digital-font text-3xl font-black text-sky-400 pr-3" id="p2ScoreText">0</div>
+                <div class="flex items-center gap-2 text-right">
+                    <div>
+                        <div class="text-xs text-sky-300 font-bold">RIGHT PLAYER (L키)</div>
+                        <div class="text-base font-black text-white">2P 도전자</div>
+                    </div>
+                    <span class="text-2xl">🔵</span>
+                </div>
+            </div>
+        </header>
+
+        <!-- 카운트다운 및 상태 안내 배너 -->
+        <div class="text-center mb-4 h-10 flex items-center justify-center">
+            <div id="statusBanner" class="text-lg sm:text-2xl font-black text-amber-300 tracking-wide">
+                준비되면 아래 [경기 시작] 버튼을 누르세요!
+            </div>
+        </div>
+
+        <!-- 줄다리기 경기장 트랙 (핵심 그래픽 영역) -->
+        <section class="relative w-full h-44 sm:h-52 bg-slate-950/90 rounded-2xl border-2 border-slate-800 overflow-hidden flex items-center justify-center my-4 shadow-inner">
+            
+            <!-- 왼쪽 1P 승리 존 (0% ~ 12%) -->
+            <div class="absolute left-0 top-0 bottom-0 w-[12%] bg-gradient-to-r from-rose-600/40 to-rose-500/10 border-r-4 border-dashed border-rose-500 flex flex-col items-center justify-center z-0">
+                <span class="text-xs sm:text-sm font-black text-rose-300 tracking-widest [writing-mode:vertical-rl]">1P WIN</span>
+            </div>
+
+            <!-- 오른쪽 2P 승리 존 (88% ~ 100%) -->
+            <div class="absolute right-0 top-0 bottom-0 w-[12%] bg-gradient-to-l from-sky-600/40 to-sky-500/10 border-l-4 border-dashed border-sky-500 flex flex-col items-center justify-center z-0">
+                <span class="text-xs sm:text-sm font-black text-sky-300 tracking-widest [writing-mode:vertical-rl]">2P WIN</span>
+            </div>
+
+            <!-- 중앙 기준선 (50%) -->
+            <div class="absolute left-1/2 top-0 bottom-0 w-0.5 bg-slate-700/80 -translate-x-1/2 z-0 flex flex-col justify-between py-2 items-center">
+                <span class="text-[10px] font-bold text-slate-500 bg-slate-950 px-1">CENTER</span>
+                <span class="text-[10px] font-bold text-slate-500 bg-slate-950 px-1">50%</span>
+            </div>
+
+            <!-- 움직이는 밧줄 및 캐릭터 그룹 (position: 50%가 중앙) -->
+            <div id="ropeAssembly" class="absolute top-1/2 -translate-y-1/2 -translate-x-1/2 flex items-center transition-all duration-75 ease-out z-10" style="left: 50%; width: 160%;">
+                
+                <!-- 왼쪽 1P 캐릭터 군단 -->
+                <div class="flex items-center gap-1 pr-2 shrink-0 text-3xl sm:text-4xl drop-shadow-[0_4px_8px_rgba(244,63,94,0.6)]">
+                    <span id="p1Char" class="inline-block transition-transform">🏋️‍♂️</span>
+                    <span class="hidden sm:inline-block">🔥</span>
+                </div>
+
+                <!-- 밧줄 본체 -->
+                <div class="w-full h-4 sm:h-5 rope-texture rounded-full relative flex items-center justify-center">
+                    <!-- 중앙 빨간 승부 리본 깃발 -->
+                    <div class="w-5 h-10 sm:w-6 sm:h-12 bg-amber-400 border-2 border-white rounded-md shadow-[0_0_20px_rgba(251,191,36,1)] flex items-center justify-center relative">
+                        <div class="w-1.5 h-6 bg-rose-600 rounded-full"></div>
+                        <span class="absolute -top-6 text-xs font-black text-amber-300 whitespace-nowrap drop-shadow">▼ 기준점</span>
+                    </div>
+                </div>
+
+                <!-- 오른쪽 2P 캐릭터 군단 -->
+                <div class="flex items-center gap-1 pl-2 shrink-0 text-3xl sm:text-4xl drop-shadow-[0_4px_8px_rgba(56,189,248,0.6)]">
+                    <span class="hidden sm:inline-block">⚡</span>
+                    <span id="p2Char" class="inline-block scale-x-[-1] transition-transform">🏋️‍♂️</span>
+                </div>
+            </div>
+
+            <!-- 승리 결과 오버레이 모달 -->
+            <div id="winnerOverlay" class="hidden absolute inset-0 bg-slate-950/85 backdrop-blur-sm z-20 flex flex-col items-center justify-center p-4 text-center">
+                <div id="winnerContent" class="winner-banner">
+                    <div id="winnerEmoji" class="text-5xl sm:text-6xl mb-2">🏆</div>
+                    <h2 id="winnerTitle" class="impact-font text-3xl sm:text-5xl text-amber-300 tracking-wide mb-1">
+                        1P 승리!
+                    </h2>
+                    <p id="winnerStats" class="text-xs sm:text-sm text-slate-300 font-bold">
+                        연타 횟수: 1P (42회) vs 2P (35회) | 경기 시간: 4.8초
+                    </p>
+                </div>
+            </div>
+        </section>
+
+        <!-- 하단 조작 키캡 & 연타 카운터 (터치/클릭도 동시 지원!) -->
+        <section class="grid grid-cols-2 gap-4 sm:gap-8 mt-5">
+            <!-- 왼쪽 1P (A키) 컨트롤 패널 -->
+            <button id="p1Btn" type="button"
+                class="group flex flex-col items-center justify-center p-4 sm:p-5 rounded-2xl bg-slate-800/90 border-2 border-rose-500/50 hover:border-rose-400 transition-all cursor-pointer active:scale-95">
+                <div class="flex items-center gap-3">
+                    <kbd id="keyCapA" class="w-14 h-14 sm:w-16 sm:h-16 rounded-2xl bg-slate-900 border-b-4 border-rose-600 text-rose-400 digital-font text-3xl sm:text-4xl font-black flex items-center justify-center shadow-lg transition-all">
+                        A
+                    </kbd>
+                    <div class="text-left">
+                        <div class="text-xs sm:text-sm font-bold text-rose-300">왼쪽 당기기</div>
+                        <div class="digital-font text-xl sm:text-2xl font-black text-white">
+                            <span id="p1Clicks">0</span> <span class="text-xs font-normal text-slate-400">타</span>
+                        </div>
+                    </div>
+                </div>
+            </button>
+
+            <!-- 오른쪽 2P (L키) 컨트롤 패널 -->
+            <button id="p2Btn" type="button"
+                class="group flex flex-col items-center justify-center p-4 sm:p-5 rounded-2xl bg-slate-800/90 border-2 border-sky-500/50 hover:border-sky-400 transition-all cursor-pointer active:scale-95">
+                <div class="flex items-center gap-3">
+                    <div class="text-right">
+                        <div class="text-xs sm:text-sm font-bold text-sky-300">오른쪽 당기기</div>
+                        <div class="digital-font text-xl sm:text-2xl font-black text-white">
+                            <span id="p2Clicks">0</span> <span class="text-xs font-normal text-slate-400">타</span>
+                        </div>
+                    </div>
+                    <kbd id="keyCapL" class="w-14 h-14 sm:w-16 sm:h-16 rounded-2xl bg-slate-900 border-b-4 border-sky-600 text-sky-400 digital-font text-3xl sm:text-4xl font-black flex items-center justify-center shadow-lg transition-all">
+                        L
+                    </kbd>
+                </div>
+            </button>
+        </section>
+
+        <!-- 경기 시작 / 재시작 버튼 -->
+        <div class="mt-6 flex items-center justify-center gap-3">
+            <button id="startBtn" type="button"
+                class="w-full sm:w-2/3 py-4 rounded-2xl bg-gradient-to-r from-amber-400 to-orange-500 hover:from-amber-300 hover:to-orange-400 text-slate-950 font-black text-xl sm:text-2xl tracking-wide shadow-[0_0_25px_rgba(251,191,36,0.4)] transition transform active:scale-95 cursor-pointer">
+                🔥 경기 시작! (Space)
+            </button>
+            <button id="resetScoreBtn" type="button" title="스코어 초기화"
+                class="py-4 px-4 rounded-2xl bg-slate-800 hover:bg-slate-700 text-slate-300 font-bold text-sm border border-slate-700 transition cursor-pointer">
+                점수 리셋
+            </button>
+        </div>
+
+        <p class="text-center text-xs text-slate-500 mt-3">
+            ⚠️ 꾹 누르기(홀드) 반칙 방지 적용됨! 키보드를 빠르게 연타하거나 화면의 A / L 버튼을 터치하세요.
+        </p>
+    </main>
+
+    <script>
+        // ==========================================
+        // 1. DOM 요소 및 게임 상태 변수 설정
+        // ==========================================
+        const arenaContainer = document.getElementById('arenaContainer');
+        const ropeAssembly = document.getElementById('ropeAssembly');
+        const statusBanner = document.getElementById('statusBanner');
+        const startBtn = document.getElementById('startBtn');
+        const resetScoreBtn = document.getElementById('resetScoreBtn');
+
+        const p1Btn = document.getElementById('p1Btn');
+        const p2Btn = document.getElementById('p2Btn');
+        const keyCapA = document.getElementById('keyCapA');
+        const keyCapL = document.getElementById('keyCapL');
+        const p1ClicksText = document.getElementById('p1Clicks');
+        const p2ClicksText = document.getElementById('p2Clicks');
+        const p1ScoreText = document.getElementById('p1ScoreText');
+        const p2ScoreText = document.getElementById('p2ScoreText');
+        const p1Char = document.getElementById('p1Char');
+        const p2Char = document.getElementById('p2Char');
+
+        const winnerOverlay = document.getElementById('winnerOverlay');
+        const winnerTitle = document.getElementById('winnerTitle');
+        const winnerStats = document.getElementById('winnerStats');
+
+        // 게임 상태: 'IDLE' | 'COUNTDOWN' | 'PLAYING' | 'FINISHED'
+        let gameState = 'IDLE';
+        let ropePosition = 50; // 50 = 정중앙, <= 12 이면 1P 승리, >= 88 이면 2P 승리
+        const WIN_LEFT_BOUND = 12;
+        const WIN_RIGHT_BOUND = 88;
+        const PULL_POWER = 2.6; // 1회 연타당 이동 거리 (%) -> 약 15타 차이 나면 5초 내 승부!
+
+        let p1Clicks = 0;
+        let p2Clicks = 0;
+        let p1Wins = 0;
+        let p2Wins = 0;
+        let matchStartTime = 0;
+        let countdownTimer = null;
+
+        // ==========================================
+        // 2. Web Audio API 효과음 (타격음 & 카운트다운)
+        // ==========================================
+        let audioCtx = null;
+
+        function initAudio() {
+            if (!audioCtx) {
+                const AudioContext = window.AudioContext || window.webkitAudioContext;
+                audioCtx = new AudioContext();
+            }
+            if (audioCtx.state === 'suspended') {
+                audioCtx.resume();
+            }
+        }
+
+        function playBeep(freq, duration, type = 'sine', volume = 0.18) {
+            try {
+                initAudio();
+                const osc = audioCtx.createOscillator();
+                const gain = audioCtx.createGain();
+                osc.type = type;
+                osc.connect(gain);
+                gain.connect(audioCtx.destination);
+
+                osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
+                gain.gain.setValueAtTime(volume, audioCtx.currentTime);
+                gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + duration);
+
+                osc.start();
+                osc.stop(audioCtx.currentTime + duration);
+            } catch (e) {}
+        }
+
+        function playVictoryFanfare() {
+            const notes = [523.25, 659.25, 783.99, 1046.50];
+            notes.forEach((n, idx) => {
+                setTimeout(() => playBeep(n, 0.28, 'triangle', 0.25), idx * 90);
+            });
+        }
+
+        // ==========================================
+        // 3. 경기 시작 및 카운트다운 로직
+        // ==========================================
+        function startCountdown() {
+            if (gameState === 'COUNTDOWN' || gameState === 'PLAYING') return;
+
+            initAudio();
+            gameState = 'COUNTDOWN';
+            ropePosition = 50;
+            p1Clicks = 0;
+            p2Clicks = 0;
+            updateUI();
+
+            winnerOverlay.classList.add('hidden');
+            startBtn.disabled = true;
+            startBtn.classList.add('opacity-50', 'cursor-not-allowed');
+
+            let count = 3;
+            statusBanner.textContent = `준비... ${count}`;
+            statusBanner.className = 'text-2xl sm:text-3xl font-black text-amber-400 animate-bounce';
+            playBeep(440, 0.15, 'sine', 0.2);
+
+            countdownTimer = setInterval(() => {
+                count--;
+                if (count > 0) {
+                    statusBanner.textContent = `준비... ${count}`;
+                    playBeep(440, 0.15, 'sine', 0.2);
+                } else {
+                    clearInterval(countdownTimer);
+                    beginMatch();
+                }
+            }, 650);
+        }
+
+        function beginMatch() {
+            gameState = 'PLAYING';
+            matchStartTime = performance.now();
+            statusBanner.textContent = '🔥 당겨!! A키 vs L키 광클!! 🔥';
+            statusBanner.className = 'text-xl sm:text-3xl font-black text-emerald-400 tracking-wider animate-pulse';
+            playBeep(880, 0.3, 'triangle', 0.28);
+        }
+
+        // ==========================================
+        // 4. 연타 입력 처리 (1P: 왼쪽 / 2P: 오른쪽)
+        // ==========================================
+        function pullLeft() {
+            // 키캡 시각 피드백은 대기 중에도 반응하도록 허용
+            keyCapA.classList.add('keycap-active-p1');
+            setTimeout(() => keyCapA.classList.remove('keycap-active-p1'), 80);
+
+            if (gameState !== 'PLAYING') return;
+
+            p1Clicks++;
+            ropePosition = Math.max(WIN_LEFT_BOUND, ropePosition - PULL_POWER);
+            playBeep(260 + (50 - ropePosition) * 4, 0.05, 'square', 0.08);
+
+            // 캐릭터 역동적 기울기 & 화면 흔들림
+            p1Char.style.transform = 'rotate(-20deg) scale(1.15)';
+            setTimeout(() => (p1Char.style.transform = 'rotate(0deg) scale(1)'), 80);
+
+            arenaContainer.classList.remove('shake-left', 'shake-right');
+            void arenaContainer.offsetWidth;
+            arenaContainer.classList.add('shake-left');
+
+            updateUI();
+            checkWinner();
+        }
+
+        function pullRight() {
+            keyCapL.classList.add('keycap-active-p2');
+            setTimeout(() => keyCapL.classList.remove('keycap-active-p2'), 80);
+
+            if (gameState !== 'PLAYING') return;
+
+            p2Clicks++;
+            ropePosition = Math.min(WIN_RIGHT_BOUND, ropePosition + PULL_POWER);
+            playBeep(320 + (ropePosition - 50) * 4, 0.05, 'square', 0.08);
+
+            p2Char.style.transform = 'scaleX(-1) rotate(-20deg) scale(1.15)';
+            setTimeout(() => (p2Char.style.transform = 'scaleX(-1) rotate(0deg) scale(1)'), 80);
+
+            arenaContainer.classList.remove('shake-left', 'shake-right');
+            void arenaContainer.offsetWidth;
+            arenaContainer.classList.add('shake-right');
+
+            updateUI();
+            checkWinner();
+        }
+
+        function updateUI() {
+            ropeAssembly.style.left = `${ropePosition}%`;
+            p1ClicksText.textContent = p1Clicks;
+            p2ClicksText.textContent = p2Clicks;
+        }
+
+        function checkWinner() {
+            if (ropePosition <= WIN_LEFT_BOUND) {
+                finishMatch('1P');
+            } else if (ropePosition >= WIN_RIGHT_BOUND) {
+                finishMatch('2P');
+            }
+        }
+
+        function finishMatch(winner) {
+            gameState = 'FINISHED';
+            const duration = ((performance.now() - matchStartTime) / 1000).toFixed(2);
+            playVictoryFanfare();
+
+            if (winner === '1P') {
+                p1Wins++;
+                p1ScoreText.textContent = p1Wins;
+                winnerTitle.textContent = '🔴 1P (A키) 승리!!';
+                winnerTitle.className = 'impact-font text-3xl sm:text-5xl text-rose-400 tracking-wide mb-1';
+                statusBanner.textContent = '🎉 1P가 밧줄을 끝까지 끌어왔습니다!';
+            } else {
+                p2Wins++;
+                p2ScoreText.textContent = p2Wins;
+                winnerTitle.textContent = '🔵 2P (L키) 승리!!';
+                winnerTitle.className = 'impact-font text-3xl sm:text-5xl text-sky-400 tracking-wide mb-1';
+                statusBanner.textContent = '🎉 2P가 밧줄을 끝까지 끌어왔습니다!';
+            }
+
+            statusBanner.className = 'text-lg sm:text-2xl font-black text-amber-300';
+            winnerStats.textContent = `연타 기록: 1P (${p1Clicks}회) vs 2P (${p2Clicks}회) | 소요 시간: ${duration}초`;
+            winnerOverlay.classList.remove('hidden');
+
+            startBtn.disabled = false;
+            startBtn.classList.remove('opacity-50', 'cursor-not-allowed');
+            startBtn.textContent = '🔄 다음 판 대결! (Space)';
+        }
+
+        // ==========================================
+        // 5. 이벤트 리스너 (키보드 및 터치/클릭)
+        // ==========================================
+        window.addEventListener('keydown', (e) => {
+            // 키를 꾹 누르고 있을 때 자동 반복 입력(꼼수) 차단!
+            if (e.repeat) return;
+
+            if (e.code === 'KeyA') {
+                pullLeft();
+            } else if (e.code === 'KeyL') {
+                pullRight();
+            } else if (e.code === 'Space') {
+                e.preventDefault();
+                if (gameState === 'IDLE' || gameState === 'FINISHED') {
+                    startCountdown();
+                }
+            }
+        });
+
+        // 터치/마우스 클릭 지원 (태블릿이나 노트북 터치스크린에서도 2인 플레이 가능)
+        p1Btn.addEventListener('pointerdown', (e) => {
+            e.preventDefault();
+            pullLeft();
+        });
+
+        p2Btn.addEventListener('pointerdown', (e) => {
+            e.preventDefault();
+            pullRight();
+        });
+
+        startBtn.addEventListener('click', startCountdown);
+
+        resetScoreBtn.addEventListener('click', () => {
+            if (gameState === 'COUNTDOWN' || gameState === 'PLAYING') return;
+            p1Wins = 0;
+            p2Wins = 0;
+            p1ScoreText.textContent = '0';
+            p2ScoreText.textContent = '0';
+        });
+    </script>
+</body>
+</html>
