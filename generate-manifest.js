@@ -11,12 +11,12 @@ for (const grade of grades) {
 
   if (fs.existsSync(dir)) {
     for (const filename of fs.readdirSync(dir)) {
-      // 파일명 형식: 01_학생이름.html ~ 30_학생이름.html
+      // 파일명 형식: 01_학생이름.html ~ 60_학생이름.html
       const match = filename.match(/^(\d{2})_(.+)\.html$/i);
       if (!match) continue;
 
       const number = Number(match[1]);
-      if (number < 1 || number > 30) continue;
+      if (number < 1 || number > 60) continue;
 
       works.push({
         number,
