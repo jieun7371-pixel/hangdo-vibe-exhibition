@@ -1,0 +1,771 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>10.00초 블라인드 스톱워치</title>
+    <!-- Tailwind CSS 로드 -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- 구글 폰트: Orbitron (디지털 시계 느낌) & Noto Sans KR -->
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;700;900&family=Orbitron:wght@700;900&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Noto Sans KR', sans-serif;
+            background-color: #090d16;
+            background-image: 
+                radial-gradient(circle at 20% 20%, rgba(16, 185, 129, 0.08) 0%, transparent 40%),
+                radial-gradient(circle at 80% 80%, rgba(59, 130, 246, 0.08) 0%, transparent 40%);
+            user-select: none; /* 더블클릭 시 텍스트 선택 방지 */
+        }
+
+        .digital-font {
+            font-family: 'Orbitron', monospace;
+            font-variant-numeric: tabular-nums;
+        }
+
+        /* 네온 글로우 효과 */
+        .neon-text-cyan {
+            color: #22d3ee;
+            text-shadow: 0 0 10px rgba(34, 211, 238, 0.7), 0 0 25px rgba(34, 211, 238, 0.4);
+        }
+
+        .neon-text-pink {
+            color: #f472b6;
+            text-shadow: 0 0 12px rgba(244, 114, 182, 0.8), 0 0 30px rgba(244, 114, 182, 0.5);
+        }
+
+        .neon-text-green {
+            color: #34d399;
+            text-shadow: 0 0 12px rgba(52, 211, 153, 0.8), 0 0 30px rgba(52, 211, 153, 0.5);
+        }
+
+        .neon-box {
+            box-shadow: 0 0 30px rgba(34, 211, 238, 0.12), inset 0 0 20px rgba(34, 211, 238, 0.05);
+            border: 1px solid rgba(34, 211, 238, 0.3);
+        }
+
+        .btn-glow-start {
+            box-shadow: 0 0 20px rgba(16, 185, 129, 0.5);
+        }
+
+        .btn-glow-stop {
+            box-shadow: 0 0 25px rgba(244, 63, 94, 0.6);
+        }
+
+        /* 2단계 추가: 블라인드 모드 진입 시 심장박동 테두리 애니메이션 */
+        @keyframes heartbeatBorder {
+            0%, 100% {
+                border-color: rgba(244, 114, 182, 0.35);
+                box-shadow: 0 0 25px rgba(244, 114, 182, 0.15), inset 0 0 15px rgba(244, 114, 182, 0.05);
+            }
+            15% {
+                border-color: rgba(244, 63, 94, 0.95);
+                box-shadow: 0 0 45px rgba(244, 63, 94, 0.55), inset 0 0 30px rgba(244, 63, 94, 0.25);
+            }
+            30% {
+                border-color: rgba(244, 114, 182, 0.45);
+                box-shadow: 0 0 25px rgba(244, 114, 182, 0.2);
+            }
+            45% {
+                border-color: rgba(244, 63, 94, 0.85);
+                box-shadow: 0 0 40px rgba(244, 63, 94, 0.45), inset 0 0 25px rgba(244, 63, 94, 0.2);
+            }
+        }
+
+        .heartbeat-active {
+            animation: heartbeatBorder 0.9s infinite ease-in-out;
+        }
+
+        /* 3단계 추가: 지옥의 방해 모드 가짜 숫자 플래시 애니메이션 */
+        @keyframes decoyPop {
+            0% { transform: scale(0.75) rotate(-3deg); opacity: 0; }
+            20% { transform: scale(1.1) rotate(2deg); opacity: 1; }
+            80% { transform: scale(1.0) rotate(-1deg); opacity: 0.95; }
+            100% { transform: scale(0.85) rotate(2deg); opacity: 0; }
+        }
+
+        .decoy-flash {
+            animation: decoyPop 0.65s ease-out forwards;
+        }
+    </style>
+</head>
+<body class="min-h-screen flex items-center justify-center p-4 text-slate-100">
+
+    <!-- 전체 레이아웃 래퍼 (왼쪽: 게임기 / 오른쪽: 명예의 전당) -->
+    <div class="w-full max-w-4xl flex flex-col lg:flex-row items-stretch justify-center gap-6">
+
+        <!-- 메인 게임 컨테이너 -->
+        <main id="gameContainer" class="w-full lg:w-3/5 bg-slate-900/90 backdrop-blur-md rounded-3xl p-6 sm:p-8 neon-box text-center relative overflow-hidden transition-all duration-300 flex flex-col justify-between">
+            
+            <!-- 상단 모드 선택 및 타이틀 영역 -->
+            <header class="mb-4">
+                <!-- 3단계 추가: 모드 선택 토글 버튼 -->
+                <div class="inline-flex p-1 rounded-xl bg-slate-950/90 border border-slate-800 mb-4 gap-1">
+                    <button id="normalModeBtn" type="button"
+                        class="px-3.5 py-1.5 rounded-lg text-xs sm:text-sm font-bold transition-all bg-cyan-500 text-slate-950 shadow cursor-pointer">
+                        😇 일반 모드
+                    </button>
+                    <button id="hellModeBtn" type="button"
+                        class="px-3.5 py-1.5 rounded-lg text-xs sm:text-sm font-bold transition-all text-slate-400 hover:text-rose-400 cursor-pointer">
+                        😈 지옥의 방해 모드
+                    </button>
+                </div>
+
+                <h1 class="text-2xl sm:text-3xl font-black tracking-tight text-white">
+                    ⏱️ <span class="text-cyan-400">10.00초</span> 블라인드 스톱워치
+                </h1>
+                <p id="modeDesc" class="text-slate-400 text-xs sm:text-sm mt-2">
+                    <span class="text-cyan-300 font-bold">3.00초</span> 후 숫자가 사라집니다. 마음속으로 <span class="text-pink-400 font-bold">10.00초</span>를 세세요!
+                </p>
+            </header>
+
+            <!-- 디지털 타이머 디스플레이 영역 -->
+            <section class="my-4 py-7 px-4 rounded-2xl bg-slate-950/80 border border-slate-800 shadow-inner relative overflow-hidden">
+                <!-- 3단계 추가: 지옥 모드용 가짜 숫자 방해 오버레이 -->
+                <div id="decoyOverlay" class="hidden pointer-events-none absolute inset-0 flex flex-col items-center justify-center bg-slate-950/85 z-10">
+                    <span class="text-[11px] font-black tracking-widest uppercase text-amber-400 mb-1">⚠️ SYSTEM GLITCH?</span>
+                    <div id="decoyNumber" class="digital-font text-6xl sm:text-7xl font-black text-amber-400 drop-shadow-[0_0_20px_rgba(251,191,36,0.9)]">
+                        08.42
+                    </div>
+                </div>
+
+                <!-- 현재 상태 배지 -->
+                <div id="statusBadge" class="text-xs font-bold tracking-widest uppercase text-slate-500 mb-2">
+                    READY
+                </div>
+
+                <!-- 메인 시간 숫자 -->
+                <div id="timerDisplay" class="digital-font text-6xl sm:text-7xl font-black tracking-wider neon-text-cyan transition-colors duration-200">
+                    00.00
+                </div>
+
+                <!-- 결과 및 오차 표시 영역 -->
+                <div id="resultBox" class="mt-4 min-h-[5rem] flex flex-col items-center justify-center opacity-0 transition-opacity duration-300">
+                    <div id="rankComment" class="text-lg sm:text-2xl font-black tracking-tight mb-1"></div>
+                    <p id="diffText" class="text-sm sm:text-base font-bold text-white"></p>
+                    <p id="subMessage" class="text-xs text-slate-400 mt-0.5"></p>
+                </div>
+
+                <!-- 3단계 추가: 명예의 전당 이름 등록 폼 (기록 달성 시 표시) -->
+                <form id="recordForm" class="hidden mt-3 pt-3 border-t border-slate-800/80 flex flex-col sm:flex-row items-center justify-center gap-2">
+                    <input id="playerNameInput" type="text" maxlength="10" placeholder="닉네임 입력 (예: 2반 김민수)"
+                        class="w-full sm:w-48 px-3 py-2 rounded-xl bg-slate-900 border border-cyan-500/50 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-cyan-400" />
+                    <button type="submit"
+                        class="w-full sm:w-auto px-4 py-2 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-black text-sm transition active:scale-95 cursor-pointer">
+                        🏆 랭킹 등록
+                    </button>
+                </form>
+            </section>
+
+            <!-- 컨트롤 버튼 영역 -->
+            <section class="flex flex-col items-center gap-3 mt-2">
+                <button id="actionBtn" type="button"
+                    class="w-full py-4 rounded-2xl text-xl sm:text-2xl font-black tracking-wide transition-all duration-150 transform active:scale-95 bg-emerald-500 hover:bg-emerald-400 text-slate-950 btn-glow-start cursor-pointer">
+                    시작하기 (START)
+                </button>
+
+                <p class="text-xs text-slate-400 flex items-center gap-1.5">
+                    💡 키보드 <kbd class="px-2 py-0.5 bg-slate-800 border border-slate-600 rounded text-slate-200 font-mono text-xs">Space</kbd> 키로도 즉시 조작 가능!
+                </p>
+            </section>
+        </main>
+
+        <!-- 3단계 추가: 오른쪽 '오늘의 TOP 5 명예의 전당' 사이드 패널 -->
+        <aside class="w-full lg:w-2/5 bg-slate-900/90 backdrop-blur-md rounded-3xl p-6 neon-box flex flex-col justify-between">
+            <div>
+                <div class="flex items-center justify-between mb-4 pb-3 border-b border-slate-800">
+                    <div>
+                        <span class="text-[11px] font-bold tracking-widest uppercase text-amber-400">HALL OF FAME</span>
+                        <h2 class="text-lg sm:text-xl font-black text-white flex items-center gap-1.5">
+                            🏆 오늘의 TOP 5
+                        </h2>
+                    </div>
+                    <button id="clearRankBtn" type="button"
+                        class="text-xs px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-rose-500/20 text-slate-400 hover:text-rose-300 border border-slate-700 transition cursor-pointer">
+                        초기화
+                    </button>
+                </div>
+
+                <!-- 랭킹 리스트 컨테이너 -->
+                <ul id="leaderboardList" class="space-y-2.5">
+                    <!-- 자바스크립트로 동적 렌더링 -->
+                </ul>
+            </div>
+
+            <div class="mt-6 pt-3 border-t border-slate-800/80 text-center">
+                <p class="text-xs text-slate-400">
+                    오차가 <span class="text-cyan-400 font-bold">0.00초</span>에 가까울수록 높은 순위!
+                </p>
+            </div>
+        </aside>
+
+    </div>
+
+    <script>
+        // ==========================================
+        // 1. DOM 요소 및 게임 상태 변수 설정
+        // ==========================================
+        const gameContainer = document.getElementById('gameContainer');
+        const timerDisplay = document.getElementById('timerDisplay');
+        const statusBadge = document.getElementById('statusBadge');
+        const resultBox = document.getElementById('resultBox');
+        const rankComment = document.getElementById('rankComment');
+        const diffText = document.getElementById('diffText');
+        const subMessage = document.getElementById('subMessage');
+        const actionBtn = document.getElementById('actionBtn');
+
+        // 3단계 추가 DOM 요소
+        const normalModeBtn = document.getElementById('normalModeBtn');
+        const hellModeBtn = document.getElementById('hellModeBtn');
+        const modeDesc = document.getElementById('modeDesc');
+        const decoyOverlay = document.getElementById('decoyOverlay');
+        const decoyNumber = document.getElementById('decoyNumber');
+        const recordForm = document.getElementById('recordForm');
+        const playerNameInput = document.getElementById('playerNameInput');
+        const leaderboardList = document.getElementById('leaderboardList');
+        const clearRankBtn = document.getElementById('clearRankBtn');
+
+        // 게임 상태: 'IDLE' (대기) | 'RUNNING' (진행 중) | 'STOPPED' (결과 확인)
+        let gameState = 'IDLE';
+        let gameMode = 'NORMAL'; // 'NORMAL' (일반 모드) | 'HELL' (지옥의 방해 모드)
+        let startTime = 0;
+        let animationFrameId = null;
+        let lastTickSecond = -1;
+
+        // 지옥 모드 및 랭킹 관련 변수
+        let decoyTimeoutId = null;
+        let latestResult = null;
+        const STORAGE_KEY = 'blind_stopwatch_top5_v1';
+        let leaderboard = [];
+
+        const TARGET_TIME = 10.00; // 목표 시간 (10.00초)
+        const BLIND_TIME = 3.00;   // 숫자가 가려지는 시간 (3.00초)
+
+        // ==========================================
+        // 1-2. Web Audio API 효과음 생성기 (외부 파일 불필요)
+        // ==========================================
+        let audioCtx = null;
+
+        function initAudio() {
+            if (!audioCtx) {
+                const AudioContext = window.AudioContext || window.webkitAudioContext;
+                audioCtx = new AudioContext();
+            }
+            if (audioCtx.state === 'suspended') {
+                audioCtx.resume();
+            }
+        }
+
+        // 1~3초 동안 째깍거리는 시계 초침 소리
+        function playTickSound(isBlindStart = false) {
+            try {
+                initAudio();
+                const osc = audioCtx.createOscillator();
+                const gain = audioCtx.createGain();
+                osc.connect(gain);
+                gain.connect(audioCtx.destination);
+
+                if (isBlindStart) {
+                    // 3.00초 블라인드 진입 순간 경고 톤
+                    osc.type = 'triangle';
+                    osc.frequency.setValueAtTime(520, audioCtx.currentTime);
+                    osc.frequency.exponentialRampToValueAtTime(260, audioCtx.currentTime + 0.18);
+                    gain.gain.setValueAtTime(0.25, audioCtx.currentTime);
+                    gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.18);
+                    osc.start();
+                    osc.stop(audioCtx.currentTime + 0.18);
+                } else {
+                    // 일반 째깍(Tick) 소리
+                    osc.type = 'sine';
+                    osc.frequency.setValueAtTime(950, audioCtx.currentTime);
+                    gain.gain.setValueAtTime(0.15, audioCtx.currentTime);
+                    gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.045);
+                    osc.start();
+                    osc.stop(audioCtx.currentTime + 0.045);
+                }
+            } catch (e) {
+                // 오디오 차단 환경 예외 무시
+            }
+        }
+
+        // 정지 시 오차 등급에 따른 결과 효과음
+        function playResultSound(absDiff) {
+            try {
+                initAudio();
+                const now = audioCtx.currentTime;
+
+                if (absDiff <= 0.20) {
+                    // 좋은 기록: 경쾌한 상승 아르페지오 화음
+                    const notes = absDiff === 0 ? [523.25, 659.25, 783.99, 1046.50] : [523.25, 659.25, 783.99];
+                    notes.forEach((freq, idx) => {
+                        const osc = audioCtx.createOscillator();
+                        const gain = audioCtx.createGain();
+                        osc.type = 'triangle';
+                        osc.connect(gain);
+                        gain.connect(audioCtx.destination);
+
+                        osc.frequency.setValueAtTime(freq, now + idx * 0.08);
+                        gain.gain.setValueAtTime(0.22, now + idx * 0.08);
+                        gain.gain.exponentialRampToValueAtTime(0.001, now + idx * 0.08 + 0.35);
+
+                        osc.start(now + idx * 0.08);
+                        osc.stop(now + idx * 0.08 + 0.35);
+                    });
+                } else if (absDiff <= 0.50) {
+                    // 아쉬운 기록: 무난한 두 음
+                    [440, 392].forEach((freq, idx) => {
+                        const osc = audioCtx.createOscillator();
+                        const gain = audioCtx.createGain();
+                        osc.type = 'sine';
+                        osc.connect(gain);
+                        gain.connect(audioCtx.destination);
+
+                        osc.frequency.setValueAtTime(freq, now + idx * 0.12);
+                        gain.gain.setValueAtTime(0.18, now + idx * 0.12);
+                        gain.gain.exponentialRampToValueAtTime(0.001, now + idx * 0.12 + 0.25);
+
+                        osc.start(now + idx * 0.12);
+                        osc.stop(now + idx * 0.12 + 0.25);
+                    });
+                } else {
+                    // 큰 오차: 코믹하게 뚝 떨어지는 띠용~ 효과음
+                    const osc = audioCtx.createOscillator();
+                    const gain = audioCtx.createGain();
+                    osc.type = 'sawtooth';
+                    osc.connect(gain);
+                    gain.connect(audioCtx.destination);
+
+                    osc.frequency.setValueAtTime(300, now);
+                    osc.frequency.linearRampToValueAtTime(110, now + 0.45);
+                    gain.gain.setValueAtTime(0.18, now);
+                    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.45);
+
+                    osc.start(now);
+                    osc.stop(now + 0.45);
+                }
+            } catch (e) {
+                // 오디오 차단 환경 예외 무시
+            }
+        }
+
+        // 3단계 추가: 지옥 모드 가짜 숫자 방해 글리치 효과음
+        function playGlitchSound() {
+            try {
+                initAudio();
+                const now = audioCtx.currentTime;
+                const osc = audioCtx.createOscillator();
+                const gain = audioCtx.createGain();
+                osc.type = 'square';
+                osc.connect(gain);
+                gain.connect(audioCtx.destination);
+
+                osc.frequency.setValueAtTime(180, now);
+                osc.frequency.setValueAtTime(640, now + 0.05);
+                osc.frequency.setValueAtTime(290, now + 0.1);
+                gain.gain.setValueAtTime(0.14, now);
+                gain.gain.exponentialRampToValueAtTime(0.001, now + 0.16);
+
+                osc.start(now);
+                osc.stop(now + 0.16);
+            } catch (e) {
+                // 예외 무시
+            }
+        }
+
+        // ==========================================
+        // 2. 시간 포맷팅, 등급 판정 및 랭킹 관리
+        // ==========================================
+        function formatTime(seconds) {
+            return seconds.toFixed(2).padStart(5, '0');
+        }
+
+        function getRankInfo(absDiff) {
+            if (absDiff === 0) {
+                return {
+                    comment: '인간 원자시계! 전설의 탄생 👑',
+                    colorClass: 'text-emerald-300 drop-shadow-[0_0_12px_rgba(52,211,153,0.8)]'
+                };
+            } else if (absDiff <= 0.05) {
+                return {
+                    comment: '소름 돋는 감각! 1등 후보 🔥',
+                    colorClass: 'text-rose-400 drop-shadow-[0_0_10px_rgba(251,113,133,0.7)]'
+                };
+            } else if (absDiff <= 0.20) {
+                return {
+                    comment: '오~ 좀 치는데? 😎',
+                    colorClass: 'text-cyan-300'
+                };
+            } else if (absDiff <= 0.50) {
+                return {
+                    comment: '아쉽다! 다시 도전 👀',
+                    colorClass: 'text-amber-300'
+                };
+            } else {
+                return {
+                    comment: '시간 감각 실종... 🐢',
+                    colorClass: 'text-slate-300'
+                };
+            }
+        }
+
+        // 3단계 추가: 로컬 스토리지에서 TOP 5 불러오기 및 렌더링
+        function loadLeaderboard() {
+            try {
+                const saved = localStorage.getItem(STORAGE_KEY);
+                leaderboard = saved ? JSON.parse(saved) : [];
+            } catch (e) {
+                leaderboard = [];
+            }
+            renderLeaderboard();
+        }
+
+        function saveLeaderboard() {
+            try {
+                localStorage.setItem(STORAGE_KEY, JSON.stringify(leaderboard));
+            } catch (e) {
+                // 스토리지 제한 환경 무시
+            }
+        }
+
+        function renderLeaderboard() {
+            leaderboardList.innerHTML = '';
+
+            if (leaderboard.length === 0) {
+                leaderboardList.innerHTML = `
+                    <li class="py-10 px-4 text-center rounded-2xl bg-slate-950/60 border border-dashed border-slate-800 text-slate-500 text-sm">
+                        아직 등록된 기록이 없습니다.<br>
+                        <span class="text-xs text-slate-600 mt-1 inline-block">첫 번째 전설의 주인공이 되어보세요!</span>
+                    </li>
+                `;
+                return;
+            }
+
+            const medals = ['🥇', '🥈', '🥉', '4️⃣', '5️⃣'];
+
+            leaderboard.forEach((entry, index) => {
+                const li = document.createElement('li');
+                const isFirst = index === 0;
+                const sign = entry.diff > 0 ? '+' : '';
+                const modeBadge = entry.mode === 'HELL'
+                    ? '<span class="text-[10px] px-1.5 py-0.5 rounded bg-rose-500/20 text-rose-300 border border-rose-500/30 font-bold">😈지옥</span>'
+                    : '<span class="text-[10px] px-1.5 py-0.5 rounded bg-cyan-500/15 text-cyan-300 border border-cyan-500/30 font-bold">😇일반</span>';
+
+                li.className = `flex items-center justify-between p-3 rounded-2xl border transition ${
+                    isFirst
+                        ? 'bg-amber-500/10 border-amber-400/50 shadow-[0_0_15px_rgba(251,191,36,0.12)]'
+                        : 'bg-slate-950/70 border-slate-800'
+                }`;
+
+                li.innerHTML = `
+                    <div class="flex items-center gap-2.5 min-w-0">
+                        <span class="text-lg shrink-0">${medals[index]}</span>
+                        <div class="text-left truncate">
+                            <div class="flex items-center gap-1.5">
+                                <span class="font-bold text-sm text-white truncate">${escapeHtml(entry.name)}</span>
+                                ${modeBadge}
+                            </div>
+                            <span class="text-[11px] text-slate-400">기록: ${formatTime(entry.time)}초</span>
+                        </div>
+                    </div>
+                    <div class="text-right shrink-0 ml-2">
+                        <div class="digital-font text-sm font-black ${entry.absDiff === 0 ? 'text-emerald-400' : 'text-cyan-300'}">
+                            ${entry.absDiff === 0 ? '0.00s' : `${sign}${entry.diff.toFixed(2)}s`}
+                        </div>
+                        <div class="text-[10px] text-slate-500">오차 ${entry.absDiff.toFixed(2)}초</div>
+                    </div>
+                `;
+                leaderboardList.appendChild(li);
+            });
+        }
+
+        function escapeHtml(str) {
+            return str.replace(/[&<>"']/g, (m) => ({
+                '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+            }[m]));
+        }
+
+        // ==========================================
+        // 3. 지옥의 방해 모드 가짜 숫자 스케줄러
+        // ==========================================
+        function scheduleNextDecoy() {
+            if (gameState !== 'RUNNING' || gameMode !== 'HELL') return;
+
+            // 1.1초 ~ 2.1초 사이 랜덤 간격으로 방해 숫자 출현
+            const nextDelay = 1100 + Math.random() * 1000;
+            decoyTimeoutId = setTimeout(() => {
+                if (gameState !== 'RUNNING' || gameMode !== 'HELL') return;
+
+                // 헷갈리기 딱 좋은 가짜 숫자 목록 (6초~13초대 페이크 시간)
+                const fakeTimes = [
+                    '06.88', '07.45', '07.92', '08.34', '08.89',
+                    '09.12', '09.48', '09.77', '10.35', '10.82', '11.40', '12.05'
+                ];
+                const randomFake = fakeTimes[Math.floor(Math.random() * fakeTimes.length)];
+
+                decoyNumber.textContent = randomFake;
+                decoyOverlay.classList.remove('hidden');
+                decoyNumber.classList.remove('decoy-flash');
+                void decoyNumber.offsetWidth; // 리플로우로 애니메이션 재시작
+                decoyNumber.classList.add('decoy-flash');
+                playGlitchSound();
+
+                // 0.65초 뒤 다시 가림
+                setTimeout(() => {
+                    decoyOverlay.classList.add('hidden');
+                }, 650);
+
+                scheduleNextDecoy();
+            }, nextDelay);
+        }
+
+        function clearDecoyTimers() {
+            if (decoyTimeoutId) {
+                clearTimeout(decoyTimeoutId);
+                decoyTimeoutId = null;
+            }
+            decoyOverlay.classList.add('hidden');
+        }
+
+        // ==========================================
+        // 4. 메인 타이머 루프 (requestAnimationFrame 사용)
+        // ==========================================
+        function updateTimer() {
+            if (gameState !== 'RUNNING') return;
+
+            const currentTime = performance.now();
+            const elapsedSeconds = (currentTime - startTime) / 1000;
+
+            // 3.00초 이상이 되면 숫자를 '??.??'로 가림 (블라인드 모드 진입)
+            if (elapsedSeconds >= BLIND_TIME) {
+                if (timerDisplay.textContent !== '??.??') {
+                    timerDisplay.textContent = '??.??';
+                    timerDisplay.classList.remove('neon-text-cyan');
+                    timerDisplay.classList.add('neon-text-pink');
+                    
+                    if (gameMode === 'HELL') {
+                        statusBadge.textContent = '😈 HELL MODE! 가짜 숫자에 속지 마세요!';
+                        scheduleNextDecoy();
+                    } else {
+                        statusBadge.textContent = '💓 BLIND MODE! 심장박동에 속지 마세요!';
+                    }
+                    statusBadge.className = 'text-xs font-bold tracking-widest uppercase text-pink-400 mb-2 animate-pulse';
+                    
+                    gameContainer.classList.add('heartbeat-active');
+                    playTickSound(true);
+                }
+            } else {
+                // 3.00초 미만일 때는 실제 흐르는 시간 표시 & 1초 간격 째깍 소리
+                timerDisplay.textContent = formatTime(elapsedSeconds);
+                const currentIntSec = Math.floor(elapsedSeconds);
+                if (currentIntSec > lastTickSecond && currentIntSec < 3) {
+                    lastTickSecond = currentIntSec;
+                    playTickSound(false);
+                }
+            }
+
+            animationFrameId = requestAnimationFrame(updateTimer);
+        }
+
+        // ==========================================
+        // 5. 게임 시작 및 정지 컨트롤 함수
+        // ==========================================
+        function startGame() {
+            initAudio();
+            clearDecoyTimers();
+            gameState = 'RUNNING';
+            startTime = performance.now();
+            lastTickSecond = 0;
+            latestResult = null;
+
+            // 시작 직후 0초 째깍 소리
+            playTickSound(false);
+
+            // UI 초기화
+            gameContainer.classList.remove('heartbeat-active');
+            resultBox.classList.remove('opacity-100');
+            resultBox.classList.add('opacity-0');
+            recordForm.classList.add('hidden');
+            
+            timerDisplay.textContent = '00.00';
+            timerDisplay.className = 'digital-font text-6xl sm:text-7xl font-black tracking-wider neon-text-cyan transition-colors duration-200';
+            
+            statusBadge.textContent = 'COUNTING... (3초 후 가려집니다)';
+            statusBadge.className = 'text-xs font-bold tracking-widest uppercase text-cyan-400 mb-2';
+
+            // 버튼을 [정지] 스타일로 변경
+            actionBtn.textContent = '정지! (STOP)';
+            actionBtn.className = 'w-full py-4 rounded-2xl text-xl sm:text-2xl font-black tracking-wide transition-all duration-150 transform active:scale-95 bg-rose-500 hover:bg-rose-400 text-white btn-glow-stop cursor-pointer';
+
+            // 타이머 루프 시작
+            animationFrameId = requestAnimationFrame(updateTimer);
+        }
+
+        function stopGame() {
+            if (gameState !== 'RUNNING') return;
+
+            gameState = 'STOPPED';
+            cancelAnimationFrame(animationFrameId);
+            clearDecoyTimers();
+
+            // 심장박동 애니메이션 중지
+            gameContainer.classList.remove('heartbeat-active');
+
+            // 정확한 경과 시간 계산
+            const endTime = performance.now();
+            const finalSeconds = (endTime - startTime) / 1000;
+            
+            // 소수점 둘째 자리 반올림 기준으로 오차 계산
+            const roundedFinal = Number(finalSeconds.toFixed(2));
+            const diff = Number((roundedFinal - TARGET_TIME).toFixed(2));
+            const absDiff = Number(Math.abs(diff).toFixed(2));
+
+            // 현재 기록 임시 저장
+            latestResult = {
+                time: roundedFinal,
+                diff: diff,
+                absDiff: absDiff,
+                mode: gameMode
+            };
+
+            // 오차 등급 및 효과음 재생
+            const rankInfo = getRankInfo(absDiff);
+            rankComment.textContent = rankInfo.comment;
+            rankComment.className = `text-lg sm:text-2xl font-black tracking-tight mb-1 ${rankInfo.colorClass}`;
+            playResultSound(absDiff);
+
+            // 가려졌던 실제 시간 공개
+            timerDisplay.textContent = formatTime(roundedFinal);
+            timerDisplay.classList.remove('neon-text-pink', 'neon-text-cyan');
+
+            // 오차에 따른 색상 및 텍스트 구성
+            if (diff === 0) {
+                timerDisplay.classList.add('neon-text-green');
+                statusBadge.textContent = 'PERFECT! 10.00초 달성!';
+                statusBadge.className = 'text-xs font-bold tracking-widest uppercase text-emerald-400 mb-2';
+                diffText.innerHTML = `오차: <span class="text-emerald-400">0.00초</span>`;
+                subMessage.textContent = '우와! 정확히 10.00초에 멈췄어요!';
+            } else {
+                timerDisplay.classList.add('neon-text-cyan');
+                statusBadge.textContent = 'RESULT';
+                statusBadge.className = 'text-xs font-bold tracking-widest uppercase text-slate-400 mb-2';
+
+                const sign = diff > 0 ? '+' : '';
+                const diffColor = absDiff <= 0.20 ? 'text-emerald-400' : 'text-amber-400';
+
+                diffText.innerHTML = `목표 10.00초와의 오차: <span class="${diffColor}">${sign}${diff.toFixed(2)}초</span>`;
+                subMessage.textContent = diff > 0 
+                    ? `10초보다 ${absDiff.toFixed(2)}초 늦게 눌렀어요!` 
+                    : `10초보다 ${absDiff.toFixed(2)}초 빨리 눌렀어요!`;
+            }
+
+            // 결과 박스 표시
+            resultBox.classList.remove('opacity-0');
+            resultBox.classList.add('opacity-100');
+
+            // TOP 5 진입 가능 기록인지 확인 후 이름 입력창 노출
+            const qualifiesForTop5 = leaderboard.length < 5 || absDiff < leaderboard[leaderboard.length - 1].absDiff;
+            if (qualifiesForTop5) {
+                recordForm.classList.remove('hidden');
+                playerNameInput.value = '';
+                setTimeout(() => playerNameInput.focus(), 50);
+            }
+
+            // 버튼을 [다시 도전] 스타일로 변경
+            actionBtn.textContent = '다시 도전 (RETRY)';
+            actionBtn.className = 'w-full py-4 rounded-2xl text-xl sm:text-2xl font-black tracking-wide transition-all duration-150 transform active:scale-95 bg-cyan-400 hover:bg-cyan-300 text-slate-950 btn-glow-start cursor-pointer';
+        }
+
+        // 버튼 클릭 통합 핸들러
+        function handleAction() {
+            if (gameState === 'IDLE' || gameState === 'STOPPED') {
+                startGame();
+            } else if (gameState === 'RUNNING') {
+                stopGame();
+            }
+        }
+
+        // ==========================================
+        // 6. 모드 전환, 랭킹 등록 및 키보드 이벤트 리스너
+        // ==========================================
+        function setGameMode(mode) {
+            if (gameState === 'RUNNING') return; // 진행 중 모드 변경 방지
+            gameMode = mode;
+
+            if (mode === 'NORMAL') {
+                normalModeBtn.className = 'px-3.5 py-1.5 rounded-lg text-xs sm:text-sm font-bold transition-all bg-cyan-500 text-slate-950 shadow cursor-pointer';
+                hellModeBtn.className = 'px-3.5 py-1.5 rounded-lg text-xs sm:text-sm font-bold transition-all text-slate-400 hover:text-rose-400 cursor-pointer';
+                modeDesc.innerHTML = '<span class="text-cyan-300 font-bold">3.00초</span> 후 숫자가 사라집니다. 마음속으로 <span class="text-pink-400 font-bold">10.00초</span>를 세세요!';
+            } else {
+                hellModeBtn.className = 'px-3.5 py-1.5 rounded-lg text-xs sm:text-sm font-bold transition-all bg-rose-500 text-white shadow cursor-pointer';
+                normalModeBtn.className = 'px-3.5 py-1.5 rounded-lg text-xs sm:text-sm font-bold transition-all text-slate-400 hover:text-cyan-300 cursor-pointer';
+                modeDesc.innerHTML = '😈 <span class="text-rose-400 font-bold">주의!</span> 블라인드 중 <span class="text-amber-300 font-bold">가짜 숫자</span>가 튀어나와 멘탈을 흔듭니다!';
+            }
+        }
+
+        normalModeBtn.addEventListener('click', () => setGameMode('NORMAL'));
+        hellModeBtn.addEventListener('click', () => setGameMode('HELL'));
+
+        // 명예의 전당 등록 폼 제출
+        recordForm.addEventListener('submit', (e) => {
+            e.preventDefault();
+            if (!latestResult) return;
+
+            const rawName = playerNameInput.value.trim();
+            const playerName = rawName || '익명의 도전자';
+
+            leaderboard.push({
+                name: playerName,
+                time: latestResult.time,
+                diff: latestResult.diff,
+                absDiff: latestResult.absDiff,
+                mode: latestResult.mode
+            });
+
+            // 오차가 적은 순으로 정렬 후 상위 5개만 유지
+            leaderboard.sort((a, b) => a.absDiff - b.absDiff);
+            leaderboard = leaderboard.slice(0, 5);
+
+            saveLeaderboard();
+            renderLeaderboard();
+            recordForm.classList.add('hidden');
+            latestResult = null;
+        });
+
+        // 랭킹 초기화 버튼 (alert/confirm 없이 2번 클릭 확인 방식)
+        let clearConfirmTimeout = null;
+        clearRankBtn.addEventListener('click', () => {
+            if (clearRankBtn.dataset.confirm === 'true') {
+                leaderboard = [];
+                saveLeaderboard();
+                renderLeaderboard();
+                clearRankBtn.textContent = '초기화';
+                clearRankBtn.dataset.confirm = 'false';
+                clearTimeout(clearConfirmTimeout);
+            } else {
+                clearRankBtn.textContent = '정말 삭제?';
+                clearRankBtn.dataset.confirm = 'true';
+                clearConfirmTimeout = setTimeout(() => {
+                    clearRankBtn.textContent = '초기화';
+                    clearRankBtn.dataset.confirm = 'false';
+                }, 2500);
+            }
+        });
+
+        actionBtn.addEventListener('click', handleAction);
+
+        window.addEventListener('keydown', (event) => {
+            // 닉네임 입력창에 타이핑 중일 때는 스페이스바가 게임을 실행하지 않도록 보호
+            if (document.activeElement === playerNameInput) return;
+
+            if (event.code === 'Space') {
+                event.preventDefault();
+                if (event.repeat) return;
+                handleAction();
+            }
+        });
+
+        // 초기 실행 시 저장된 TOP 5 불러오기
+        loadLeaderboard();
+    </script>
+</body>
+</html>
