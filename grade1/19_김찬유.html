@@ -1,0 +1,2467 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Finger Dash Maze - 손가락 스와이프 미로 게임</title>
+
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+
+    <!-- Google Fonts -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;700&family=Jua&family=Noto+Sans+KR:wght@400;700&display=swap" rel="stylesheet">
+
+    <!-- Tone.js (신디사이저 효과음) -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/tone/14.8.49/Tone.js"></script>
+
+    <!-- Google MediaPipe Hands -->
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands/hands.js" crossorigin="anonymous"></script>
+
+    <style>
+        body {
+            font-family: 'Noto Sans KR', sans-serif;
+            background: radial-gradient(circle at top, #1e1b4b 0%, #0f172a 55%, #020617 100%);
+            color: #f8fafc;
+            overflow-x: hidden;
+            touch-action: manipulation;
+        }
+
+        .font-game {
+            font-family: 'Jua', 'Fredoka', sans-serif;
+        }
+
+        /* 메인 게임 캔버스 래퍼 */
+        .game-wrapper {
+            position: relative;
+            width: 100%;
+            max-width: 820px;
+            aspect-ratio: 16 / 11;
+            min-height: 390px;
+            max-height: 66vh;
+            border-radius: 24px;
+            overflow: hidden;
+            box-shadow: 0 22px 55px rgba(0, 0, 0, 0.65), 0 0 0 3px rgba(129, 140, 248, 0.25);
+            background: #0f172a;
+        }
+
+        @media (max-width: 640px) {
+            .game-wrapper {
+                aspect-ratio: 1 / 1;
+                min-height: 350px;
+                max-height: 62vh;
+            }
+        }
+
+        canvas#gameCanvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+            cursor: grab;
+            touch-action: none;
+        }
+        canvas#gameCanvas:active {
+            cursor: grabbing;
+        }
+
+        /* 아케이드 버튼 스타일 */
+        .btn-arcade {
+            background: linear-gradient(180deg, #38bdf8 0%, #0284c7 100%);
+            border: 2px solid #7dd3fc;
+            box-shadow: 0 5px 0 #0369a1, 0 8px 20px rgba(2, 132, 199, 0.45);
+            transition: transform 0.1s ease, box-shadow 0.1s ease, filter 0.15s ease;
+        }
+        .btn-arcade:hover {
+            filter: brightness(1.08);
+        }
+        .btn-arcade:active {
+            transform: translateY(4px);
+            box-shadow: 0 1px 0 #0369a1;
+        }
+
+        .btn-arcade-green {
+            background: linear-gradient(180deg, #4ade80 0%, #16a34a 100%);
+            border: 2px solid #86efac;
+            box-shadow: 0 5px 0 #15803d, 0 8px 20px rgba(22, 163, 74, 0.45);
+        }
+        .btn-arcade-green:active {
+            transform: translateY(4px);
+            box-shadow: 0 1px 0 #15803d;
+        }
+
+        .btn-arcade-amber {
+            background: linear-gradient(180deg, #fbbf24 0%, #d97706 100%);
+            border: 2px solid #fde68a;
+            box-shadow: 0 5px 0 #b45309, 0 8px 20px rgba(217, 119, 6, 0.4);
+        }
+        .btn-arcade-amber:active {
+            transform: translateY(4px);
+            box-shadow: 0 1px 0 #b45309;
+        }
+
+        .btn-arcade-slate {
+            background: linear-gradient(180deg, #475569 0%, #334155 100%);
+            border: 2px solid #64748b;
+            box-shadow: 0 4px 0 #1e293b;
+        }
+        .btn-arcade-slate:active {
+            transform: translateY(3px);
+            box-shadow: 0 1px 0 #1e293b;
+        }
+
+        .btn-arcade-rose {
+            background: linear-gradient(180deg, #fb7185 0%, #e11d48 100%);
+            border: 2px solid #fda4af;
+            box-shadow: 0 5px 0 #881337, 0 8px 20px rgba(225, 29, 72, 0.45);
+        }
+        .btn-arcade-rose:active {
+            transform: translateY(4px);
+            box-shadow: 0 1px 0 #881337;
+        }
+
+        /* 웹캠 PIP 박스 */
+        .webcam-pip {
+            position: absolute;
+            top: 12px;
+            right: 12px;
+            width: 152px;
+            border-radius: 16px;
+            overflow: hidden;
+            background: rgba(15, 23, 42, 0.85);
+            border: 2px solid rgba(129, 140, 248, 0.4);
+            box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5);
+            backdrop-filter: blur(6px);
+            z-index: 15;
+            transition: border-color 0.15s ease, transform 0.15s ease;
+        }
+
+        .webcam-pip.swipe-flash {
+            border-color: #4ade80;
+            box-shadow: 0 0 20px rgba(74, 222, 128, 0.75);
+            transform: scale(1.03);
+        }
+
+        @media (max-width: 640px) {
+            .webcam-pip {
+                width: 112px;
+                top: 8px;
+                right: 8px;
+            }
+        }
+
+        /* 거울 모드 웹캠 캔버스 */
+        #webcamCanvas {
+            width: 100%;
+            height: 88px;
+            object-fit: cover;
+            display: block;
+            transform: scaleX(-1);
+            background: #0f172a;
+        }
+
+        @media (max-width: 640px) {
+            #webcamCanvas {
+                height: 64px;
+            }
+        }
+
+        /* 스와이프/이펙트 토스트 */
+        #swipeToast {
+            position: absolute;
+            bottom: 14px;
+            left: 50%;
+            transform: translateX(-50%) translateY(14px);
+            opacity: 0;
+            pointer-events: none;
+            transition: opacity 0.2s ease, transform 0.2s ease;
+            z-index: 18;
+        }
+        #swipeToast.show {
+            opacity: 1;
+            transform: translateX(-50%) translateY(0);
+        }
+
+        input[type="range"] {
+            accent-color: #38bdf8;
+        }
+
+        @keyframes floatSlow {
+            0%, 100% { transform: translateY(0px); }
+            50% { transform: translateY(-6px); }
+        }
+        .animate-float {
+            animation: floatSlow 2.2s ease-in-out infinite;
+        }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col items-center justify-center p-3 sm:p-5 select-none">
+
+    <!-- 상단 헤더 & 스테이지/이동/별 HUD -->
+    <header class="w-full max-w-[820px] flex flex-wrap items-center justify-between gap-2 mb-3 px-1">
+        <div class="flex items-center gap-2.5">
+            <div class="w-10 h-10 rounded-2xl bg-gradient-to-br from-indigo-400 to-purple-600 flex items-center justify-center shadow-lg border-2 border-indigo-200 text-xl">
+                ☝️
+            </div>
+            <div>
+                <h1 class="font-game text-2xl sm:text-3xl tracking-wide text-white drop-shadow">
+                    FINGER DASH MAZE
+                </h1>
+                <p class="text-xs text-slate-300 -mt-1">검지 손가락을 휙! 움직여 미로 끝까지 대시하세요</p>
+            </div>
+        </div>
+
+        <div class="flex items-center gap-2">
+            <div class="bg-slate-800/85 border border-slate-700 rounded-2xl px-3.5 py-1.5 text-center shadow-md">
+                <div class="text-[10px] uppercase tracking-wider text-indigo-300 font-bold">STAGE</div>
+                <div id="stageDisplay" class="font-game text-xl sm:text-2xl text-white leading-tight">1</div>
+            </div>
+            <div class="bg-slate-800/85 border border-slate-700 rounded-2xl px-3.5 py-1.5 text-center shadow-md">
+                <div class="text-[10px] uppercase tracking-wider text-sky-300 font-bold">MOVES</div>
+                <div id="movesDisplay" class="font-game text-xl sm:text-2xl text-sky-400 leading-tight">0</div>
+            </div>
+            <div class="bg-slate-800/85 border border-slate-700 rounded-2xl px-3.5 py-1.5 text-center shadow-md">
+                <div class="text-[10px] uppercase tracking-wider text-amber-300 font-bold">STARS</div>
+                <div id="starsDisplay" class="font-game text-xl sm:text-2xl text-amber-400 leading-tight">0</div>
+            </div>
+        </div>
+    </header>
+
+    <!-- 메인 게임 영역 -->
+    <main class="game-wrapper">
+        <!-- 미로 & 보스전 캔버스 -->
+        <canvas id="gameCanvas"></canvas>
+
+        <!-- 숨겨진 웹캠 비디오 -->
+        <video id="webcamVideo" playsinline autoplay muted class="hidden"></video>
+
+        <!-- 좌측 상단 조작 안내 배지 -->
+        <div class="absolute top-3 left-3 z-10 pointer-events-none hidden sm:flex items-center gap-1.5 bg-slate-900/70 backdrop-blur-sm px-3 py-1 rounded-full border border-white/15 text-[11px] text-white/90">
+            <span>☝️ 손가락 스와이프</span>
+            <span class="text-white/40">|</span>
+            <span>⌨️ 방향키 / 🖱️ 드래그</span>
+        </div>
+
+        <!-- 좌측 상단 활성 아이템 버프 HUD -->
+        <div id="buffHud" class="absolute top-3 sm:top-12 left-3 z-10 pointer-events-none flex flex-col gap-1.5"></div>
+
+        <!-- 보스전 전용 상단 중앙 HUD (보스 HP 바 & 플레이어 하트) -->
+        <div id="bossHud" class="hidden absolute top-3 left-1/2 -translate-x-1/2 z-15 pointer-events-none w-52 sm:w-64 bg-slate-950/90 border-2 border-rose-500/70 rounded-2xl px-3 py-2 shadow-[0_0_24px_rgba(244,63,94,0.45)] backdrop-blur-sm">
+            <div class="flex items-center justify-between text-[11px] font-bold mb-1">
+                <span class="text-rose-300 font-game tracking-wide">👹 BOSS 골렘</span>
+                <span id="bossHpText" class="font-mono text-rose-200">3 / 3</span>
+            </div>
+            <div class="w-full h-2.5 bg-slate-800 rounded-full overflow-hidden border border-rose-500/30 mb-1.5">
+                <div id="bossHpBar" class="h-full bg-gradient-to-r from-rose-600 via-rose-400 to-amber-300 transition-all duration-200 rounded-full" style="width: 100%;"></div>
+            </div>
+            <div class="flex items-center justify-between text-[10px]">
+                <span id="bossStateBadge" class="text-amber-300 font-bold">⚔️ 약점을 노려라!</span>
+                <span id="playerHeartsText" class="tracking-widest text-xs">❤️❤️❤️</span>
+            </div>
+        </div>
+
+        <!-- 우측 상단 웹캠 PIP & 손가락 추적 표시 -->
+        <div id="webcamPip" class="webcam-pip">
+            <div class="relative">
+                <canvas id="webcamCanvas" width="160" height="100"></canvas>
+                <div class="absolute top-1.5 left-1.5 px-1.5 py-0.5 rounded-full text-[9px] font-bold bg-slate-900/80 text-slate-200 flex items-center gap-1">
+                    <span id="camStatusDot" class="w-1.5 h-1.5 rounded-full bg-slate-400"></span>
+                    <span id="camStatusText">카메라 꺼짐</span>
+                </div>
+            </div>
+            <div class="px-2 py-1 bg-slate-900/95 flex items-center justify-between text-[10px] text-slate-300">
+                <span>인식 방향</span>
+                <span id="lastSwipeLabel" class="font-game text-xs text-sky-400">대기 중</span>
+            </div>
+        </div>
+
+        <!-- 하단 중앙 알림 토스트 -->
+        <div id="swipeToast" class="bg-slate-900/90 border border-indigo-400/50 px-4 py-1.5 rounded-full text-xs sm:text-sm font-bold text-white shadow-xl whitespace-nowrap">
+            ➡️ 오른쪽 대시!
+        </div>
+
+        <!-- 시작 / 스테이지 클리어 / 보스 패배 오버레이 -->
+        <div id="gameOverlay" class="absolute inset-0 z-20 flex flex-col items-center justify-center bg-slate-950/65 backdrop-blur-[3px] p-4 text-center transition-opacity duration-200">
+            <div class="bg-slate-900/95 border-2 border-indigo-500/40 rounded-3xl p-5 sm:p-7 max-w-sm w-full shadow-2xl">
+                <div id="overlayEmoji" class="text-5xl mb-2 animate-float">🧭</div>
+                <h2 id="overlayTitle" class="font-game text-2xl sm:text-3xl text-white mb-2">손가락 대시 미로!</h2>
+                <p id="overlayDesc" class="text-xs sm:text-sm text-slate-300 leading-relaxed mb-4">
+                    검지 손가락을 <strong>오른쪽·왼쪽·위·아래</strong>로 휙 움직이면<br>
+                    캐릭터가 벽 끝까지 쭉 미끄러집니다!<br>
+                    <span class="text-emerald-300">🛡️무적</span> · <span class="text-amber-300">⚡스피드</span> · <span class="text-pink-300">🧲자석</span> 아이템과 <strong>👹보스전</strong>도 즐겨보세요!
+                </p>
+
+                <!-- 클리어/결과 요약 -->
+                <div id="clearSummaryBox" class="hidden mb-4 bg-slate-800/90 rounded-2xl p-3 border border-slate-700 flex justify-around">
+                    <div>
+                        <div class="text-xs text-slate-400">이동 횟수</div>
+                        <div id="clearMovesVal" class="font-game text-2xl text-sky-400">0</div>
+                    </div>
+                    <div class="w-px bg-slate-700"></div>
+                    <div>
+                        <div class="text-xs text-amber-300">누적 별</div>
+                        <div id="clearStarsVal" class="font-game text-2xl text-amber-400">0</div>
+                    </div>
+                </div>
+
+                <!-- 상태/에러 메시지 박스 (alert 대체) -->
+                <div id="statusMessageBox" class="hidden mb-4 text-xs px-3 py-2 rounded-xl bg-rose-500/20 border border-rose-400/40 text-rose-200"></div>
+
+                <div class="flex flex-col gap-2.5">
+                    <button id="startBtn" class="btn-arcade btn-arcade-green w-full py-3 rounded-2xl font-game text-xl text-white tracking-wide cursor-pointer">
+                        미로 도전하기
+                    </button>
+                    <button id="enableCamOverlayBtn" class="btn-arcade w-full py-2.5 rounded-2xl font-game text-base text-white cursor-pointer">
+                        📷 웹캠 손가락 인식 켜기
+                    </button>
+                </div>
+            </div>
+        </div>
+    </main>
+
+    <!-- 게임 캔버스 외부 하단 컨트롤 바 -->
+    <section class="w-full max-w-[820px] mt-4 bg-slate-800/80 border border-slate-700/80 rounded-2xl p-3.5 sm:p-4 shadow-xl flex flex-col md:flex-row items-center justify-between gap-3.5">
+        <div class="flex flex-wrap items-center justify-center gap-2">
+            <button id="toggleCamBtn" class="btn-arcade px-3.5 py-2.5 rounded-xl font-game text-sm sm:text-base text-white flex items-center gap-1.5 cursor-pointer">
+                <span>📷</span>
+                <span id="toggleCamText">웹캠 켜기</span>
+            </button>
+
+            <button id="hintBtn" class="btn-arcade btn-arcade-amber px-3.5 py-2.5 rounded-xl font-game text-sm sm:text-base text-white flex items-center gap-1.5 cursor-pointer">
+                <span>💡</span>
+                <span>힌트</span>
+            </button>
+
+            <button id="resetPosBtn" class="btn-arcade btn-arcade-slate px-3.5 py-2.5 rounded-xl font-game text-sm sm:text-base text-white flex items-center gap-1.5 cursor-pointer">
+                <span>↩️</span>
+                <span>처음 위치</span>
+            </button>
+
+            <button id="newMazeBtn" class="btn-arcade btn-arcade-slate px-3.5 py-2.5 rounded-xl font-game text-sm sm:text-base text-white flex items-center gap-1.5 cursor-pointer">
+                <span>🎲</span>
+                <span>새 미로</span>
+            </button>
+
+            <button id="bossModeBtn" class="btn-arcade btn-arcade-rose px-3.5 py-2.5 rounded-xl font-game text-sm sm:text-base text-white flex items-center gap-1.5 cursor-pointer">
+                <span>👹</span>
+                <span>보스전</span>
+            </button>
+
+            <button id="toggleSoundBtn" class="btn-arcade btn-arcade-slate px-3 py-2.5 rounded-xl font-game text-sm sm:text-base text-white cursor-pointer" title="사운드 켜기/끄기">
+                <span id="soundIcon">🔊</span>
+            </button>
+        </div>
+
+        <!-- 손가락 스와이프 민감도 조절 -->
+        <div class="w-full md:w-56 bg-slate-900/70 rounded-xl px-3.5 py-2 border border-slate-700/70">
+            <div class="flex justify-between items-center text-xs mb-1">
+                <span class="text-slate-300 font-bold">스와이프 민감도</span>
+                <span id="sensitivityLabel" class="font-mono text-sky-400 font-bold">보통</span>
+            </div>
+            <input id="sensitivitySlider" type="range" min="0.06" max="0.18" step="0.01" value="0.11" class="w-full h-1.5 rounded-lg cursor-pointer">
+            <div class="flex justify-between text-[10px] text-slate-400 mt-0.5">
+                <span>민감 (살짝 휙)</span>
+                <span>둔감 (크게 휙)</span>
+            </div>
+        </div>
+    </section>
+
+    <script>
+        /**
+         * ====================================================================
+         * 1. 사운드 매니저 (Tone.js 신디사이저 효과음)
+         * ====================================================================
+         */
+        class SoundManager {
+            constructor() {
+                this.enabled = true;
+                this.initialized = false;
+                this.dashSynth = null;
+                this.wallSynth = null;
+                this.starSynth = null;
+                this.powerupSynth = null;
+                this.hurtSynth = null;
+                this.winSynth = null;
+            }
+
+            async init() {
+                if (this.initialized) return;
+                try {
+                    await Tone.start();
+                    this.dashSynth = new Tone.Synth({
+                        oscillator: { type: 'triangle' },
+                        envelope: { attack: 0.005, decay: 0.1, sustain: 0.02, release: 0.08 }
+                    }).toDestination();
+                    this.dashSynth.volume.value = -10;
+
+                    this.wallSynth = new Tone.MembraneSynth({
+                        pitchDecay: 0.05,
+                        octaves: 3,
+                        envelope: { attack: 0.001, decay: 0.12, sustain: 0, release: 0.05 }
+                    }).toDestination();
+                    this.wallSynth.volume.value = -10;
+
+                    this.starSynth = new Tone.Synth({
+                        oscillator: { type: 'sine' },
+                        envelope: { attack: 0.005, decay: 0.14, sustain: 0.02, release: 0.15 }
+                    }).toDestination();
+                    this.starSynth.volume.value = -8;
+
+                    this.powerupSynth = new Tone.Synth({
+                        oscillator: { type: 'square' },
+                        envelope: { attack: 0.005, decay: 0.12, sustain: 0.05, release: 0.15 }
+                    }).toDestination();
+                    this.powerupSynth.volume.value = -12;
+
+                    this.hurtSynth = new Tone.Synth({
+                        oscillator: { type: 'sawtooth' },
+                        envelope: { attack: 0.005, decay: 0.18, sustain: 0.02, release: 0.1 }
+                    }).toDestination();
+                    this.hurtSynth.volume.value = -9;
+
+                    this.winSynth = new Tone.PolySynth(Tone.Synth, {
+                        oscillator: { type: 'triangle' },
+                        envelope: { attack: 0.01, decay: 0.25, sustain: 0.1, release: 0.35 }
+                    }).toDestination();
+                    this.winSynth.volume.value = -8;
+
+                    this.initialized = true;
+                } catch (err) {
+                    console.warn('오디오 초기화 건너뜀:', err);
+                }
+            }
+
+            playDash(isFast = false) {
+                if (!this.enabled || !this.initialized) return;
+                try {
+                    const now = Tone.now();
+                    this.dashSynth.triggerAttackRelease(isFast ? 'G4' : 'D4', '16n', now);
+                    this.dashSynth.frequency.rampTo(isFast ? 'D6' : 'A4', 0.08, now);
+                } catch (e) {}
+            }
+
+            playWallHit() {
+                if (!this.enabled || !this.initialized) return;
+                try {
+                    this.wallSynth.triggerAttackRelease('G2', '32n');
+                } catch (e) {}
+            }
+
+            playStar() {
+                if (!this.enabled || !this.initialized) return;
+                try {
+                    const now = Tone.now();
+                    this.starSynth.triggerAttackRelease('E5', '16n', now);
+                    this.starSynth.triggerAttackRelease('B5', '16n', now + 0.06);
+                } catch (e) {}
+            }
+
+            playPowerup() {
+                if (!this.enabled || !this.initialized) return;
+                try {
+                    const now = Tone.now();
+                    this.powerupSynth.triggerAttackRelease('C5', '32n', now);
+                    this.powerupSynth.triggerAttackRelease('E5', '32n', now + 0.06);
+                    this.powerupSynth.triggerAttackRelease('G5', '16n', now + 0.12);
+                    this.powerupSynth.triggerAttackRelease('C6', '8n', now + 0.18);
+                } catch (e) {}
+            }
+
+            playHurt() {
+                if (!this.enabled || !this.initialized) return;
+                try {
+                    const now = Tone.now();
+                    this.hurtSynth.triggerAttackRelease('C3', '16n', now);
+                    this.hurtSynth.frequency.rampTo('F1', 0.18, now);
+                } catch (e) {}
+            }
+
+            playSmash() {
+                if (!this.enabled || !this.initialized) return;
+                try {
+                    const now = Tone.now();
+                    this.wallSynth.triggerAttackRelease('C3', '32n', now);
+                    this.starSynth.triggerAttackRelease('A5', '32n', now + 0.03);
+                } catch (e) {}
+            }
+
+            playLaserWarn() {
+                if (!this.enabled || !this.initialized) return;
+                try {
+                    const now = Tone.now();
+                    this.powerupSynth.triggerAttackRelease('A4', '32n', now);
+                    this.powerupSynth.triggerAttackRelease('E5', '32n', now + 0.08);
+                } catch (e) {}
+            }
+
+            playLaserFire() {
+                if (!this.enabled || !this.initialized) return;
+                try {
+                    const now = Tone.now();
+                    this.hurtSynth.triggerAttackRelease('E3', '8n', now);
+                    this.hurtSynth.frequency.rampTo('G1', 0.22, now);
+                } catch (e) {}
+            }
+
+            playBossHit() {
+                if (!this.enabled || !this.initialized) return;
+                try {
+                    const now = Tone.now();
+                    this.wallSynth.triggerAttackRelease('G2', '16n', now);
+                    this.powerupSynth.triggerAttackRelease('C5', '16n', now + 0.04);
+                    this.starSynth.triggerAttackRelease('G5', '16n', now + 0.09);
+                } catch (e) {}
+            }
+
+            playBossDefeat() {
+                if (!this.enabled || !this.initialized) return;
+                try {
+                    const now = Tone.now();
+                    this.wallSynth.triggerAttackRelease('C2', '8n', now);
+                    this.winSynth.triggerAttackRelease(['C5', 'E5', 'G5'], '8n', now + 0.08);
+                    this.winSynth.triggerAttackRelease(['D5', 'F#5', 'A5'], '8n', now + 0.22);
+                    this.winSynth.triggerAttackRelease(['E5', 'G5', 'C6'], '2n', now + 0.36);
+                } catch (e) {}
+            }
+
+            playClear() {
+                if (!this.enabled || !this.initialized) return;
+                try {
+                    const now = Tone.now();
+                    this.winSynth.triggerAttackRelease(['C5', 'E5', 'G5'], '8n', now);
+                    this.winSynth.triggerAttackRelease(['F5', 'A5', 'C6'], '4n', now + 0.16);
+                } catch (e) {}
+            }
+
+            toggle() {
+                this.enabled = !this.enabled;
+                return this.enabled;
+            }
+        }
+
+        /**
+         * ====================================================================
+         * 2. 웹캠 검지 손가락 스와이프 감지기 (MediaPipe Hands)
+         * ====================================================================
+         */
+        class FingerSwipeDetector {
+            constructor({ videoEl, canvasEl, onSwipe, onStatusChange }) {
+                this.video = videoEl;
+                this.canvas = canvasEl;
+                this.ctx = canvasEl.getContext('2d');
+                this.onSwipe = onSwipe;
+                this.onStatusChange = onStatusChange;
+
+                this.hands = null;
+                this.stream = null;
+                this.isRunning = false;
+                this.isProcessing = false;
+
+                // 스와이프 인식 파라미터
+                this.swipeThreshold = 0.11; // 정규화 좌표(0~1) 기준 이동 거리
+                this.cooldownMs = 420;
+                this.lastSwipeTime = 0;
+                this.history = []; // 최근 검지 끝(landmark 8) 궤적
+            }
+
+            setThreshold(val) {
+                this.swipeThreshold = parseFloat(val);
+            }
+
+            async start() {
+                if (this.isRunning) return true;
+                this.onStatusChange('loading', '손 모델 로딩중...');
+
+                try {
+                    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+                        throw new Error('이 브라우저는 웹캠을 지원하지 않습니다.');
+                    }
+
+                    this.stream = await navigator.mediaDevices.getUserMedia({
+                        video: {
+                            width: { ideal: 320 },
+                            height: { ideal: 240 },
+                            facingMode: 'user'
+                        },
+                        audio: false
+                    });
+
+                    this.video.srcObject = this.stream;
+                    await this.video.play();
+
+                    if (!this.hands) {
+                        if (typeof Hands === 'undefined') {
+                            throw new Error('MediaPipe Hands 라이브러리를 불러오지 못했습니다.');
+                        }
+                        this.hands = new Hands({
+                            locateFile: (file) => `https://cdn.jsdelivr.net/npm/@mediapipe/hands/${file}`
+                        });
+
+                        this.hands.setOptions({
+                            maxNumHands: 1,
+                            modelComplexity: 0,
+                            minDetectionConfidence: 0.6,
+                            minTrackingConfidence: 0.55
+                        });
+
+                        this.hands.onResults((results) => this.handleResults(results));
+                    }
+
+                    this.isRunning = true;
+                    this.history = [];
+                    this.onStatusChange('active', '손가락 인식중');
+                    this.processFrame();
+                    return true;
+                } catch (err) {
+                    console.error('웹캠 오류:', err);
+                    this.stop();
+                    let msg = '웹캠을 사용할 수 없습니다. 키보드 방향키나 화면 드래그로 플레이할 수 있어요!';
+                    if (err.name === 'NotAllowedError') {
+                        msg = '카메라 권한이 거부되었습니다. 권한을 허용하거나 방향키로 플레이해 주세요.';
+                    } else if (err.name === 'NotFoundError') {
+                        msg = '연결된 웹캠을 찾을 수 없습니다. 키보드 방향키/터치 스와이프로 즐겨보세요!';
+                    }
+                    this.onStatusChange('error', '카메라 오류', msg);
+                    return false;
+                }
+            }
+
+            stop() {
+                this.isRunning = false;
+                this.history = [];
+                if (this.stream) {
+                    this.stream.getTracks().forEach(track => track.stop());
+                    this.stream = null;
+                }
+                this.video.srcObject = null;
+                this.ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
+                this.onStatusChange('off', '카메라 꺼짐');
+            }
+
+            async processFrame() {
+                if (!this.isRunning) return;
+
+                if (this.video.readyState >= 2 && !this.isProcessing) {
+                    this.isProcessing = true;
+                    try {
+                        await this.hands.send({ image: this.video });
+                    } catch (e) {
+                        // 일시적 프레임 에러 무시
+                    } finally {
+                        this.isProcessing = false;
+                    }
+                }
+
+                if (this.isRunning) {
+                    requestAnimationFrame(() => this.processFrame());
+                }
+            }
+
+            handleResults(results) {
+                if (!this.isRunning) return;
+
+                const w = this.canvas.width;
+                const h = this.canvas.height;
+                this.ctx.clearRect(0, 0, w, h);
+                this.ctx.drawImage(results.image, 0, 0, w, h);
+
+                if (results.multiHandLandmarks && results.multiHandLandmarks.length > 0) {
+                    const landmarks = results.multiHandLandmarks[0];
+                    const indexTip = landmarks[8]; // 검지 손가락 끝
+                    const now = performance.now();
+
+                    // 거울 화면 기준 X 반전 (사용자가 오른쪽으로 움직이면 screenX 증가)
+                    const screenX = 1 - indexTip.x;
+                    const screenY = indexTip.y;
+
+                    this.history.push({ x: screenX, y: screenY, rawX: indexTip.x, rawY: indexTip.y, t: now });
+                    // 최근 220ms 내의 궤적만 유지
+                    this.history = this.history.filter(pt => now - pt.t <= 220);
+
+                    // PIP 캔버스에 검지 궤적 및 포인터 그리기
+                    if (this.history.length > 1) {
+                        this.ctx.beginPath();
+                        this.history.forEach((pt, idx) => {
+                            const px = pt.rawX * w;
+                            const py = pt.rawY * h;
+                            if (idx === 0) this.ctx.moveTo(px, py);
+                            else this.ctx.lineTo(px, py);
+                        });
+                        this.ctx.strokeStyle = '#38bdf8';
+                        this.ctx.lineWidth = 3;
+                        this.ctx.lineCap = 'round';
+                        this.ctx.stroke();
+                    }
+
+                    // 검지 끝점 강조 원
+                    this.ctx.beginPath();
+                    this.ctx.arc(indexTip.x * w, indexTip.y * h, 6, 0, Math.PI * 2);
+                    this.ctx.fillStyle = '#4ade80';
+                    this.ctx.fill();
+                    this.ctx.strokeStyle = '#ffffff';
+                    this.ctx.lineWidth = 2;
+                    this.ctx.stroke();
+
+                    // 스와이프 벡터 판별
+                    if (this.history.length >= 3 && (now - this.lastSwipeTime > this.cooldownMs)) {
+                        const oldest = this.history[0];
+                        const dx = screenX - oldest.x;
+                        const dy = screenY - oldest.y;
+                        const absDx = Math.abs(dx);
+                        const absDy = Math.abs(dy);
+
+                        if (Math.max(absDx, absDy) >= this.swipeThreshold) {
+                            let dir = null;
+                            if (absDx > absDy * 1.2) {
+                                dir = dx > 0 ? 'RIGHT' : 'LEFT';
+                            } else if (absDy > absDx * 1.2) {
+                                dir = dy > 0 ? 'DOWN' : 'UP';
+                            }
+
+                            if (dir) {
+                                this.lastSwipeTime = now;
+                                this.history = []; // 스와이프 직후 궤적 초기화로 오인식 방지
+                                this.onSwipe(dir);
+                            }
+                        }
+                    }
+                } else {
+                    this.history = [];
+                }
+            }
+        }
+
+        /**
+         * ====================================================================
+         * 3. 슬라이딩 미로 생성기 & 100% 클리어 보장 BFS 검증기 + 보스 아레나
+         * ====================================================================
+         */
+        class SlidingMazeGenerator {
+            static DIRS = {
+                UP: { dr: -1, dc: 0 },
+                DOWN: { dr: 1, dc: 0 },
+                LEFT: { dr: 0, dc: -1 },
+                RIGHT: { dr: 0, dc: 1 }
+            };
+
+            /** 주어진 방향으로 벽에 부딪힐 때까지 끝까지 슬라이딩한 도착 좌표 계산 */
+            static slideUntilWall(grid, rows, cols, startR, startC, dirKey) {
+                const { dr, dc } = this.DIRS[dirKey];
+                let r = startR;
+                let c = startC;
+                while (true) {
+                    const nr = r + dr;
+                    const nc = c + dc;
+                    if (nr < 0 || nr >= rows || nc < 0 || nc >= cols || grid[nr][nc] === 1) {
+                        break;
+                    }
+                    r = nr;
+                    c = nc;
+                }
+                return { r, c };
+            }
+
+            /** BFS로 시작점에서 모든 도달 가능한 정지점과 최단 이동 횟수 및 경로 계산 */
+            static analyzeReachability(grid, rows, cols, start) {
+                const dist = new Map();
+                const parent = new Map();
+                const key = (r, c) => `${r},${c}`;
+                const startKey = key(start.r, start.c);
+
+                const queue = [{ r: start.r, c: start.c, d: 0 }];
+                dist.set(startKey, 0);
+
+                let farthest = { r: start.r, c: start.c, d: 0 };
+
+                while (queue.length > 0) {
+                    const cur = queue.shift();
+                    if (cur.d > farthest.d) {
+                        farthest = cur;
+                    }
+
+                    for (const dirKey of Object.keys(this.DIRS)) {
+                        const next = this.slideUntilWall(grid, rows, cols, cur.r, cur.c, dirKey);
+                        const nk = key(next.r, next.c);
+                        if (!dist.has(nk)) {
+                            dist.set(nk, cur.d + 1);
+                            parent.set(nk, { prevKey: key(cur.r, cur.c), dir: dirKey });
+                            queue.push({ r: next.r, c: next.c, d: cur.d + 1 });
+                        }
+                    }
+                }
+
+                return { dist, parent, farthest };
+            }
+
+            /** 현재 위치에서 목표까지 가기 위한 다음 최적 힌트 방향 계산 (가시 함정 회피 반영) */
+            static getNextHintDirection(grid, rows, cols, from, goal, spikes = []) {
+                const key = (r, c) => `${r},${c}`;
+                const spikeSet = new Set(spikes.filter(s => !s.destroyed).map(s => key(s.r, s.c)));
+                const startKey = key(from.r, from.c);
+                const goalKey = key(goal.r, goal.c);
+
+                if (startKey === goalKey) return null;
+
+                const visited = new Set([startKey]);
+                const queue = [{ r: from.r, c: from.c, firstDir: null }];
+
+                while (queue.length > 0) {
+                    const cur = queue.shift();
+
+                    for (const dirKey of Object.keys(this.DIRS)) {
+                        const { dr, dc } = this.DIRS[dirKey];
+                        let r = cur.r;
+                        let c = cur.c;
+                        let hitSpike = false;
+
+                        while (true) {
+                            const nr = r + dr;
+                            const nc = c + dc;
+                            if (nr < 0 || nr >= rows || nc < 0 || nc >= cols || grid[nr][nc] === 1) {
+                                break;
+                            }
+                            r = nr;
+                            c = nc;
+                            if (spikeSet.has(key(r, c))) {
+                                hitSpike = true;
+                                break;
+                            }
+                        }
+
+                        if (hitSpike) continue;
+
+                        const nk = key(r, c);
+                        const firstDir = cur.firstDir || dirKey;
+                        if (nk === goalKey) return firstDir;
+
+                        if (!visited.has(nk)) {
+                            visited.add(nk);
+                            queue.push({ r, c, firstDir });
+                        }
+                    }
+                }
+                return null;
+            }
+
+            /** 최단 정답 경로상의 모든 통과 셀을 집합으로 반환 (가시 함정 안전 배치용) */
+            static getSolutionCells(grid, rows, cols, start, goal, parent) {
+                const key = (r, c) => `${r},${c}`;
+                const safeCells = new Set([key(start.r, start.c), key(goal.r, goal.c)]);
+
+                let curKey = key(goal.r, goal.c);
+                while (parent.has(curKey)) {
+                    const { prevKey, dir } = parent.get(curKey);
+                    const [pr, pc] = prevKey.split(',').map(Number);
+                    const [cr, cc] = curKey.split(',').map(Number);
+                    const { dr, dc } = this.DIRS[dir];
+
+                    let r = pr;
+                    let c = pc;
+                    while (r !== cr || c !== cc) {
+                        safeCells.add(key(r, c));
+                        r += dr;
+                        c += dc;
+                    }
+                    safeCells.add(key(cr, cc));
+                    curKey = prevKey;
+                }
+                return safeCells;
+            }
+
+            /** 스테이지 난이도에 맞는 100% 클리어 가능 미로 + 아이템 + 함정 생성 */
+            static generate(stage) {
+                const size = Math.min(9 + Math.floor((stage - 1) / 2) * 2, 13);
+                const rows = size;
+                const cols = size;
+                const wallDensity = Math.min(0.22 + stage * 0.012, 0.30);
+
+                let bestCandidate = null;
+
+                for (let attempt = 0; attempt < 45; attempt++) {
+                    const grid = Array.from({ length: rows }, () => Array(cols).fill(0));
+
+                    // 외곽 벽
+                    for (let r = 0; r < rows; r++) {
+                        for (let c = 0; c < cols; c++) {
+                            if (r === 0 || r === rows - 1 || c === 0 || c === cols - 1) {
+                                grid[r][c] = 1;
+                            } else if (Math.random() < wallDensity) {
+                                grid[r][c] = 1;
+                            }
+                        }
+                    }
+
+                    const start = { r: 1, c: 1 };
+                    grid[start.r][start.c] = 0;
+                    grid[1][2] = 0; // 오른쪽 첫 대시 여유 확보
+
+                    const { dist, parent, farthest } = this.analyzeReachability(grid, rows, cols, start);
+                    const minRequiredMoves = Math.min(4 + Math.floor(stage / 2), 9);
+
+                    if (!bestCandidate || farthest.d > bestCandidate.moves) {
+                        bestCandidate = {
+                            grid,
+                            rows,
+                            cols,
+                            start,
+                            goal: { r: farthest.r, c: farthest.c },
+                            moves: farthest.d,
+                            parent
+                        };
+                    }
+
+                    if (farthest.d >= minRequiredMoves) {
+                        break;
+                    }
+                }
+
+                const { grid, start, goal, parent } = bestCandidate;
+                const safeSolutionCells = this.getSolutionCells(grid, rows, cols, start, goal, parent);
+                const key = (r, c) => `${r},${c}`;
+
+                // 빈 칸 수집
+                const emptyCells = [];
+                for (let r = 1; r < rows - 1; r++) {
+                    for (let c = 1; c < cols - 1; c++) {
+                        if (grid[r][c] === 0 && !(r === start.r && c === start.c) && !(r === goal.r && c === goal.c)) {
+                            emptyCells.push({ r, c });
+                        }
+                    }
+                }
+
+                // 배열 셔플
+                for (let i = emptyCells.length - 1; i > 0; i--) {
+                    const j = Math.floor(Math.random() * (i + 1));
+                    [emptyCells[i], emptyCells[j]] = [emptyCells[j], emptyCells[i]];
+                }
+
+                const used = new Set([key(start.r, start.c), key(goal.r, goal.c)]);
+
+                // 1. 아이템 배치 (무적 실드, 스피드 부스트, 별 자석)
+                const itemTypes = ['SHIELD', 'SPEED', 'MAGNET'];
+                const items = [];
+                const itemCount = Math.min(2 + Math.floor(stage / 2), 3);
+                for (const cell of emptyCells) {
+                    if (items.length >= itemCount) break;
+                    const ck = key(cell.r, cell.c);
+                    if (!used.has(ck)) {
+                        used.add(ck);
+                        items.push({
+                            r: cell.r,
+                            c: cell.c,
+                            type: itemTypes[items.length % itemTypes.length],
+                            collected: false
+                        });
+                    }
+                }
+
+                // 2. 가시 함정 배치 (최단 정답 경로를 피해 배치 -> 100% 안전 클리어 보장)
+                const spikes = [];
+                const spikeCount = Math.min(2 + stage, 7);
+                for (const cell of emptyCells) {
+                    if (spikes.length >= spikeCount) break;
+                    const ck = key(cell.r, cell.c);
+                    if (!used.has(ck) && !safeSolutionCells.has(ck)) {
+                        used.add(ck);
+                        spikes.push({ r: cell.r, c: cell.c, destroyed: false });
+                    }
+                }
+
+                // 3. 수집용 별 배치
+                const stars = [];
+                const starCount = Math.min(4 + Math.floor(stage / 2), 8);
+                for (const cell of emptyCells) {
+                    if (stars.length >= starCount) break;
+                    const ck = key(cell.r, cell.c);
+                    if (!used.has(ck)) {
+                        used.add(ck);
+                        stars.push({ r: cell.r, c: cell.c, curR: cell.r, curC: cell.c, collected: false });
+                    }
+                }
+
+                bestCandidate.stars = stars;
+                bestCandidate.items = items;
+                bestCandidate.spikes = spikes;
+                bestCandidate.isBoss = false;
+                return bestCandidate;
+            }
+
+            /**
+             * 보스전 전용 아레나(11x11) 생성
+             * - 사방에 전략적 기둥(벽)을 대칭 배치하여 슬라이딩으로 보스에게 돌진하거나 레이저를 피하기 좋게 구성
+             */
+            static generateBossArena(stage) {
+                const rows = 11;
+                const cols = 11;
+                const grid = Array.from({ length: rows }, () => Array(cols).fill(0));
+
+                for (let r = 0; r < rows; r++) {
+                    for (let c = 0; c < cols; c++) {
+                        if (r === 0 || r === rows - 1 || c === 0 || c === cols - 1) {
+                            grid[r][c] = 1;
+                        }
+                    }
+                }
+
+                const pillars = [
+                    [2, 2], [2, 8], [8, 2], [8, 8],
+                    [2, 5], [8, 5], [5, 2], [5, 8],
+                    [4, 4], [4, 6], [6, 4], [6, 6]
+                ];
+                pillars.forEach(([pr, pc]) => {
+                    grid[pr][pc] = 1;
+                });
+
+                const start = { r: 9, c: 5 };
+                const bossSpawn = { r: 5, c: 5 };
+
+                const items = [
+                    { r: 5, c: 1, type: 'SHIELD', collected: false },
+                    { r: 5, c: 9, type: 'SPEED', collected: false }
+                ];
+
+                const stars = [
+                    { r: 1, c: 1, curR: 1, curC: 1, collected: false },
+                    { r: 1, c: 9, curR: 1, curC: 9, collected: false },
+                    { r: 9, c: 1, curR: 9, curC: 1, collected: false },
+                    { r: 9, c: 9, curR: 9, curC: 9, collected: false }
+                ];
+
+                return {
+                    grid,
+                    rows,
+                    cols,
+                    start,
+                    goal: { r: -1, c: -1 },
+                    stars,
+                    items,
+                    spikes: [],
+                    isBoss: true,
+                    bossSpawn,
+                    bossMaxHp: Math.min(3 + Math.floor(stage / 3) - 1, 6)
+                };
+            }
+        }
+
+        /**
+         * ====================================================================
+         * 4. 메인 미로 & 보스전 게임 엔진 (Canvas 2D)
+         * ====================================================================
+         */
+        class FingerMazeGame {
+            static ITEM_META = {
+                SHIELD: { emoji: '🛡️', label: '무적 실드', color: '#34d399', duration: 7.5 },
+                SPEED:  { emoji: '⚡', label: '초고속 부스트', color: '#fbbf24', duration: 7.5 },
+                MAGNET: { emoji: '🧲', label: '별 자석', color: '#f472b6', duration: 8.5 }
+            };
+
+            constructor(canvas, soundManager, callbacks) {
+                this.canvas = canvas;
+                this.ctx = canvas.getContext('2d');
+                this.sound = soundManager;
+                this.callbacks = callbacks;
+
+                // 게임 상태: 'IDLE' | 'PLAYING' | 'CLEARED' | 'BOSS_DEFEAT'
+                this.state = 'IDLE';
+                this.stage = 1;
+                this.moves = 0;
+                this.totalStars = 0;
+
+                this.maze = null;
+
+                // 보스전 전용 상태
+                this.isBossStage = false;
+                this.boss = null;
+                this.lasers = [];
+                this.playerHp = 3;
+                this.playerMaxHp = 3;
+                this.playerInvulnTimer = 0;
+                this.itemRespawnTimer = 0;
+
+                // 플레이어 상태
+                this.player = {
+                    r: 1,
+                    c: 1,
+                    renderR: 1,
+                    renderC: 1,
+                    targetR: 1,
+                    targetC: 1,
+                    isSliding: false,
+                    facing: 'RIGHT',
+                    scaleX: 1,
+                    scaleY: 1
+                };
+
+                // 활성 아이템 버프 타이머(초)
+                this.buffs = {
+                    shield: 0,
+                    speed: 0,
+                    magnet: 0
+                };
+
+                // 시각 이펙트
+                this.particles = [];
+                this.afterimages = [];
+                this.hintDir = null;
+                this.hintTimer = 0;
+                this.shakeTimer = 0;
+
+                this.width = 800;
+                this.height = 550;
+                this.lastTime = performance.now();
+
+                this.resize();
+                this.loadStage(1, false);
+            }
+
+            resize() {
+                const rect = this.canvas.parentElement.getBoundingClientRect();
+                const dpr = Math.min(window.devicePixelRatio || 1, 2);
+                this.width = rect.width;
+                this.height = rect.height;
+
+                this.canvas.width = Math.floor(this.width * dpr);
+                this.canvas.height = Math.floor(this.height * dpr);
+                this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+            }
+
+            clearBuffs() {
+                this.buffs.shield = 0;
+                this.buffs.speed = 0;
+                this.buffs.magnet = 0;
+                this.notifyBuffHud();
+            }
+
+            notifyBuffHud() {
+                if (this.callbacks.onBuffChange) {
+                    this.callbacks.onBuffChange(this.buffs, {
+                        shield: FingerMazeGame.ITEM_META.SHIELD.duration,
+                        speed: FingerMazeGame.ITEM_META.SPEED.duration,
+                        magnet: FingerMazeGame.ITEM_META.MAGNET.duration
+                    });
+                }
+            }
+
+            /** 새 스테이지 미로 로드 (매 3스테이지마다 보스전!) */
+            loadStage(stageNum, startImmediately = true, forceBoss = false) {
+                this.stage = stageNum;
+                this.moves = 0;
+                this.isBossStage = forceBoss || (stageNum % 3 === 0);
+                this.maze = this.isBossStage
+                    ? SlidingMazeGenerator.generateBossArena(stageNum)
+                    : SlidingMazeGenerator.generate(stageNum);
+
+                this.clearBuffs();
+                this.resetPlayerToStart(false);
+                this.hintDir = null;
+                this.hintTimer = 0;
+                this.lasers = [];
+                this.playerHp = this.playerMaxHp;
+                this.playerInvulnTimer = 0;
+                this.itemRespawnTimer = 4.5;
+
+                if (this.isBossStage) {
+                    const maxHp = this.maze.bossMaxHp || 3;
+                    this.boss = {
+                        r: this.maze.bossSpawn.r,
+                        c: this.maze.bossSpawn.c,
+                        renderR: this.maze.bossSpawn.r,
+                        renderC: this.maze.bossSpawn.c,
+                        hp: maxHp,
+                        maxHp,
+                        phase: 'IDLE',
+                        timer: 2.0,
+                        hitCooldown: 0
+                    };
+                } else {
+                    this.boss = null;
+                }
+
+                this.notifyBossHud();
+
+                if (startImmediately) {
+                    this.state = 'PLAYING';
+                    this.callbacks.onStateChange('PLAYING');
+                    if (this.isBossStage && this.callbacks.onEffectToast) {
+                        this.callbacks.onEffectToast('👹 BOSS 등장! 레이저를 피하고 약점을 공격하세요!');
+                    }
+                }
+                this.callbacks.onStatsChange(this.stage, this.moves, this.totalStars);
+            }
+
+            /** 플레이어를 현재 미로의 시작 위치로 되돌림 */
+            resetPlayerToStart(keepMoves = false) {
+                this.player.r = this.maze.start.r;
+                this.player.c = this.maze.start.c;
+                this.player.renderR = this.maze.start.r;
+                this.player.renderC = this.maze.start.c;
+                this.player.targetR = this.maze.start.r;
+                this.player.targetC = this.maze.start.c;
+                this.player.isSliding = false;
+                this.player.facing = 'RIGHT';
+                this.player.scaleX = 1;
+                this.player.scaleY = 1;
+                this.afterimages = [];
+                if (!keepMoves) {
+                    this.moves = 0;
+                }
+                this.callbacks.onStatsChange(this.stage, this.moves, this.totalStars);
+            }
+
+            startGame() {
+                this.sound.init();
+                if (this.state === 'CLEARED') {
+                    this.loadStage(this.stage + 1, true);
+                } else if (this.state === 'BOSS_DEFEAT') {
+                    this.loadStage(this.stage, true, this.isBossStage);
+                } else {
+                    this.state = 'PLAYING';
+                    this.callbacks.onStateChange('PLAYING');
+                }
+            }
+
+            /** 힌트 표시 */
+            showHint() {
+                if (this.state !== 'PLAYING' || this.player.isSliding) return;
+                if (this.isBossStage) {
+                    if (this.callbacks.onEffectToast) {
+                        this.callbacks.onEffectToast('💡 🛡️무적/⚡스피드를 먹거나 보스가 지쳤을 때 대시로 들이받으세요!');
+                    }
+                    return;
+                }
+                const dir = SlidingMazeGenerator.getNextHintDirection(
+                    this.maze.grid,
+                    this.maze.rows,
+                    this.maze.cols,
+                    { r: this.player.r, c: this.player.c },
+                    this.maze.goal,
+                    this.maze.spikes
+                );
+                if (dir) {
+                    this.hintDir = dir;
+                    this.hintTimer = 2.6;
+                } else if (this.callbacks.onEffectToast) {
+                    this.callbacks.onEffectToast('💡 🛡️무적 아이템을 먹거나 처음 위치로 돌아가 보세요!');
+                }
+            }
+
+            /** 지정 방향으로 벽 끝까지 대시 시작 */
+            dash(dirKey) {
+                if (this.state !== 'PLAYING' || this.player.isSliding) return;
+
+                this.sound.init();
+                this.player.facing = dirKey;
+                this.hintDir = null;
+
+                const dest = SlidingMazeGenerator.slideUntilWall(
+                    this.maze.grid,
+                    this.maze.rows,
+                    this.maze.cols,
+                    this.player.r,
+                    this.player.c,
+                    dirKey
+                );
+
+                // 바로 앞이 벽이라 이동할 수 없을 때 살짝 튕김 연출
+                if (dest.r === this.player.r && dest.c === this.player.c) {
+                    this.sound.playWallHit();
+                    this.shakeTimer = 0.08;
+                    if (dirKey === 'LEFT' || dirKey === 'RIGHT') {
+                        this.player.scaleX = 0.78;
+                        this.player.scaleY = 1.22;
+                    } else {
+                        this.player.scaleX = 1.22;
+                        this.player.scaleY = 0.78;
+                    }
+                    return;
+                }
+
+                this.player.targetR = dest.r;
+                this.player.targetC = dest.c;
+                this.player.isSliding = true;
+                this.moves++;
+                this.sound.playDash(this.buffs.speed > 0);
+                this.callbacks.onStatsChange(this.stage, this.moves, this.totalStars);
+
+                // 이동 방향에 맞춰 쭉 늘어나는 스쿼시&스트레치
+                if (dirKey === 'LEFT' || dirKey === 'RIGHT') {
+                    this.player.scaleX = 1.3;
+                    this.player.scaleY = 0.75;
+                } else {
+                    this.player.scaleX = 0.75;
+                    this.player.scaleY = 1.3;
+                }
+            }
+
+            /** 파티클 생성 */
+            spawnParticles(gridR, gridC, color, count = 12) {
+                for (let i = 0; i < count; i++) {
+                    const angle = Math.random() * Math.PI * 2;
+                    const speed = 1.2 + Math.random() * 3.8;
+                    this.particles.push({
+                        r: gridR,
+                        c: gridC,
+                        vx: Math.cos(angle) * speed,
+                        vy: Math.sin(angle) * speed,
+                        size: 3 + Math.random() * 4,
+                        alpha: 1,
+                        color
+                    });
+                }
+            }
+
+            /** 아이템 획득 및 효과 발동 */
+            collectItem(item) {
+                item.collected = true;
+                const meta = FingerMazeGame.ITEM_META[item.type];
+                this.sound.playPowerup();
+                this.spawnParticles(item.r, item.c, meta.color, 18);
+
+                if (item.type === 'SHIELD') {
+                    this.buffs.shield = meta.duration;
+                } else if (item.type === 'SPEED') {
+                    this.buffs.speed = meta.duration;
+                } else if (item.type === 'MAGNET') {
+                    this.buffs.magnet = meta.duration;
+                }
+
+                this.notifyBuffHud();
+                if (this.callbacks.onEffectToast) {
+                    this.callbacks.onEffectToast(`${meta.emoji} ${meta.label} 발동! (${meta.duration}초)`);
+                }
+            }
+
+            /** 일반 스테이지 클리어 처리 */
+            handleStageClear() {
+                this.state = 'CLEARED';
+                this.sound.playClear();
+                this.spawnParticles(this.maze.goal.r, this.maze.goal.c, '#34d399', 28);
+                this.spawnParticles(this.maze.goal.r, this.maze.goal.c, '#fbbf24', 20);
+                this.callbacks.onStateChange('CLEARED', {
+                    stage: this.stage,
+                    moves: this.moves,
+                    stars: this.totalStars,
+                    wasBoss: false
+                });
+            }
+
+            loop(now) {
+                const dt = Math.min((now - this.lastTime) / 1000, 0.05);
+                this.lastTime = now;
+
+                this.update(dt);
+                this.draw(now);
+
+                requestAnimationFrame((t) => this.loop(t));
+            }
+
+            update(dt) {
+                // 스쿼시 & 스트레치 원상 복구
+                this.player.scaleX += (1 - this.player.scaleX) * Math.min(1, dt * 14);
+                this.player.scaleY += (1 - this.player.scaleY) * Math.min(1, dt * 14);
+
+                if (this.hintTimer > 0) this.hintTimer = Math.max(0, this.hintTimer - dt);
+                if (this.shakeTimer > 0) this.shakeTimer = Math.max(0, this.shakeTimer - dt);
+
+                // 버프 타이머 감소
+                let buffChanged = false;
+                for (const key of ['shield', 'speed', 'magnet']) {
+                    if (this.buffs[key] > 0) {
+                        this.buffs[key] = Math.max(0, this.buffs[key] - dt);
+                        buffChanged = true;
+                    }
+                }
+                if (buffChanged) {
+                    this.notifyBuffHud();
+                }
+
+                // 슬라이딩 이동 처리
+                if (this.player.isSliding) {
+                    const baseSpeed = 24;
+                    const speed = this.buffs.speed > 0 ? baseSpeed * 1.95 : baseSpeed;
+
+                    // 잔상 추가
+                    this.afterimages.push({
+                        r: this.player.renderR,
+                        c: this.player.renderC,
+                        alpha: 0.55,
+                        color: this.buffs.speed > 0 ? '#fbbf24' : (this.buffs.shield > 0 ? '#34d399' : '#38bdf8')
+                    });
+
+                    const dr = this.player.targetR - this.player.renderR;
+                    const dc = this.player.targetC - this.player.renderC;
+                    const dist = Math.hypot(dr, dc);
+                    const step = speed * dt;
+
+                    if (dist <= step) {
+                        this.player.renderR = this.player.targetR;
+                        this.player.renderC = this.player.targetC;
+                        this.player.r = this.player.targetR;
+                        this.player.c = this.player.targetC;
+                        this.player.isSliding = false;
+
+                        this.sound.playWallHit();
+                        this.shakeTimer = 0.06;
+                        this.spawnParticles(this.player.r, this.player.c, '#818cf8', 8);
+
+                        if (this.player.facing === 'LEFT' || this.player.facing === 'RIGHT') {
+                            this.player.scaleX = 0.72;
+                            this.player.scaleY = 1.28;
+                        } else {
+                            this.player.scaleX = 1.28;
+                            this.player.scaleY = 0.72;
+                        }
+                    } else {
+                        this.player.renderR += (dr / dist) * step;
+                        this.player.renderC += (dc / dist) * step;
+                    }
+
+                    // 이동 중 가시 함정 충돌 체크
+                    for (const sp of this.maze.spikes) {
+                        if (sp.destroyed) continue;
+                        if (Math.hypot(this.player.renderR - sp.r, this.player.renderC - sp.c) < 0.48) {
+                            if (this.buffs.shield > 0) {
+                                // 무적 실드 상태 -> 함정 파괴 & 보너스 별!
+                                sp.destroyed = true;
+                                this.totalStars++;
+                                this.sound.playSmash();
+                                this.shakeTimer = 0.1;
+                                this.spawnParticles(sp.r, sp.c, '#34d399', 16);
+                                this.spawnParticles(sp.r, sp.c, '#fbbf24', 10);
+                                this.callbacks.onStatsChange(this.stage, this.moves, this.totalStars);
+                                if (this.callbacks.onEffectToast) {
+                                    this.callbacks.onEffectToast('🛡️ 무적 돌파! 함정 파괴 (+1⭐)');
+                                }
+                            } else {
+                                // 무적 아님 -> 피격 후 시작 위치로 복귀
+                                this.sound.playHurt();
+                                this.shakeTimer = 0.2;
+                                this.spawnParticles(sp.r, sp.c, '#f43f5e', 20);
+                                this.resetPlayerToStart(true);
+                                if (this.callbacks.onEffectToast) {
+                                    this.callbacks.onEffectToast('🔺 가시 함정에 찔렸습니다! 🛡️무적 아이템을 활용해 보세요!');
+                                }
+                                break;
+                            }
+                        }
+                    }
+                }
+
+                // 아이템 획득 체크
+                if (this.state === 'PLAYING') {
+                    for (const item of this.maze.items) {
+                        if (!item.collected && Math.hypot(this.player.renderR - item.r, this.player.renderC - item.c) < 0.58) {
+                            this.collectItem(item);
+                        }
+                    }
+
+                    // 별 수집 & 자석 효과 처리
+                    for (const star of this.maze.stars) {
+                        if (star.collected) continue;
+                        const d = Math.hypot(this.player.renderR - star.curR, this.player.renderC - star.curC);
+
+                        if (this.buffs.magnet > 0 && d < 2.9) {
+                            const pull = Math.min(1, dt * 11);
+                            star.curR += (this.player.renderR - star.curR) * pull;
+                            star.curC += (this.player.renderC - star.curC) * pull;
+                        }
+
+                        if (d < 0.56) {
+                            star.collected = true;
+                            this.totalStars++;
+                            this.sound.playStar();
+                            this.spawnParticles(star.curR, star.curC, '#fbbf24', 12);
+                            this.callbacks.onStatsChange(this.stage, this.moves, this.totalStars);
+                        }
+                    }
+
+                    // 일반 스테이지 출구 도달 체크
+                    if (!this.isBossStage &&
+                        !this.player.isSliding &&
+                        this.player.r === this.maze.goal.r &&
+                        this.player.c === this.maze.goal.c) {
+                        this.handleStageClear();
+                    }
+                }
+
+                // 보스전 AI, 레이저, 충돌 및 아이템 리스폰 업데이트
+                if (this.state === 'PLAYING' && this.isBossStage && this.boss) {
+                    this.updateBossFight(dt);
+                }
+
+                // 잔상 페이드 아웃
+                for (let i = this.afterimages.length - 1; i >= 0; i--) {
+                    this.afterimages[i].alpha -= dt * 3.8;
+                    if (this.afterimages[i].alpha <= 0) this.afterimages.splice(i, 1);
+                }
+
+                // 파티클 업데이트
+                for (let i = this.particles.length - 1; i >= 0; i--) {
+                    const p = this.particles[i];
+                    p.r += p.vy * dt * 0.6;
+                    p.c += p.vx * dt * 0.6;
+                    p.alpha -= dt * 2.2;
+                    if (p.alpha <= 0) this.particles.splice(i, 1);
+                }
+            }
+
+            /** 보스전 로직 업데이트 */
+            updateBossFight(dt) {
+                const b = this.boss;
+
+                b.renderR += (b.r - b.renderR) * Math.min(1, dt * 10);
+                b.renderC += (b.c - b.renderC) * Math.min(1, dt * 10);
+
+                if (b.hitCooldown > 0) b.hitCooldown = Math.max(0, b.hitCooldown - dt);
+                if (this.playerInvulnTimer > 0) this.playerInvulnTimer = Math.max(0, this.playerInvulnTimer - dt);
+
+                // 아레나 파워업 아이템 주기적 리스폰
+                this.itemRespawnTimer -= dt;
+                if (this.itemRespawnTimer <= 0) {
+                    this.itemRespawnTimer = 6.0;
+                    const activeCount = this.maze.items.filter(it => !it.collected).length;
+                    if (activeCount < 2) {
+                        const spots = [
+                            { r: 5, c: 1 }, { r: 5, c: 9 },
+                            { r: 1, c: 5 }, { r: 9, c: 5 },
+                            { r: 3, c: 3 }, { r: 7, c: 7 }
+                        ].filter(sp =>
+                            Math.hypot(sp.r - this.player.r, sp.c - this.player.c) > 1.5 &&
+                            Math.hypot(sp.r - b.r, sp.c - b.c) > 1.5 &&
+                            !this.maze.items.some(it => !it.collected && it.r === sp.r && it.c === sp.c)
+                        );
+                        if (spots.length > 0) {
+                            const pick = spots[Math.floor(Math.random() * spots.length)];
+                            const types = ['SHIELD', 'SPEED'];
+                            const type = types[Math.floor(Math.random() * types.length)];
+                            this.maze.items.push({ r: pick.r, c: pick.c, type, collected: false });
+                            this.spawnParticles(pick.r, pick.c, '#fde047', 10);
+                        }
+                    }
+                }
+
+                // 보스 상태 머신: IDLE -> TELEGRAPH -> FIRE -> VULNERABLE -> IDLE
+                b.timer -= dt;
+                if (b.phase === 'IDLE' && b.timer <= 0) {
+                    b.phase = 'TELEGRAPH';
+                    b.timer = 1.45;
+                    this.lasers = [];
+
+                    const aimRow = Math.random() < 0.5 ? this.player.r : b.r;
+                    const aimCol = Math.random() < 0.5 ? this.player.c : b.c;
+                    this.lasers.push({ axis: 'ROW', index: aimRow, active: false });
+                    this.lasers.push({ axis: 'COL', index: aimCol, active: false });
+
+                    this.sound.playLaserWarn();
+                    this.notifyBossHud();
+                } else if (b.phase === 'TELEGRAPH' && b.timer <= 0) {
+                    b.phase = 'FIRE';
+                    b.timer = 0.7;
+                    this.lasers.forEach(l => l.active = true);
+                    this.shakeTimer = 0.16;
+                    this.sound.playLaserFire();
+                    this.notifyBossHud();
+                } else if (b.phase === 'FIRE' && b.timer <= 0) {
+                    b.phase = 'VULNERABLE';
+                    b.timer = 2.6;
+                    this.lasers = [];
+                    this.notifyBossHud();
+                } else if ((b.phase === 'VULNERABLE' || b.phase === 'HURT') && b.timer <= 0) {
+                    this.relocateBoss();
+                    b.phase = 'IDLE';
+                    b.timer = 1.5;
+                    this.notifyBossHud();
+                }
+
+                // 활성 레이저와 플레이어 충돌 체크
+                if (b.phase === 'FIRE') {
+                    for (const laser of this.lasers) {
+                        if (!laser.active) continue;
+                        const hitRow = laser.axis === 'ROW' && Math.abs(this.player.renderR - laser.index) < 0.45;
+                        const hitCol = laser.axis === 'COL' && Math.abs(this.player.renderC - laser.index) < 0.45;
+                        if (hitRow || hitCol) {
+                            this.damagePlayer('⚡ 보스 레이저 피격!');
+                            break;
+                        }
+                    }
+                }
+
+                // 플레이어와 보스 몸통 충돌 체크
+                const distToBoss = Math.hypot(this.player.renderR - b.renderR, this.player.renderC - b.renderC);
+                if (distToBoss < 0.78 && b.hitCooldown <= 0) {
+                    const canAttackBoss = this.buffs.shield > 0 || this.buffs.speed > 0 || b.phase === 'VULNERABLE';
+
+                    if (canAttackBoss) {
+                        b.hp--;
+                        b.hitCooldown = 0.9;
+                        this.lasers = [];
+                        this.shakeTimer = 0.24;
+                        this.spawnParticles(b.renderR, b.renderC, '#fbbf24', 24);
+                        this.spawnParticles(b.renderR, b.renderC, '#f43f5e', 16);
+
+                        if (b.hp <= 0) {
+                            this.handleBossDefeated();
+                            return;
+                        } else {
+                            this.sound.playBossHit();
+                            b.phase = 'HURT';
+                            b.timer = 0.65;
+                            this.relocateBoss();
+                            this.notifyBossHud();
+                            if (this.callbacks.onEffectToast) {
+                                this.callbacks.onEffectToast(`💥 보스 명중! (남은 체력 ${b.hp}/${b.maxHp})`);
+                            }
+                        }
+                    } else {
+                        this.damagePlayer('👹 보스에게 부딪혔습니다! 아이템이나 약점 타이밍을 노리세요!');
+                    }
+                }
+            }
+
+            relocateBoss() {
+                const candidates = [
+                    { r: 5, c: 5 }, { r: 3, c: 5 }, { r: 7, c: 5 },
+                    { r: 5, c: 3 }, { r: 5, c: 7 },
+                    { r: 1, c: 5 }, { r: 3, c: 1 }, { r: 3, c: 9 },
+                    { r: 7, c: 1 }, { r: 7, c: 9 }
+                ].filter(pt =>
+                    this.maze.grid[pt.r][pt.c] === 0 &&
+                    Math.hypot(pt.r - this.player.r, pt.c - this.player.c) >= 2.5 &&
+                    (pt.r !== this.boss.r || pt.c !== this.boss.c)
+                );
+
+                if (candidates.length > 0) {
+                    const pick = candidates[Math.floor(Math.random() * candidates.length)];
+                    this.spawnParticles(this.boss.r, this.boss.c, '#c084fc', 12);
+                    this.boss.r = pick.r;
+                    this.boss.c = pick.c;
+                    this.spawnParticles(pick.r, pick.c, '#f43f5e', 14);
+                }
+            }
+
+            damagePlayer(msg) {
+                if (this.buffs.shield > 0) return;
+                if (this.playerInvulnTimer > 0) return;
+
+                this.playerHp = Math.max(0, this.playerHp - 1);
+                this.playerInvulnTimer = 1.6;
+                this.sound.playHurt();
+                this.shakeTimer = 0.22;
+                this.spawnParticles(this.player.renderR, this.player.renderC, '#f43f5e', 20);
+                this.notifyBossHud();
+
+                if (this.callbacks.onEffectToast) {
+                    this.callbacks.onEffectToast(msg);
+                }
+
+                if (this.playerHp <= 0) {
+                    this.state = 'BOSS_DEFEAT';
+                    this.lasers = [];
+                    this.callbacks.onStateChange('BOSS_DEFEAT', {
+                        stage: this.stage,
+                        moves: this.moves,
+                        stars: this.totalStars
+                    });
+                }
+            }
+
+            handleBossDefeated() {
+                this.state = 'CLEARED';
+                this.lasers = [];
+                this.totalStars += 5;
+                this.sound.playBossDefeat();
+                this.spawnParticles(this.boss.renderR, this.boss.renderC, '#fbbf24', 36);
+                this.spawnParticles(this.boss.renderR, this.boss.renderC, '#34d399', 28);
+                this.spawnParticles(this.boss.renderR, this.boss.renderC, '#f43f5e', 24);
+                this.notifyBossHud();
+                this.callbacks.onStatsChange(this.stage, this.moves, this.totalStars);
+                this.callbacks.onStateChange('CLEARED', {
+                    stage: this.stage,
+                    moves: this.moves,
+                    stars: this.totalStars,
+                    wasBoss: true
+                });
+            }
+
+            notifyBossHud() {
+                if (this.callbacks.onBossChange) {
+                    this.callbacks.onBossChange(this.isBossStage, this.boss, this.playerHp, this.playerMaxHp);
+                }
+            }
+
+            /** 전체 씬 렌더링 */
+            draw(now) {
+                const ctx = this.ctx;
+                const w = this.width;
+                const h = this.height;
+
+                ctx.clearRect(0, 0, w, h);
+
+                // 배경 그라데이션
+                const bgGrad = ctx.createRadialGradient(w / 2, h / 2, 40, w / 2, h / 2, Math.max(w, h) * 0.7);
+                bgGrad.addColorStop(0, this.isBossStage ? '#2a0a18' : '#1e293b');
+                bgGrad.addColorStop(1, '#020617');
+                ctx.fillStyle = bgGrad;
+                ctx.fillRect(0, 0, w, h);
+
+                if (!this.maze) return;
+
+                // 보드 중앙 배치 및 셀 크기 계산
+                const padTop = this.isBossStage ? 72 : 24;
+                const padSide = 22;
+                const padBottom = 22;
+                const availW = Math.max(120, w - padSide * 2);
+                const availH = Math.max(120, h - padTop - padBottom);
+                const cellSize = Math.floor(Math.min(availW / this.maze.cols, availH / this.maze.rows));
+                const boardW = cellSize * this.maze.cols;
+                const boardH = cellSize * this.maze.rows;
+
+                let offsetX = Math.floor((w - boardW) / 2);
+                let offsetY = Math.floor(padTop + (availH - boardH) / 2);
+
+                // 화면 흔들림(Shake) 적용
+                if (this.shakeTimer > 0) {
+                    const intensity = 5;
+                    offsetX += (Math.random() - 0.5) * intensity;
+                    offsetY += (Math.random() - 0.5) * intensity;
+                }
+
+                // 보드 외곽 글로우 프레임
+                ctx.fillStyle = '#0f172a';
+                ctx.beginPath();
+                ctx.roundRect(offsetX - 6, offsetY - 6, boardW + 12, boardH + 12, 14);
+                ctx.fill();
+                ctx.strokeStyle = this.isBossStage ? 'rgba(244, 63, 94, 0.7)' : 'rgba(99, 102, 241, 0.45)';
+                ctx.lineWidth = this.isBossStage ? 3 : 2;
+                ctx.stroke();
+
+                // 1. 미로 바닥 및 벽 렌더링
+                for (let r = 0; r < this.maze.rows; r++) {
+                    for (let c = 0; c < this.maze.cols; c++) {
+                        const x = offsetX + c * cellSize;
+                        const y = offsetY + r * cellSize;
+
+                        if (this.maze.grid[r][c] === 1) {
+                            ctx.fillStyle = '#1e293b';
+                            ctx.fillRect(x, y, cellSize, cellSize);
+
+                            const inset = Math.max(1.5, cellSize * 0.08);
+                            const wallGrad = ctx.createLinearGradient(x, y, x + cellSize, y + cellSize);
+                            if (this.isBossStage) {
+                                wallGrad.addColorStop(0, '#9f1239');
+                                wallGrad.addColorStop(1, '#3b0764');
+                            } else {
+                                wallGrad.addColorStop(0, '#4338ca');
+                                wallGrad.addColorStop(1, '#1e1b4b');
+                            }
+                            ctx.fillStyle = wallGrad;
+                            ctx.beginPath();
+                            ctx.roundRect(x + inset, y + inset, cellSize - inset * 2, cellSize - inset * 2, 5);
+                            ctx.fill();
+
+                            ctx.strokeStyle = this.isBossStage ? 'rgba(251, 113, 133, 0.4)' : 'rgba(129, 140, 248, 0.35)';
+                            ctx.lineWidth = 1;
+                            ctx.stroke();
+                        } else {
+                            ctx.fillStyle = (r + c) % 2 === 0 ? '#0f172a' : '#131d33';
+                            ctx.fillRect(x, y, cellSize, cellSize);
+                        }
+                    }
+                }
+
+                // 2. 가시 함정(Spikes) 렌더링
+                this.maze.spikes.forEach(sp => {
+                    if (sp.destroyed) return;
+                    this.drawSpike(ctx, offsetX + (sp.c + 0.5) * cellSize, offsetY + (sp.r + 0.5) * cellSize, cellSize, now);
+                });
+
+                // 3. 출구(포털) 렌더링 (일반 스테이지 전용)
+                if (!this.isBossStage && this.maze.goal.r >= 0) {
+                    const gx = offsetX + (this.maze.goal.c + 0.5) * cellSize;
+                    const gy = offsetY + (this.maze.goal.r + 0.5) * cellSize;
+                    const pulse = 1 + Math.sin(now * 0.006) * 0.12;
+
+                    const portalGrad = ctx.createRadialGradient(gx, gy, 2, gx, gy, cellSize * 0.45 * pulse);
+                    portalGrad.addColorStop(0, '#fef08a');
+                    portalGrad.addColorStop(0.5, '#34d399');
+                    portalGrad.addColorStop(1, 'rgba(16, 185, 129, 0)');
+                    ctx.fillStyle = portalGrad;
+                    ctx.beginPath();
+                    ctx.arc(gx, gy, cellSize * 0.46 * pulse, 0, Math.PI * 2);
+                    ctx.fill();
+
+                    ctx.strokeStyle = '#6ee7b7';
+                    ctx.lineWidth = 2.5;
+                    ctx.beginPath();
+                    ctx.arc(gx, gy, cellSize * 0.28, now * 0.004, now * 0.004 + Math.PI * 1.4);
+                    ctx.stroke();
+                }
+
+                // 3-1. 보스 레이저 예고선 & 빔 렌더링
+                if (this.isBossStage && this.lasers.length > 0) {
+                    this.drawBossLasers(ctx, offsetX, offsetY, cellSize, boardW, boardH, now);
+                }
+
+                // 4. 수집용 별(Star) 렌더링
+                this.maze.stars.forEach(star => {
+                    if (star.collected) return;
+                    const sx = offsetX + (star.curC + 0.5) * cellSize;
+                    const sy = offsetY + (star.curR + 0.5) * cellSize + Math.sin(now * 0.005 + star.r) * 2.5;
+                    this.drawStar(ctx, sx, sy, cellSize * 0.25, '#fbbf24');
+                });
+
+                // 5. 파워업 아이템 렌더링
+                this.maze.items.forEach(item => {
+                    if (item.collected) return;
+                    this.drawItem(ctx, offsetX + (item.c + 0.5) * cellSize, offsetY + (item.r + 0.5) * cellSize, cellSize, item.type, now);
+                });
+
+                // 6. 대시 잔상 렌더링
+                this.afterimages.forEach(img => {
+                    const ax = offsetX + (img.c + 0.5) * cellSize;
+                    const ay = offsetY + (img.r + 0.5) * cellSize;
+                    ctx.save();
+                    ctx.globalAlpha = Math.max(0, img.alpha * 0.5);
+                    ctx.fillStyle = img.color;
+                    ctx.beginPath();
+                    ctx.arc(ax, ay, cellSize * 0.3, 0, Math.PI * 2);
+                    ctx.fill();
+                    ctx.restore();
+                });
+
+                // 7. 플레이어 캐릭터 렌더링
+                if (this.playerInvulnTimer <= 0 || Math.floor(now / 70) % 2 === 0) {
+                    this.drawPlayer(ctx, offsetX, offsetY, cellSize, now);
+                }
+
+                // 7-1. 보스 캐릭터 렌더링
+                if (this.isBossStage && this.boss && this.boss.hp > 0) {
+                    this.drawBoss(ctx, offsetX, offsetY, cellSize, now);
+                }
+
+                // 8. 힌트 화살표 렌더링
+                if (this.hintDir && this.hintTimer > 0) {
+                    this.drawHintArrow(ctx, offsetX, offsetY, cellSize, now);
+                }
+
+                // 9. 파티클 렌더링
+                this.particles.forEach(p => {
+                    const px = offsetX + (p.c + 0.5) * cellSize;
+                    const py = offsetY + (p.r + 0.5) * cellSize;
+                    ctx.save();
+                    ctx.globalAlpha = Math.max(0, p.alpha);
+                    ctx.fillStyle = p.color;
+                    ctx.beginPath();
+                    ctx.arc(px, py, p.size, 0, Math.PI * 2);
+                    ctx.fill();
+                    ctx.restore();
+                });
+            }
+
+            drawStar(ctx, cx, cy, r, color) {
+                ctx.save();
+                ctx.translate(cx, cy);
+                ctx.fillStyle = color;
+                ctx.shadowColor = color;
+                ctx.shadowBlur = 10;
+                ctx.beginPath();
+                for (let i = 0; i < 5; i++) {
+                    const outerAngle = (i * 2 * Math.PI) / 5 - Math.PI / 2;
+                    const innerAngle = outerAngle + Math.PI / 5;
+                    ctx.lineTo(Math.cos(outerAngle) * r, Math.sin(outerAngle) * r);
+                    ctx.lineTo(Math.cos(innerAngle) * (r * 0.45), Math.sin(innerAngle) * (r * 0.45));
+                }
+                ctx.closePath();
+                ctx.fill();
+                ctx.restore();
+            }
+
+            drawSpike(ctx, cx, cy, cellSize, now) {
+                const r = cellSize * 0.34;
+                const glow = 0.6 + Math.sin(now * 0.008) * 0.3;
+                ctx.save();
+                ctx.translate(cx, cy);
+                ctx.shadowColor = `rgba(244, 63, 94, ${glow})`;
+                ctx.shadowBlur = 12;
+
+                ctx.fillStyle = '#e11d48';
+                ctx.strokeStyle = '#fda4af';
+                ctx.lineWidth = 1.6;
+                ctx.beginPath();
+                ctx.moveTo(0, -r);
+                ctx.lineTo(r * 0.88, r * 0.78);
+                ctx.lineTo(-r * 0.88, r * 0.78);
+                ctx.closePath();
+                ctx.fill();
+                ctx.stroke();
+
+                ctx.fillStyle = '#fff1f2';
+                ctx.beginPath();
+                ctx.moveTo(0, -r * 0.45);
+                ctx.lineTo(r * 0.32, r * 0.45);
+                ctx.lineTo(-r * 0.32, r * 0.45);
+                ctx.closePath();
+                ctx.fill();
+                ctx.restore();
+            }
+
+            drawItem(ctx, cx, cy, cellSize, type, now) {
+                const config = FingerMazeGame.ITEM_META[type];
+                const bob = Math.sin(now * 0.006) * 3;
+                const r = cellSize * 0.34;
+
+                ctx.save();
+                ctx.translate(cx, cy + bob);
+
+                ctx.fillStyle = 'rgba(15, 23, 42, 0.88)';
+                ctx.strokeStyle = config.color;
+                ctx.lineWidth = 2.4;
+                ctx.shadowColor = config.color;
+                ctx.shadowBlur = 14;
+                ctx.beginPath();
+                ctx.arc(0, 0, r, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.stroke();
+
+                ctx.shadowBlur = 0;
+                ctx.font = `${Math.max(12, Math.floor(cellSize * 0.42))}px sans-serif`;
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'middle';
+                ctx.fillText(config.emoji, 0, 1);
+
+                ctx.restore();
+            }
+
+            drawPlayer(ctx, offsetX, offsetY, cellSize, now) {
+                const px = offsetX + (this.player.renderC + 0.5) * cellSize;
+                const py = offsetY + (this.player.renderR + 0.5) * cellSize;
+                const r = cellSize * 0.36;
+
+                ctx.save();
+                ctx.translate(px, py);
+
+                // 자석 자기장 파동
+                if (this.buffs.magnet > 0) {
+                    const wave = (now * 0.0025) % 1;
+                    ctx.strokeStyle = `rgba(244, 114, 182, ${1 - wave})`;
+                    ctx.lineWidth = 2;
+                    ctx.beginPath();
+                    ctx.arc(0, 0, r * (1.2 + wave * 1.4), 0, Math.PI * 2);
+                    ctx.stroke();
+                }
+
+                // 무적 실드 보호막
+                if (this.buffs.shield > 0) {
+                    const pulse = 1 + Math.sin(now * 0.01) * 0.08;
+                    ctx.strokeStyle = '#34d399';
+                    ctx.fillStyle = 'rgba(52, 211, 153, 0.18)';
+                    ctx.lineWidth = 2.5;
+                    ctx.beginPath();
+                    ctx.arc(0, 0, r * 1.32 * pulse, 0, Math.PI * 2);
+                    ctx.fill();
+                    ctx.stroke();
+                }
+
+                ctx.scale(this.player.scaleX, this.player.scaleY);
+
+                // 캐릭터 몸체
+                ctx.shadowColor = this.buffs.speed > 0 ? '#fbbf24' : '#38bdf8';
+                ctx.shadowBlur = 14;
+                const bodyGrad = ctx.createRadialGradient(-r * 0.25, -r * 0.25, 2, 0, 0, r);
+                if (this.buffs.speed > 0) {
+                    bodyGrad.addColorStop(0, '#fef08a');
+                    bodyGrad.addColorStop(0.6, '#f59e0b');
+                    bodyGrad.addColorStop(1, '#b45309');
+                } else {
+                    bodyGrad.addColorStop(0, '#bae6fd');
+                    bodyGrad.addColorStop(0.6, '#38bdf8');
+                    bodyGrad.addColorStop(1, '#0284c7');
+                }
+
+                ctx.fillStyle = bodyGrad;
+                ctx.beginPath();
+                ctx.roundRect(-r, -r, r * 2, r * 2, r * 0.45);
+                ctx.fill();
+
+                ctx.strokeStyle = '#e0f2fe';
+                ctx.lineWidth = 2;
+                ctx.stroke();
+
+                // 눈 방향 오프셋
+                let ex = 0, ey = 0;
+                if (this.player.facing === 'RIGHT') ex = 3;
+                else if (this.player.facing === 'LEFT') ex = -3;
+                else if (this.player.facing === 'UP') ey = -3;
+                else if (this.player.facing === 'DOWN') ey = 3;
+
+                ctx.shadowBlur = 0;
+                ctx.fillStyle = '#0f172a';
+                ctx.beginPath();
+                ctx.arc(-r * 0.32 + ex, -r * 0.05 + ey, Math.max(2.2, r * 0.16), 0, Math.PI * 2);
+                ctx.arc(r * 0.32 + ex, -r * 0.05 + ey, Math.max(2.2, r * 0.16), 0, Math.PI * 2);
+                ctx.fill();
+
+                ctx.fillStyle = '#ffffff';
+                ctx.beginPath();
+                ctx.arc(-r * 0.32 + ex - 1, -r * 0.12 + ey, Math.max(1, r * 0.06), 0, Math.PI * 2);
+                ctx.arc(r * 0.32 + ex - 1, -r * 0.12 + ey, Math.max(1, r * 0.06), 0, Math.PI * 2);
+                ctx.fill();
+
+                ctx.restore();
+            }
+
+            drawHintArrow(ctx, offsetX, offsetY, cellSize, now) {
+                const px = offsetX + (this.player.renderC + 0.5) * cellSize;
+                const py = offsetY + (this.player.renderR + 0.5) * cellSize;
+                const bounce = Math.sin(now * 0.012) * 5;
+                const dist = cellSize * 0.72 + bounce;
+
+                const angles = { RIGHT: 0, DOWN: Math.PI / 2, LEFT: Math.PI, UP: -Math.PI / 2 };
+                const angle = angles[this.hintDir] || 0;
+
+                ctx.save();
+                ctx.translate(px + Math.cos(angle) * dist, py + Math.sin(angle) * dist);
+                ctx.rotate(angle);
+                ctx.fillStyle = '#fde047';
+                ctx.shadowColor = '#f59e0b';
+                ctx.shadowBlur = 12;
+                ctx.beginPath();
+                ctx.moveTo(10, 0);
+                ctx.lineTo(-7, -8);
+                ctx.lineTo(-4, 0);
+                ctx.lineTo(-7, 8);
+                ctx.closePath();
+                ctx.fill();
+                ctx.restore();
+            }
+
+            /** 보스 레이저 예고선 및 발사 빔 그리기 */
+            drawBossLasers(ctx, offsetX, offsetY, cellSize, boardW, boardH, now) {
+                const blink = 0.5 + Math.sin(now * 0.025) * 0.4;
+                this.lasers.forEach(laser => {
+                    ctx.save();
+                    if (!laser.active) {
+                        ctx.strokeStyle = `rgba(244, 63, 94, ${blink})`;
+                        ctx.fillStyle = `rgba(244, 63, 94, ${blink * 0.16})`;
+                        ctx.lineWidth = 2.5;
+                        ctx.setLineDash([8, 6]);
+                        if (laser.axis === 'ROW') {
+                            const y = offsetY + laser.index * cellSize;
+                            ctx.fillRect(offsetX + cellSize, y, boardW - cellSize * 2, cellSize);
+                            ctx.beginPath();
+                            ctx.moveTo(offsetX + cellSize, y + cellSize / 2);
+                            ctx.lineTo(offsetX + boardW - cellSize, y + cellSize / 2);
+                            ctx.stroke();
+                        } else {
+                            const x = offsetX + laser.index * cellSize;
+                            ctx.fillRect(x, offsetY + cellSize, cellSize, boardH - cellSize * 2);
+                            ctx.beginPath();
+                            ctx.moveTo(x + cellSize / 2, offsetY + cellSize);
+                            ctx.lineTo(x + cellSize / 2, offsetY + boardH - cellSize);
+                            ctx.stroke();
+                        }
+                    } else {
+                        ctx.shadowColor = '#f43f5e';
+                        ctx.shadowBlur = 18;
+                        if (laser.axis === 'ROW') {
+                            const cy = offsetY + (laser.index + 0.5) * cellSize;
+                            ctx.fillStyle = 'rgba(244, 63, 94, 0.85)';
+                            ctx.fillRect(offsetX + cellSize, cy - cellSize * 0.34, boardW - cellSize * 2, cellSize * 0.68);
+                            ctx.fillStyle = '#fff1f2';
+                            ctx.fillRect(offsetX + cellSize, cy - cellSize * 0.12, boardW - cellSize * 2, cellSize * 0.24);
+                        } else {
+                            const cx = offsetX + (laser.index + 0.5) * cellSize;
+                            ctx.fillStyle = 'rgba(244, 63, 94, 0.85)';
+                            ctx.fillRect(cx - cellSize * 0.34, offsetY + cellSize, cellSize * 0.68, boardH - cellSize * 2);
+                            ctx.fillStyle = '#fff1f2';
+                            ctx.fillRect(cx - cellSize * 0.12, offsetY + cellSize, cellSize * 0.24, boardH - cellSize * 2);
+                        }
+                    }
+                    ctx.restore();
+                });
+            }
+
+            /** 보스 캐릭터 (사이버 골렘) 그리기 */
+            drawBoss(ctx, offsetX, offsetY, cellSize, now) {
+                const b = this.boss;
+                const bx = offsetX + (b.renderC + 0.5) * cellSize;
+                const by = offsetY + (b.renderR + 0.5) * cellSize + Math.sin(now * 0.006) * 2.5;
+                const r = cellSize * 0.44;
+                const isVulnerable = b.phase === 'VULNERABLE';
+                const isCharging = b.phase === 'TELEGRAPH' || b.phase === 'FIRE';
+
+                ctx.save();
+                ctx.translate(bx, by);
+
+                if (isVulnerable) {
+                    const pulse = 1 + Math.sin(now * 0.015) * 0.14;
+                    ctx.strokeStyle = '#fde047';
+                    ctx.lineWidth = 3;
+                    ctx.setLineDash([6, 4]);
+                    ctx.beginPath();
+                    ctx.arc(0, 0, r * 1.35 * pulse, 0, Math.PI * 2);
+                    ctx.stroke();
+                    ctx.setLineDash([]);
+                } else if (isCharging) {
+                    ctx.fillStyle = 'rgba(244, 63, 94, 0.28)';
+                    ctx.beginPath();
+                    ctx.arc(0, 0, r * 1.45, 0, Math.PI * 2);
+                    ctx.fill();
+                }
+
+                ctx.shadowColor = isVulnerable ? '#fbbf24' : '#f43f5e';
+                ctx.shadowBlur = 18;
+                const grad = ctx.createRadialGradient(-r * 0.2, -r * 0.2, 2, 0, 0, r);
+                if (isVulnerable) {
+                    grad.addColorStop(0, '#fef08a');
+                    grad.addColorStop(0.6, '#f59e0b');
+                    grad.addColorStop(1, '#92400e');
+                } else {
+                    grad.addColorStop(0, '#fda4af');
+                    grad.addColorStop(0.55, '#e11d48');
+                    grad.addColorStop(1, '#4c0519');
+                }
+                ctx.fillStyle = grad;
+                ctx.beginPath();
+                ctx.roundRect(-r, -r, r * 2, r * 2, r * 0.35);
+                ctx.fill();
+                ctx.strokeStyle = isVulnerable ? '#fef9c3' : '#fecdd3';
+                ctx.lineWidth = 2;
+                ctx.stroke();
+
+                // 뿔(왕관) 장식
+                ctx.shadowBlur = 0;
+                ctx.fillStyle = '#fbbf24';
+                ctx.beginPath();
+                ctx.moveTo(-r * 0.6, -r * 0.85);
+                ctx.lineTo(-r * 0.35, -r * 1.35);
+                ctx.lineTo(-r * 0.1, -r * 0.85);
+                ctx.lineTo(r * 0.1, -r * 0.85);
+                ctx.lineTo(r * 0.35, -r * 1.35);
+                ctx.lineTo(r * 0.6, -r * 0.85);
+                ctx.closePath();
+                ctx.fill();
+
+                // 눈 표정
+                if (isVulnerable) {
+                    ctx.strokeStyle = '#1e293b';
+                    ctx.lineWidth = 2.5;
+                    [-r * 0.32, r * 0.32].forEach(ex => {
+                        ctx.beginPath();
+                        ctx.moveTo(ex - 4, -4);
+                        ctx.lineTo(ex + 4, 4);
+                        ctx.moveTo(ex + 4, -4);
+                        ctx.lineTo(ex - 4, 4);
+                        ctx.stroke();
+                    });
+                } else {
+                    ctx.fillStyle = '#fef08a';
+                    ctx.beginPath();
+                    ctx.moveTo(-r * 0.55, -r * 0.25);
+                    ctx.lineTo(-r * 0.1, -r * 0.05);
+                    ctx.lineTo(-r * 0.5, r * 0.1);
+                    ctx.closePath();
+                    ctx.fill();
+
+                    ctx.beginPath();
+                    ctx.moveTo(r * 0.55, -r * 0.25);
+                    ctx.lineTo(r * 0.1, -r * 0.05);
+                    ctx.lineTo(r * 0.5, r * 0.1);
+                    ctx.closePath();
+                    ctx.fill();
+                }
+
+                ctx.restore();
+            }
+        }
+
+        /**
+         * ====================================================================
+         * 5. 앱 초기화 및 UI / 입력 이벤트 연결
+         * ====================================================================
+         */
+        window.onload = function () {
+            const gameCanvas = document.getElementById('gameCanvas');
+            const webcamVideo = document.getElementById('webcamVideo');
+            const webcamCanvas = document.getElementById('webcamCanvas');
+            const webcamPip = document.getElementById('webcamPip');
+
+            const stageDisplay = document.getElementById('stageDisplay');
+            const movesDisplay = document.getElementById('movesDisplay');
+            const starsDisplay = document.getElementById('starsDisplay');
+
+            const gameOverlay = document.getElementById('gameOverlay');
+            const overlayEmoji = document.getElementById('overlayEmoji');
+            const overlayTitle = document.getElementById('overlayTitle');
+            const overlayDesc = document.getElementById('overlayDesc');
+            const clearSummaryBox = document.getElementById('clearSummaryBox');
+            const clearMovesVal = document.getElementById('clearMovesVal');
+            const clearStarsVal = document.getElementById('clearStarsVal');
+            const statusMessageBox = document.getElementById('statusMessageBox');
+
+            const startBtn = document.getElementById('startBtn');
+            const enableCamOverlayBtn = document.getElementById('enableCamOverlayBtn');
+            const toggleCamBtn = document.getElementById('toggleCamBtn');
+            const toggleCamText = document.getElementById('toggleCamText');
+            const hintBtn = document.getElementById('hintBtn');
+            const resetPosBtn = document.getElementById('resetPosBtn');
+            const newMazeBtn = document.getElementById('newMazeBtn');
+            const bossModeBtn = document.getElementById('bossModeBtn');
+            const toggleSoundBtn = document.getElementById('toggleSoundBtn');
+            const soundIcon = document.getElementById('soundIcon');
+
+            const camStatusDot = document.getElementById('camStatusDot');
+            const camStatusText = document.getElementById('camStatusText');
+            const lastSwipeLabel = document.getElementById('lastSwipeLabel');
+            const swipeToast = document.getElementById('swipeToast');
+            const buffHud = document.getElementById('buffHud');
+            const bossHud = document.getElementById('bossHud');
+            const bossHpText = document.getElementById('bossHpText');
+            const bossHpBar = document.getElementById('bossHpBar');
+            const bossStateBadge = document.getElementById('bossStateBadge');
+            const playerHeartsText = document.getElementById('playerHeartsText');
+
+            const sensitivitySlider = document.getElementById('sensitivitySlider');
+            const sensitivityLabel = document.getElementById('sensitivityLabel');
+
+            const DIR_LABELS = {
+                RIGHT: '➡️ 오른쪽 대시!',
+                LEFT: '⬅️ 왼쪽 대시!',
+                UP: '⬆️ 위쪽 대시!',
+                DOWN: '⬇️ 아래쪽 대시!'
+            };
+
+            let toastTimeout = null;
+            function showEffectToast(text) {
+                swipeToast.textContent = text;
+                swipeToast.classList.add('show');
+                clearTimeout(toastTimeout);
+                toastTimeout = setTimeout(() => swipeToast.classList.remove('show'), 1400);
+            }
+
+            function showMessage(msg) {
+                if (!msg) {
+                    statusMessageBox.classList.add('hidden');
+                    return;
+                }
+                statusMessageBox.textContent = msg;
+                statusMessageBox.classList.remove('hidden');
+            }
+
+            function renderBossHud(isBoss, boss, playerHp, playerMaxHp) {
+                if (!isBoss || !boss) {
+                    bossHud.classList.add('hidden');
+                    return;
+                }
+                bossHud.classList.remove('hidden');
+                const hp = Math.max(0, boss.hp);
+                bossHpText.textContent = `${hp} / ${boss.maxHp}`;
+                bossHpBar.style.width = `${(hp / boss.maxHp) * 100}%`;
+                playerHeartsText.textContent = '❤️'.repeat(playerHp) + '🖤'.repeat(Math.max(0, playerMaxHp - playerHp));
+
+                if (boss.phase === 'VULNERABLE') {
+                    bossStateBadge.textContent = '💥 지금 돌진하세요!';
+                    bossStateBadge.className = 'text-yellow-300 font-bold animate-pulse';
+                } else if (boss.phase === 'TELEGRAPH') {
+                    bossStateBadge.textContent = '⚠️ 레이저 예고! 피하세요!';
+                    bossStateBadge.className = 'text-rose-400 font-bold';
+                } else if (boss.phase === 'FIRE') {
+                    bossStateBadge.textContent = '🔥 레이저 발사 중!';
+                    bossStateBadge.className = 'text-rose-300 font-bold';
+                } else {
+                    bossStateBadge.textContent = '🛡️ 아이템/약점 노리기';
+                    bossStateBadge.className = 'text-amber-300 font-bold';
+                }
+            }
+
+            function renderBuffHud(buffs, durations) {
+                const activeList = [
+                    { key: 'shield', emoji: '🛡️', label: '무적', color: 'bg-emerald-400', val: buffs.shield, max: durations.shield },
+                    { key: 'speed',  emoji: '⚡', label: '스피드', color: 'bg-amber-400', val: buffs.speed, max: durations.speed },
+                    { key: 'magnet', emoji: '🧲', label: '자석', color: 'bg-pink-400', val: buffs.magnet, max: durations.magnet }
+                ].filter(b => b.val > 0);
+
+                if (activeList.length === 0) {
+                    buffHud.innerHTML = '';
+                    return;
+                }
+
+                buffHud.innerHTML = activeList.map(b => {
+                    const pct = Math.max(0, Math.min(100, (b.val / b.max) * 100));
+                    return `
+                        <div class="bg-slate-900/85 border border-white/15 rounded-xl px-2.5 py-1.5 w-32 shadow-lg backdrop-blur-sm">
+                            <div class="flex items-center justify-between text-[10px] font-bold text-white mb-1">
+                                <span>${b.emoji} ${b.label}</span>
+                                <span class="font-mono text-slate-300">${b.val.toFixed(1)}s</span>
+                            </div>
+                            <div class="w-full h-1.5 bg-slate-700 rounded-full overflow-hidden">
+                                <div class="h-full ${b.color} rounded-full" style="width: ${pct}%;"></div>
+                            </div>
+                        </div>
+                    `;
+                }).join('');
+            }
+
+            const soundManager = new SoundManager();
+
+            const game = new FingerMazeGame(gameCanvas, soundManager, {
+                onStatsChange: (stage, moves, stars) => {
+                    stageDisplay.textContent = stage;
+                    movesDisplay.textContent = moves;
+                    starsDisplay.textContent = stars;
+                },
+                onBuffChange: (buffs, durations) => {
+                    renderBuffHud(buffs, durations);
+                },
+                onBossChange: (isBoss, boss, playerHp, playerMaxHp) => {
+                    renderBossHud(isBoss, boss, playerHp, playerMaxHp);
+                },
+                onEffectToast: (text) => {
+                    showEffectToast(text);
+                },
+                onStateChange: (state, data) => {
+                    if (state === 'PLAYING') {
+                        gameOverlay.classList.add('opacity-0', 'pointer-events-none');
+                    } else if (state === 'CLEARED') {
+                        overlayEmoji.textContent = data.wasBoss ? '🏆' : '🎉';
+                        overlayTitle.textContent = data.wasBoss
+                            ? `BOSS 격파! (STAGE ${data.stage})`
+                            : `STAGE ${data.stage} 클리어!`;
+                        overlayDesc.innerHTML = data.wasBoss
+                            ? '사이버 골렘을 물리치고 보너스 별 +5⭐를 획득했습니다!<br>다음 스테이지로 진출하세요!'
+                            : '멋진 손가락 컨트롤입니다!<br>다음 스테이지 미로에 도전해 보세요.';
+                        clearSummaryBox.classList.remove('hidden');
+                        clearMovesVal.textContent = data.moves;
+                        clearStarsVal.textContent = data.stars;
+                        startBtn.textContent = `STAGE ${data.stage + 1} 시작하기`;
+                        gameOverlay.classList.remove('opacity-0', 'pointer-events-none');
+                    } else if (state === 'BOSS_DEFEAT') {
+                        overlayEmoji.textContent = '💀';
+                        overlayTitle.textContent = '보스전 패배!';
+                        overlayDesc.innerHTML = '레이저를 피하고 <strong>🛡️무적 / ⚡스피드</strong> 아이템이나<br>보스가 <strong>노랗게 지친 틈</strong>에 대시로 들이받으세요!';
+                        clearSummaryBox.classList.remove('hidden');
+                        clearMovesVal.textContent = data.moves;
+                        clearStarsVal.textContent = data.stars;
+                        startBtn.textContent = '보스전 다시 도전하기';
+                        gameOverlay.classList.remove('opacity-0', 'pointer-events-none');
+                    }
+                }
+            });
+
+            // 방향 명령 공통 핸들러
+            function triggerDirection(dir, fromWebcam = false) {
+                if (game.state !== 'PLAYING') return;
+                if (fromWebcam) {
+                    webcamPip.classList.add('swipe-flash');
+                    setTimeout(() => webcamPip.classList.remove('swipe-flash'), 200);
+                    lastSwipeLabel.textContent = DIR_LABELS[dir].split(' ')[0] + ' ' + dir;
+                }
+                showEffectToast(DIR_LABELS[dir]);
+                game.dash(dir);
+            }
+
+            // 웹캠 손가락 스와이프 감지기 초기화
+            const detector = new FingerSwipeDetector({
+                videoEl: webcamVideo,
+                canvasEl: webcamCanvas,
+                onSwipe: (dir) => triggerDirection(dir, true),
+                onStatusChange: (status, label, errMsg) => {
+                    camStatusText.textContent = label;
+                    if (status === 'active') {
+                        camStatusDot.className = 'w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse';
+                        toggleCamText.textContent = '웹캠 끄기';
+                        enableCamOverlayBtn.classList.add('hidden');
+                        showMessage('');
+                    } else if (status === 'loading') {
+                        camStatusDot.className = 'w-1.5 h-1.5 rounded-full bg-amber-400 animate-ping';
+                        toggleCamText.textContent = '로딩중...';
+                    } else if (status === 'error') {
+                        camStatusDot.className = 'w-1.5 h-1.5 rounded-full bg-rose-500';
+                        toggleCamText.textContent = '웹캠 켜기';
+                        enableCamOverlayBtn.classList.remove('hidden');
+                        showMessage(errMsg);
+                    } else {
+                        camStatusDot.className = 'w-1.5 h-1.5 rounded-full bg-slate-400';
+                        toggleCamText.textContent = '웹캠 켜기';
+                        enableCamOverlayBtn.classList.remove('hidden');
+                    }
+                }
+            });
+
+            // 민감도 슬라이더 연결
+            function updateSensitivityUI(val) {
+                const v = parseFloat(val);
+                detector.setThreshold(v);
+                if (v <= 0.09) sensitivityLabel.textContent = '매우 민감';
+                else if (v <= 0.13) sensitivityLabel.textContent = '보통';
+                else sensitivityLabel.textContent = '둔감';
+            }
+            updateSensitivityUI(sensitivitySlider.value);
+            sensitivitySlider.addEventListener('input', (e) => updateSensitivityUI(e.target.value));
+
+            async function handleToggleCam() {
+                if (detector.isRunning) detector.stop();
+                else await detector.start();
+            }
+
+            // 버튼 이벤트
+            startBtn.addEventListener('click', () => game.startGame());
+            toggleCamBtn.addEventListener('click', handleToggleCam);
+            enableCamOverlayBtn.addEventListener('click', handleToggleCam);
+            hintBtn.addEventListener('click', () => game.showHint());
+            resetPosBtn.addEventListener('click', () => game.resetPlayerToStart(false));
+            newMazeBtn.addEventListener('click', () => game.loadStage(game.stage, true, game.isBossStage));
+            bossModeBtn.addEventListener('click', () => {
+                const nextBossStage = game.stage % 3 === 0 ? game.stage : Math.ceil(game.stage / 3) * 3;
+                game.loadStage(nextBossStage, true, true);
+            });
+            toggleSoundBtn.addEventListener('click', async () => {
+                await soundManager.init();
+                const isOn = soundManager.toggle();
+                soundIcon.textContent = isOn ? '🔊' : '🔇';
+            });
+
+            // 키보드 폴백 조작 (방향키 & WASD)
+            window.addEventListener('keydown', (e) => {
+                const keyMap = {
+                    ArrowRight: 'RIGHT', KeyD: 'RIGHT',
+                    ArrowLeft: 'LEFT',  KeyA: 'LEFT',
+                    ArrowUp: 'UP',      KeyW: 'UP',
+                    ArrowDown: 'DOWN',  KeyS: 'DOWN'
+                };
+                if (keyMap[e.code]) {
+                    e.preventDefault();
+                    triggerDirection(keyMap[e.code], false);
+                } else if (e.code === 'Space' && game.state !== 'PLAYING') {
+                    e.preventDefault();
+                    game.startGame();
+                }
+            });
+
+            // 마우스 드래그 & 모바일 터치 스와이프 폴백 조작
+            let pointerStart = null;
+            gameCanvas.addEventListener('pointerdown', (e) => {
+                pointerStart = { x: e.clientX, y: e.clientY };
+            });
+
+            window.addEventListener('pointerup', (e) => {
+                if (!pointerStart) return;
+                const dx = e.clientX - pointerStart.x;
+                const dy = e.clientY - pointerStart.y;
+                pointerStart = null;
+
+                if (Math.hypot(dx, dy) < 28) return;
+                if (Math.abs(dx) > Math.abs(dy)) {
+                    triggerDirection(dx > 0 ? 'RIGHT' : 'LEFT', false);
+                } else {
+                    triggerDirection(dy > 0 ? 'DOWN' : 'UP', false);
+                }
+            });
+
+            // 반응형 리사이즈 & 루프 시작
+            window.addEventListener('resize', () => game.resize());
+            requestAnimationFrame((t) => game.loop(t));
+        };
+    </script>
+</body>
+</html>
