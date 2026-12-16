@@ -1,0 +1,2585 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>LAVA CLIMBER 99 :: Y2K SURVIVAL</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- 1990s Korean Pixel Font (DungGeunMo) & Retro Arcade Fonts -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&family=VT323&display=swap" rel="stylesheet">
+    <style>
+        @font-face {
+            font-family: 'DungGeunMo';
+            src: url('https://cdn.jsdelivr.net/gh/projectnoonnu/noonfonts_six@1.2/DungGeunMo.woff') format('woff');
+            font-weight: normal;
+            font-style: normal;
+        }
+
+        :root {
+            --win-bg: #c0c0c0;
+            --win-light: #ffffff;
+            --win-shadow: #808080;
+            --win-dark: #000000;
+            --y2k-cyan: #00f0ff;
+            --y2k-pink: #ff00aa;
+            --y2k-lime: #ccff00;
+        }
+
+        * {
+            box-sizing: border-box;
+            user-select: none;
+            -webkit-user-select: none;
+            font-family: 'DungGeunMo', 'VT323', monospace;
+        }
+
+        body, html {
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            background-color: #090a1a;
+        }
+
+        /* 1990s Windows 95/98 Classic Beveled UI */
+        .win95-window {
+            background-color: var(--win-bg);
+            border-top: 3px solid var(--win-light);
+            border-left: 3px solid var(--win-light);
+            border-right: 3px solid var(--win-dark);
+            border-bottom: 3px solid var(--win-dark);
+            box-shadow: inset 1px 1px 0px #dfdfdf, inset -1px -1px 0px var(--win-shadow), 6px 6px 0px rgba(0, 0, 0, 0.55);
+            color: #000;
+        }
+
+        .win95-titlebar {
+            background: linear-gradient(90deg, #000080 0%, #1084d0 50%, #ff00aa 100%);
+            color: #ffffff;
+            padding: 4px 8px;
+            font-weight: bold;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            letter-spacing: 0.5px;
+        }
+
+        .win95-titlebar.hell-bar {
+            background: linear-gradient(90deg, #4a0000 0%, #b30000 50%, #ff5500 100%);
+        }
+
+        .win95-inset {
+            background-color: #dcdcdc;
+            border-top: 2px solid var(--win-shadow);
+            border-left: 2px solid var(--win-shadow);
+            border-right: 2px solid var(--win-light);
+            border-bottom: 2px solid var(--win-light);
+            box-shadow: inset 1px 1px 0px #000;
+        }
+
+        .win95-btn {
+            background-color: var(--win-bg);
+            border-top: 2px solid var(--win-light);
+            border-left: 2px solid var(--win-light);
+            border-right: 2px solid var(--win-dark);
+            border-bottom: 2px solid var(--win-dark);
+            box-shadow: inset -1px -1px 0px var(--win-shadow);
+            color: #000;
+            cursor: pointer;
+            transition: transform 0.05s;
+        }
+
+        .win95-btn:active, .win95-btn.active-toggle {
+            border-top: 2px solid var(--win-dark);
+            border-left: 2px solid var(--win-dark);
+            border-right: 2px solid var(--win-light);
+            border-bottom: 2px solid var(--win-light);
+            box-shadow: inset 1px 1px 0px var(--win-shadow);
+            transform: translate(1px, 1px);
+        }
+
+        /* Y2K Cyber Chrome Accents */
+        .y2k-logo {
+            font-family: 'Press Start 2P', 'DungGeunMo', monospace;
+            background: linear-gradient(180deg, #ffffff 0%, #00f0ff 45%, #ff00aa 85%, #ffe600 100%);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            filter: drop-shadow(3px 3px 0px #000080);
+        }
+
+        .hell-logo {
+            font-family: 'Press Start 2P', 'DungGeunMo', monospace;
+            background: linear-gradient(180deg, #fff200 0%, #ff5500 50%, #cc0000 100%);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            filter: drop-shadow(3px 3px 0px #2b0000);
+        }
+
+        .y2k-badge {
+            background: linear-gradient(135deg, #00f0ff, #ff00aa);
+            color: #fff;
+            text-shadow: 1px 1px 0 #000;
+            border: 1px solid #fff;
+        }
+
+        /* Subtle CRT Scanline Overlay */
+        .crt-scanlines {
+            background: linear-gradient(
+                rgba(18, 16, 16, 0) 50%, 
+                rgba(0, 0, 0, 0.16) 50%
+            );
+            background-size: 100% 4px;
+            pointer-events: none;
+        }
+
+        @keyframes pulseGlow {
+            0%, 100% { transform: scale(1); }
+            50% { transform: scale(1.03); }
+        }
+        .pulse-btn {
+            animation: pulseGlow 1.8s infinite ease-in-out;
+        }
+
+        canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+        }
+    </style>
+</head>
+<body class="relative w-full h-full overflow-hidden">
+
+    <!-- Main Game Canvas -->
+    <canvas id="gameCanvas"></canvas>
+
+    <!-- Retro CRT Scanline Filter -->
+    <div class="crt-scanlines fixed inset-0 z-10"></div>
+
+    <!-- Top-Left Exit / Back Button (좌측 상단 되돌리기 버튼) -->
+    <div id="topLeftControls" class="fixed top-3 left-3 z-30 flex items-center gap-2">
+        <button id="backBtn" onclick="returnToMenu()" class="hidden win95-btn px-3 py-1.5 text-sm sm:text-base font-bold flex items-center gap-1.5 rounded-sm hover:bg-gray-200">
+            <span class="text-red-700">◀</span>
+            <span>되돌리기</span>
+        </button>
+    </div>
+
+    <!-- In-Game HUD (Top Center & Right) -->
+    <div id="gameHud" class="hidden fixed top-3 right-3 left-28 sm:left-32 z-20 pointer-events-none flex flex-wrap justify-between items-start gap-2">
+        <!-- Score, Lava Speed & Global Field Buff Monitor -->
+        <div class="win95-window px-3 py-1.5 rounded-sm pointer-events-auto flex items-center gap-3 sm:gap-4 text-xs sm:text-sm">
+            <div>
+                <div class="text-[10px] text-gray-600 leading-none">CLIMBED</div>
+                <div class="text-base sm:text-xl font-bold text-blue-900">
+                    <span id="hudTiles">0</span> <span class="text-xs">타일</span>
+                </div>
+            </div>
+            <div class="border-l border-gray-500 pl-3">
+                <div class="text-[10px] text-gray-600 leading-none">NEXT ITEM</div>
+                <div class="text-sm sm:text-base font-bold text-purple-800">
+                    <span id="hudNextItem">0 / 8</span>
+                </div>
+            </div>
+            <div class="border-l border-gray-500 pl-3">
+                <div class="text-[10px] text-gray-600 leading-none">LAVA SPD</div>
+                <div id="hudLavaSpeed" class="text-sm sm:text-base font-bold text-red-700">
+                    x1.00
+                </div>
+            </div>
+            <div id="hudGlobalBuff" class="hidden border-l border-gray-500 pl-3 text-xs font-bold text-cyan-800">
+            </div>
+            <div id="hudModeBadge" class="hidden sm:block px-2 py-0.5 text-xs font-bold y2k-badge rounded-sm">
+                NORMAL
+            </div>
+        </div>
+
+        <!-- Player Buff & Held Item Slots -->
+        <div class="flex items-center gap-2 pointer-events-auto">
+            <!-- 1P Slot (Male Character - E, R, T, Y) -->
+            <div id="p1HudCard" class="win95-window px-2.5 py-1 rounded-sm min-w-[165px] sm:min-w-[205px]">
+                <div class="flex items-center justify-between text-xs font-bold border-b border-gray-400 pb-0.5">
+                    <span class="text-blue-800">♂ 1P (WASD)</span>
+                    <span id="p1Status" class="text-green-700">ALIVE</span>
+                </div>
+                <div id="p1SkillSlots" class="mt-1 grid grid-cols-4 gap-1 text-[11px]">
+                    <button onclick="usePlayerSkillSlot(state.players[0], 0)" class="win95-inset px-1 py-0.5 text-center truncate" title="E 키 스킬">[E] -</button>
+                    <button onclick="usePlayerSkillSlot(state.players[0], 1)" class="win95-inset px-1 py-0.5 text-center truncate" title="R 키 스킬">[R] -</button>
+                    <button onclick="usePlayerSkillSlot(state.players[0], 2)" class="win95-inset px-1 py-0.5 text-center truncate" title="T 키 스킬">[T] -</button>
+                    <button onclick="usePlayerSkillSlot(state.players[0], 3)" class="win95-inset px-1 py-0.5 text-center truncate" title="Y 키 스킬">[Y] -</button>
+                </div>
+                <div id="p1ActiveBuff" class="text-[11px] text-pink-700 font-bold h-4 truncate mt-0.5"></div>
+            </div>
+
+            <!-- 2P Slot (Female Character - U, I, O, P) -->
+            <div id="p2HudCard" class="hidden win95-window px-2.5 py-1 rounded-sm min-w-[165px] sm:min-w-[205px]">
+                <div class="flex items-center justify-between text-xs font-bold border-b border-gray-400 pb-0.5">
+                    <span class="text-pink-700">♀ 2P (방향키)</span>
+                    <span id="p2Status" class="text-green-700">ALIVE</span>
+                </div>
+                <div id="p2SkillSlots" class="mt-1 grid grid-cols-4 gap-1 text-[11px]">
+                    <button onclick="usePlayerSkillSlot(state.players[1], 0)" class="win95-inset px-1 py-0.5 text-center truncate" title="U 키 스킬">[U] -</button>
+                    <button onclick="usePlayerSkillSlot(state.players[1], 1)" class="win95-inset px-1 py-0.5 text-center truncate" title="I 키 스킬">[I] -</button>
+                    <button onclick="usePlayerSkillSlot(state.players[1], 2)" class="win95-inset px-1 py-0.5 text-center truncate" title="O 키 스킬">[O] -</button>
+                    <button onclick="usePlayerSkillSlot(state.players[1], 3)" class="win95-inset px-1 py-0.5 text-center truncate" title="P 키 스킬">[P] -</button>
+                </div>
+                <div id="p2ActiveBuff" class="text-[11px] text-blue-700 font-bold h-4 truncate mt-0.5"></div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Floating Event Banner (Item Drops / Lava Rewind / Freeze / 2P Revive) -->
+    <div id="eventToast" class="hidden fixed top-24 left-1/2 -translate-x-1/2 z-30 pointer-events-none">
+        <div id="eventToastInner" class="win95-window px-4 py-2 text-sm sm:text-base font-bold text-center shadow-lg">
+            ITEM GET!
+        </div>
+    </div>
+
+    <!-- START MENU OVERLAY (1990s + Y2K Dialog) -->
+    <div id="startMenu" class="fixed inset-0 z-20 flex items-center justify-center p-3 sm:p-6 bg-black/45 backdrop-blur-[2px]">
+        <div class="win95-window w-full max-w-2xl rounded-sm overflow-hidden">
+            <!-- Window Title Bar -->
+            <div id="menuTitleBar" class="win95-titlebar">
+                <div class="flex items-center gap-2 text-xs sm:text-sm">
+                    <span>💾</span>
+                    <span>LAVA_CLIMBER_99.EXE - [Y2K SURVIVAL]</span>
+                </div>
+                <div class="flex gap-1">
+                    <span class="win95-btn px-1.5 text-xs leading-tight">_</span>
+                    <span class="win95-btn px-1.5 text-xs leading-tight">□</span>
+                    <span class="win95-btn px-1.5 text-xs leading-tight text-red-700">×</span>
+                </div>
+            </div>
+
+            <!-- Window Content -->
+            <div class="p-4 sm:p-6 space-y-4 max-h-[88vh] overflow-y-auto">
+                <!-- Title Header -->
+                <div class="text-center py-2 bg-gradient-to-r from-slate-900 via-indigo-950 to-slate-900 border-2 border-gray-600 rounded-sm p-3">
+                    <div class="inline-block px-2 py-0.5 text-[11px] y2k-badge rounded-sm mb-2">
+                        ★ 1999-2000 RETRO ARCADE EDITION ★
+                    </div>
+                    <h1 id="mainLogoText" class="y2k-logo text-xl sm:text-3xl leading-snug tracking-wider">
+                        LAVA CLIMBER 99
+                    </h1>
+                    <p class="text-cyan-300 text-xs sm:text-sm mt-1">
+                        끝없이 치솟는 용암을 피해 블록을 타고 하늘 끝까지 살아남아라! (2단 점프 시 백덤블링!)
+                    </p>
+                </div>
+
+                <!-- Difficulty / Mode Selection (Normal vs Hardcore Hell Mode) -->
+                <div class="win95-inset p-3 rounded-sm">
+                    <div class="text-xs sm:text-sm font-bold text-gray-800 mb-2 flex items-center justify-between">
+                        <span>⚙️ 난이도 및 테마 선택 (MODE SELECT)</span>
+                        <span id="bestRecordText" class="text-blue-900">최고 기록: 0 타일</span>
+                    </div>
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                        <button id="btnNormalMode" onclick="selectDifficulty('normal')" class="win95-btn active-toggle p-2.5 text-left rounded-sm border-2 border-blue-800 bg-blue-100">
+                            <div class="font-bold text-sm sm:text-base text-blue-950 flex items-center justify-between">
+                                <span>🌐 노멀 모드 (Y2K)</span>
+                                <span class="text-xs bg-blue-800 text-white px-1.5 py-0.5 rounded-sm">DEFAULT</span>
+                            </div>
+                            <ul class="text-xs text-gray-800 mt-1 space-y-0.5">
+                                <li>• 기본 용암 상승 속도 (시간에 따라 가속)</li>
+                                <li>• <b>9층마다</b> 랜덤 버프 스킬 증정 (최대 4개 보유)</li>
+                                <li>• 90년대 사이버-레트로 배경 테마</li>
+                            </ul>
+                        </button>
+
+                        <button id="btnHardcoreMode" onclick="selectDifficulty('hardcore')" class="win95-btn p-2.5 text-left rounded-sm">
+                            <div class="font-bold text-sm sm:text-base text-red-800 flex items-center justify-between">
+                                <span>🔥 하드코어 (HELL)</span>
+                                <span class="text-xs bg-red-700 text-white px-1.5 py-0.5 rounded-sm">EXTREME</span>
+                            </div>
+                            <ul class="text-xs text-gray-800 mt-1 space-y-0.5">
+                                <li>• 용암 속도 <b>x1.88배</b> 폭발적 가속!</li>
+                                <li>• <b>5타일마다</b> 버프 아이템 증정</li>
+                                <li>• 아이템 효율 <b>+37.77%</b> 극대화!</li>
+                                <li>• 화산 지형 & 메테오가 쏟아지는 헬 테마</li>
+                            </ul>
+                        </button>
+                    </div>
+                </div>
+
+                <!-- 1P Start & 2P Start Buttons -->
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+                    <button onclick="startGame(1)" class="win95-btn pulse-btn py-3.5 px-4 rounded-sm flex flex-col items-center justify-center bg-gradient-to-b from-cyan-100 to-cyan-200 hover:from-cyan-200 hover:to-cyan-300">
+                        <span class="text-lg sm:text-xl font-bold text-blue-950">🕹️ 1P 시작 (♂ 남성 캐릭터)</span>
+                        <span class="text-xs text-blue-800 mt-0.5">이동: W, A, S, D / 스킬(4칸): E, R, T, Y</span>
+                    </button>
+
+                    <button onclick="startGame(2)" class="win95-btn pulse-btn py-3.5 px-4 rounded-sm flex flex-col items-center justify-center bg-gradient-to-b from-pink-100 to-pink-200 hover:from-pink-200 hover:to-pink-300">
+                        <span class="text-lg sm:text-xl font-bold text-pink-950">👥 2P 시작 (♂1P & ♀2P)</span>
+                        <span class="text-xs text-pink-800 mt-0.5">1P: WASD+ERTY / 2P: 방향키+UIOP (38층 부활)</span>
+                    </button>
+                </div>
+
+                <!-- Buff Items & Controls Guide (6 Skills, 4 Slots E/R/T/Y, 9-Floor Drops) -->
+                <div class="win95-inset p-2.5 rounded-sm text-xs text-gray-800">
+                    <div class="font-bold text-gray-900 mb-1">🎁 서바이벌 버프 스킬 6종 (9층마다 랜덤 획득 · 최대 4개 보유 [E, R, T, Y])</div>
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-1">
+                        <div>🛸 <b>제트팩</b>: 10초 동안 하늘로 상승 <span class="text-red-800">(발동 중 타 스킬 사용·획득 불가)</span></div>
+                        <div>🚀 <b>슈퍼 점프</b>: 점프할 때마다 높은 점프 <span class="text-red-800">(발동 중 타 스킬 사용·획득 불가)</span></div>
+                        <div>❄️ <b>용암 동결</b>: 5초 정지 <span class="text-blue-800">(중복 스킬 사용 가능)</span></div>
+                        <div>⏪ <b>용암 10초 워프</b>: 10초 전 위치로 역행 <span class="text-blue-800">(중복 사용 가능)</span></div>
+                        <div>🦘 <b>4단 점프</b>: 공중 점프 4번 가능 <span class="text-blue-800">(중복 사용 가능)</span></div>
+                        <div>🛡️ <b>용암 방패</b>: 1회 생존 + 슈퍼점프 쿨타임 20초 <span class="text-blue-800">(중복 가능)</span></div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- GAME OVER MODAL -->
+    <div id="gameOverModal" class="hidden fixed inset-0 z-30 flex items-center justify-center p-4 bg-black/65">
+        <div class="win95-window w-full max-w-md rounded-sm overflow-hidden">
+            <div class="win95-titlebar hell-bar">
+                <span>⚠️ SYSTEM_HALT :: GAME OVER</span>
+                <span>×</span>
+            </div>
+            <div class="p-5 text-center space-y-4">
+                <div class="text-2xl sm:text-3xl font-bold text-red-700 tracking-wide">
+                    용암에 삼켜졌습니다!
+                </div>
+                <div class="win95-inset p-4 rounded-sm space-y-2 text-sm sm:text-base">
+                    <div class="flex justify-between">
+                        <span class="text-gray-700">플레이 모드:</span>
+                        <span id="overMode" class="font-bold">1P - NORMAL</span>
+                    </div>
+                    <div class="flex justify-between">
+                        <span class="text-gray-700">최종 등반 기록:</span>
+                        <span id="overTiles" class="font-bold text-blue-900 text-lg">0 타일</span>
+                    </div>
+                    <div class="flex justify-between">
+                        <span class="text-gray-700">생존 시간:</span>
+                        <span id="overTime" class="font-bold text-gray-900">0.0초</span>
+                    </div>
+                    <div class="flex justify-between border-t border-gray-400 pt-2">
+                        <span class="text-gray-700">역대 최고 기록:</span>
+                        <span id="overBest" class="font-bold text-pink-700">0 타일</span>
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-2 gap-3 pt-1">
+                    <button onclick="restartCurrentGame()" class="win95-btn py-2.5 px-3 font-bold text-sm sm:text-base bg-green-100 hover:bg-green-200 rounded-sm">
+                        🔄 다시 도전
+                    </button>
+                    <button onclick="returnToMenu()" class="win95-btn py-2.5 px-3 font-bold text-sm sm:text-base rounded-sm">
+                        🏠 메인 화면
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Mobile / Touch On-Screen Controls -->
+    <div id="touchControls" class="hidden fixed bottom-4 inset-x-4 z-20 flex justify-between items-end pointer-events-none">
+        <div class="flex gap-2 pointer-events-auto">
+            <button id="touchLeft" class="win95-btn w-14 h-14 text-xl font-bold rounded-sm opacity-85 active:opacity-100">◀</button>
+            <button id="touchRight" class="win95-btn w-14 h-14 text-xl font-bold rounded-sm opacity-85 active:opacity-100">▶</button>
+        </div>
+        <div class="flex gap-2 pointer-events-auto">
+            <button id="touchItem" class="win95-btn px-3 h-14 text-xs font-bold rounded-sm bg-yellow-100 opacity-85 active:opacity-100">ITEM</button>
+            <button id="touchJump" class="win95-btn w-16 h-14 text-base font-bold rounded-sm bg-cyan-100 opacity-85 active:opacity-100">JUMP</button>
+        </div>
+    </div>
+
+    <script>
+        /**
+         * ============================================================================
+         * LAVA CLIMBER 99 : Y2K SURVIVAL
+         * Complete 1990s + Y2K Retro Infinite Survival Game (1P Male / 2P Female)
+         * ============================================================================
+         */
+
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+
+        // ============================================================================
+        // RETRO 16-BIT CHIPTUNE SYNTHESIZER (WEB AUDIO API)
+        // ============================================================================
+        let audioCtx = null;
+
+        function initAudio() {
+            try {
+                if (!audioCtx) {
+                    const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+                    if (AudioContextClass) {
+                        audioCtx = new AudioContextClass();
+                    }
+                }
+                if (audioCtx && audioCtx.state === 'suspended') {
+                    audioCtx.resume();
+                }
+            } catch (err) {
+                // Ignore audio restriction errors
+            }
+        }
+
+        function playSound(type) {
+            try {
+                initAudio();
+                if (!audioCtx) return;
+
+                const now = audioCtx.currentTime;
+                const osc = audioCtx.createOscillator();
+                const gain = audioCtx.createGain();
+                osc.connect(gain);
+                gain.connect(audioCtx.destination);
+
+                if (type === 'jump') {
+                    osc.type = 'square';
+                    osc.frequency.setValueAtTime(220, now);
+                    osc.frequency.exponentialRampToValueAtTime(520, now + 0.12);
+                    gain.gain.setValueAtTime(0.08, now);
+                    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.13);
+                    osc.start(now);
+                    osc.stop(now + 0.13);
+                } else if (type === 'backflip') {
+                    osc.type = 'triangle';
+                    osc.frequency.setValueAtTime(340, now);
+                    osc.frequency.exponentialRampToValueAtTime(760, now + 0.16);
+                    gain.gain.setValueAtTime(0.09, now);
+                    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.17);
+                    osc.start(now);
+                    osc.stop(now + 0.17);
+                } else if (type === 'superJump') {
+                    osc.type = 'sawtooth';
+                    osc.frequency.setValueAtTime(260, now);
+                    osc.frequency.exponentialRampToValueAtTime(980, now + 0.25);
+                    gain.gain.setValueAtTime(0.11, now);
+                    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.26);
+                    osc.start(now);
+                    osc.stop(now + 0.26);
+                } else if (type === 'tile') {
+                    osc.type = 'triangle';
+                    osc.frequency.setValueAtTime(587.33, now);
+                    osc.frequency.setValueAtTime(880, now + 0.04);
+                    gain.gain.setValueAtTime(0.07, now);
+                    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.1);
+                    osc.start(now);
+                    osc.stop(now + 0.1);
+                } else if (type === 'itemGet') {
+                    osc.type = 'square';
+                    osc.frequency.setValueAtTime(523.25, now);
+                    osc.frequency.setValueAtTime(659.25, now + 0.06);
+                    osc.frequency.setValueAtTime(783.99, now + 0.12);
+                    osc.frequency.setValueAtTime(1046.5, now + 0.18);
+                    gain.gain.setValueAtTime(0.09, now);
+                    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.28);
+                    osc.start(now);
+                    osc.stop(now + 0.28);
+                } else if (type === 'rewind') {
+                    osc.type = 'sawtooth';
+                    osc.frequency.setValueAtTime(920, now);
+                    osc.frequency.exponentialRampToValueAtTime(140, now + 0.42);
+                    gain.gain.setValueAtTime(0.12, now);
+                    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.43);
+                    osc.start(now);
+                    osc.stop(now + 0.43);
+                } else if (type === 'freeze') {
+                    osc.type = 'sine';
+                    osc.frequency.setValueAtTime(1200, now);
+                    osc.frequency.exponentialRampToValueAtTime(420, now + 0.3);
+                    gain.gain.setValueAtTime(0.11, now);
+                    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.31);
+                    osc.start(now);
+                    osc.stop(now + 0.31);
+                } else if (type === 'shield') {
+                    osc.type = 'triangle';
+                    osc.frequency.setValueAtTime(330, now);
+                    osc.frequency.linearRampToValueAtTime(660, now + 0.15);
+                    gain.gain.setValueAtTime(0.1, now);
+                    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.18);
+                    osc.start(now);
+                    osc.stop(now + 0.18);
+                } else if (type === 'revive') {
+                    osc.type = 'square';
+                    osc.frequency.setValueAtTime(440, now);
+                    osc.frequency.setValueAtTime(554.37, now + 0.07);
+                    osc.frequency.setValueAtTime(659.25, now + 0.14);
+                    osc.frequency.setValueAtTime(880, now + 0.21);
+                    gain.gain.setValueAtTime(0.11, now);
+                    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.34);
+                    osc.start(now);
+                    osc.stop(now + 0.34);
+                } else if (type === 'death') {
+                    osc.type = 'sawtooth';
+                    osc.frequency.setValueAtTime(240, now);
+                    osc.frequency.exponentialRampToValueAtTime(55, now + 0.45);
+                    gain.gain.setValueAtTime(0.14, now);
+                    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.46);
+                    osc.start(now);
+                    osc.stop(now + 0.46);
+                }
+            } catch (err) {
+                // Ignore audio errors
+            }
+        }
+
+        // ============================================================================
+        // GAME CONSTANTS & CONFIGURATION
+        // ============================================================================
+        const GAME_CONFIG = {
+            GRAVITY: 1480,
+            MOVE_SPEED: 345,
+            BASE_JUMP: -650,
+            AIR_JUMP: -610,
+            TILE_VERTICAL_GAP: 88,
+            BASE_LAVA_SPEED: 42,              // Base pixels/sec upward speed
+            HARDCORE_LAVA_MULT: 1.88,         // Hardcore lava is 1.88x faster
+            HARDCORE_ITEM_INTERVAL: 5,        // Hardcore gives skill every 5 floors
+            HARDCORE_EFFICIENCY_MULT: 1.3777, // Hardcore skills are +37.77% more effective
+            NORMAL_1P_ITEM_INTERVAL: 9,       // Normal 1P gives skill every 9 floors
+            NORMAL_2P_ITEM_INTERVAL: 9,       // Normal 2P alternates 1P/2P every 9 floors
+            MAX_SKILL_SLOTS: 4,               // Up to 4 skills held in E, R, T, Y
+            REVIVE_TILE_INTERVAL_2P: 38       // 2P mode revives fallen player every 38 floors
+        };
+
+        const P1_SLOT_KEYS = ['E', 'R', 'T', 'Y'];
+        const P2_SLOT_KEYS = ['U', 'I', 'O', 'P'];
+
+        // 6 Beneficial Buff Skills Pool (canUseOthersWhileActive = true for Freeze, Warp, Quad Jump, Shield)
+        const ITEM_POOL = [
+            {
+                id: 'JETPACK',
+                icon: '🛸',
+                name: '제트팩',
+                color: '#ff00aa',
+                canUseOthersWhileActive: false
+            },
+            {
+                id: 'SUPER_JUMP',
+                icon: '🚀',
+                name: '슈퍼 점프',
+                color: '#00f0ff',
+                canUseOthersWhileActive: false
+            },
+            {
+                id: 'LAVA_FREEZE',
+                icon: '❄️',
+                name: '용암 동결',
+                color: '#66ffff',
+                canUseOthersWhileActive: true
+            },
+            {
+                id: 'LAVA_REWIND',
+                icon: '⏪',
+                name: '용암 10초 워프',
+                color: '#ccff00',
+                canUseOthersWhileActive: true
+            },
+            {
+                id: 'QUAD_JUMP',
+                icon: '🦘',
+                name: '4단 점프',
+                color: '#7cff6b',
+                canUseOthersWhileActive: true
+            },
+            {
+                id: 'MAGMA_SHIELD',
+                icon: '🛡️',
+                name: '용암 방패',
+                color: '#ffd700',
+                canUseOthersWhileActive: true
+            }
+        ];
+
+        // ============================================================================
+        // GLOBAL GAME STATE
+        // ============================================================================
+        const state = {
+            screen: 'MENU', // 'MENU' | 'PLAYING' | 'GAMEOVER'
+            difficulty: 'normal', // 'normal' | 'hardcore'
+            playerCount: 1, // 1 or 2
+            bestScore: Number(localStorage.getItem('lavaClimber99_best') || 0),
+
+            // World & Camera
+            width: window.innerWidth,
+            height: window.innerHeight,
+            arenaLeft: 0,
+            arenaRight: 600,
+            arenaWidth: 600,
+            cameraY: 0,
+            screenShake: 0,
+
+            // Progression & Lava Physics
+            elapsedTime: 0,
+            climbedTiles: 0,
+            lastAwardedMilestone: 0,
+            lastRevivedMilestone: 0,
+            nextItemRecipient: 1, // 1 or 2 (alternates in 2P mode)
+
+            lavaY: 0,
+            currentLavaSpeed: 42,
+            lavaSpeedMultiplier: 1.0,
+            lavaHistory: [], // Stores { time, lavaY } snapshots for 10-second rewind
+            lavaFreezeTimer: 0, // >0 freezes lava completely
+            lavaRewindTargetY: null, // Target Y when lava suddenly drops down
+            lavaDropVy: 0, // Sudden downward drop velocity for rewind animation
+            lavaBubbles: [], // Animated magma bubbles inside lava
+
+            // Global Floor Buffs
+            multiTileTimer: 0, // >0 increases number of platforms per floor
+
+            // Entities
+            players: [],
+            platforms: [],
+            highestPlatformY: 0,
+            nextPlatformIndex: 0,
+            particles: [],
+            floatingTexts: [],
+            meteors: [], // Visual-only background meteors in Hardcore Hell Mode
+            bgStars: []
+        };
+
+        // Keyboard & Touch Input Tracking (with Edge-Detection for Multi-Jump)
+        const keys = {};
+        const touchInput = { left: false, right: false, jump: false, item: false };
+
+        window.addEventListener('keydown', (e) => {
+            if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].includes(e.code)) {
+                e.preventDefault();
+            }
+            const wasDown = !!keys[e.code];
+            keys[e.code] = true;
+
+            if (state.screen === 'PLAYING' && !wasDown) {
+                // 1P Jump / Double-Jump Backflip / Quad-Jump trigger
+                if (e.code === 'KeyW' || (state.playerCount === 1 && e.code === 'Space')) {
+                    if (state.players[0] && state.players[0].alive) {
+                        triggerPlayerJump(state.players[0]);
+                    }
+                }
+                // 2P Jump / Double-Jump Backflip / Quad-Jump trigger
+                if (e.code === 'ArrowUp' && state.playerCount === 2) {
+                    if (state.players[1] && state.players[1].alive) {
+                        triggerPlayerJump(state.players[1]);
+                    }
+                }
+                // 1P Skill Slots: E (0), R (1), T (2), Y (3)
+                const p1SlotMap = { KeyE: 0, KeyR: 1, KeyT: 2, KeyY: 3 };
+                if (e.code in p1SlotMap && state.players[0] && state.players[0].alive) {
+                    usePlayerSkillSlot(state.players[0], p1SlotMap[e.code]);
+                }
+                // 2P Skill Slots: U (0), I (1), O (2), P (3)
+                const p2SlotMap = { KeyU: 0, KeyI: 1, KeyO: 2, KeyP: 3 };
+                if (e.code in p2SlotMap && state.playerCount === 2 && state.players[1] && state.players[1].alive) {
+                    usePlayerSkillSlot(state.players[1], p2SlotMap[e.code]);
+                }
+            }
+        });
+
+        window.addEventListener('keyup', (e) => {
+            keys[e.code] = false;
+        });
+
+        function setupTouchControls() {
+            const bindBtn = (id, prop, onTrigger) => {
+                const el = document.getElementById(id);
+                if (!el) return;
+                const start = (e) => {
+                    e.preventDefault();
+                    touchInput[prop] = true;
+                    if (onTrigger) onTrigger();
+                };
+                const end = (e) => {
+                    e.preventDefault();
+                    touchInput[prop] = false;
+                };
+                el.addEventListener('touchstart', start, { passive: false });
+                el.addEventListener('touchend', end, { passive: false });
+                el.addEventListener('mousedown', start);
+                el.addEventListener('mouseup', end);
+                el.addEventListener('mouseleave', end);
+            };
+
+            bindBtn('touchLeft', 'left');
+            bindBtn('touchRight', 'right');
+            bindBtn('touchJump', 'jump', () => {
+                if (state.screen === 'PLAYING' && state.players[0] && state.players[0].alive) {
+                    triggerPlayerJump(state.players[0]);
+                }
+            });
+            bindBtn('touchItem', 'item', () => {
+                if (state.screen === 'PLAYING' && state.players[0] && state.players[0].alive) {
+                    const firstFilledIdx = state.players[0].skillSlots.findIndex(s => s !== null);
+                    if (firstFilledIdx !== -1) {
+                        usePlayerSkillSlot(state.players[0], firstFilledIdx);
+                    }
+                }
+            });
+        }
+
+        // ============================================================================
+        // RESPONSIVE RESIZE & ARENA CALCULATION
+        // ============================================================================
+        function resizeCanvas() {
+            state.width = window.innerWidth;
+            state.height = window.innerHeight;
+            canvas.width = state.width;
+            canvas.height = state.height;
+
+            const maxTower = Math.min(state.width - 24, 680);
+            state.arenaWidth = Math.max(300, maxTower);
+            state.arenaLeft = (state.width - state.arenaWidth) / 2;
+            state.arenaRight = state.arenaLeft + state.arenaWidth;
+
+            initBackgroundStars();
+        }
+
+        window.addEventListener('resize', resizeCanvas);
+
+        function initBackgroundStars() {
+            state.bgStars = [];
+            for (let i = 0; i < 65; i++) {
+                state.bgStars.push({
+                    x: Math.random() * state.width,
+                    y: Math.random() * state.height,
+                    size: Math.random() < 0.3 ? 3 : 2,
+                    speed: 0.1 + Math.random() * 0.35,
+                    blinkOffset: Math.random() * Math.PI * 2
+                });
+            }
+        }
+
+        // ============================================================================
+        // MENU & UI INTERACTION FUNCTIONS
+        // ============================================================================
+        function selectDifficulty(mode) {
+            state.difficulty = mode;
+            const btnNormal = document.getElementById('btnNormalMode');
+            const btnHardcore = document.getElementById('btnHardcoreMode');
+            const titleBar = document.getElementById('menuTitleBar');
+            const logo = document.getElementById('mainLogoText');
+
+            if (mode === 'normal') {
+                btnNormal.classList.add('active-toggle', 'border-2', 'border-blue-800', 'bg-blue-100');
+                btnHardcore.classList.remove('active-toggle', 'border-2', 'border-red-800', 'bg-red-100');
+                titleBar.classList.remove('hell-bar');
+                logo.className = 'y2k-logo text-xl sm:text-3xl leading-snug tracking-wider';
+            } else {
+                btnHardcore.classList.add('active-toggle', 'border-2', 'border-red-800', 'bg-red-100');
+                btnNormal.classList.remove('active-toggle', 'border-2', 'border-blue-800', 'bg-blue-100');
+                titleBar.classList.add('hell-bar');
+                logo.className = 'hell-logo text-xl sm:text-3xl leading-snug tracking-wider';
+            }
+            playSound('tile');
+        }
+
+        let toastTimeout = null;
+        function showToast(text, borderColor = '#00f0ff') {
+            const toast = document.getElementById('eventToast');
+            const inner = document.getElementById('eventToastInner');
+            inner.innerHTML = text;
+            inner.style.borderColor = borderColor;
+            toast.classList.remove('hidden');
+
+            if (toastTimeout) clearTimeout(toastTimeout);
+            toastTimeout = setTimeout(() => {
+                toast.classList.add('hidden');
+            }, 2500);
+        }
+
+        function startGame(playerCount) {
+            initAudio();
+            state.playerCount = playerCount;
+            state.screen = 'PLAYING';
+            state.elapsedTime = 0;
+            state.climbedTiles = 0;
+            state.lastAwardedMilestone = 0;
+            state.lastRevivedMilestone = 0;
+            state.nextItemRecipient = 1;
+            state.particles = [];
+            state.floatingTexts = [];
+            state.meteors = [];
+            state.lavaHistory = [];
+            state.lavaFreezeTimer = 0;
+            state.lavaRewindTargetY = null;
+            state.lavaDropVy = 0;
+            state.multiTileTimer = 0;
+            state.screenShake = 0;
+
+            // Reset Camera & Starting Ground
+            const startGroundY = state.height - 130;
+            state.cameraY = 0;
+            state.lavaY = state.height + 70;
+            state.currentLavaSpeed = GAME_CONFIG.BASE_LAVA_SPEED * (state.difficulty === 'hardcore' ? GAME_CONFIG.HARDCORE_LAVA_MULT : 1);
+
+            // Seed Lava Bubbles
+            state.lavaBubbles = [];
+            for (let i = 0; i < 24; i++) {
+                state.lavaBubbles.push({
+                    x: Math.random() * state.width,
+                    offsetY: 12 + Math.random() * 140,
+                    radius: 3 + Math.random() * 7,
+                    speed: 22 + Math.random() * 45,
+                    phase: Math.random() * Math.PI * 2
+                });
+            }
+
+            // Generate Starting Base Platform + Initial Tower Blocks
+            state.platforms = [];
+            state.nextPlatformIndex = 0;
+
+            state.platforms.push({
+                index: 0,
+                x: state.arenaLeft + 16,
+                y: startGroundY,
+                width: state.arenaWidth - 32,
+                height: 22,
+                visited: true,
+                type: 'BASE',
+                vx: 0,
+                isGround: true
+            });
+
+            state.highestPlatformY = startGroundY;
+            for (let i = 1; i <= 32; i++) {
+                spawnNextFloor();
+            }
+
+            // Initialize Players: 1P = Male ('male'), 2P = Female ('female')
+            state.players = [];
+            state.players.push(createPlayer(1, 'male', state.arenaLeft + state.arenaWidth * 0.35 - 16, startGroundY - 42));
+            if (playerCount === 2) {
+                state.players.push(createPlayer(2, 'female', state.arenaLeft + state.arenaWidth * 0.65 - 16, startGroundY - 42));
+            }
+
+            // Seed initial meteors if Hardcore Hell mode
+            if (state.difficulty === 'hardcore') {
+                for (let i = 0; i < 8; i++) {
+                    spawnVisualMeteor(true);
+                }
+            }
+
+            // Update UI Visibility
+            document.getElementById('startMenu').classList.add('hidden');
+            document.getElementById('gameOverModal').classList.add('hidden');
+            document.getElementById('backBtn').classList.remove('hidden');
+            document.getElementById('gameHud').classList.remove('hidden');
+
+            const p2Card = document.getElementById('p2HudCard');
+            if (playerCount === 2) {
+                p2Card.classList.remove('hidden');
+            } else {
+                p2Card.classList.add('hidden');
+            }
+
+            if ('ontouchstart' in window || navigator.maxTouchPoints > 0) {
+                document.getElementById('touchControls').classList.remove('hidden');
+            }
+
+            const modeBadge = document.getElementById('hudModeBadge');
+            if (state.difficulty === 'hardcore') {
+                modeBadge.textContent = '🔥 HELL x1.88';
+                modeBadge.style.background = 'linear-gradient(135deg, #ff3300, #990000)';
+                showToast('🔥 HELL MODE 시작! 용암 x1.88배 & 아이템 효율 +37.77%!', '#ff4400');
+            } else {
+                modeBadge.textContent = playerCount === 2 ? '🌐 2P Y2K' : '🌐 1P Y2K';
+                modeBadge.style.background = 'linear-gradient(135deg, #00f0ff, #ff00aa)';
+                showToast(
+                    playerCount === 2
+                        ? '🚀 2P 서바이벌! ♂1P(WASD) & ♀2P(방향키) · 2단 점프 시 백덤블링!'
+                        : '🚀 용암이 올라옵니다! W키 2번 연속 점프 시 백덤블링 도약!',
+                    '#00f0ff'
+                );
+            }
+
+            updateHud();
+        }
+
+        function restartCurrentGame() {
+            startGame(state.playerCount);
+        }
+
+        function returnToMenu() {
+            state.screen = 'MENU';
+            document.getElementById('startMenu').classList.remove('hidden');
+            document.getElementById('gameOverModal').classList.add('hidden');
+            document.getElementById('backBtn').classList.add('hidden');
+            document.getElementById('gameHud').classList.add('hidden');
+            document.getElementById('touchControls').classList.add('hidden');
+            document.getElementById('bestRecordText').textContent = `최고 기록: ${state.bestScore} 타일`;
+            playSound('tile');
+        }
+
+        function createPlayer(id, gender, x, y) {
+            return {
+                id,
+                gender, // 'male' (1P) or 'female' (2P)
+                name: id === 1 ? '1P' : '2P',
+                x,
+                y,
+                width: 32,
+                height: 42,
+                vx: 0,
+                vy: 0,
+                grounded: false,
+                facing: id === 1 ? 1 : -1,
+                alive: true,
+                reviving: false,
+                reviveTimer: 0,
+                skillSlots: [null, null, null, null], // 4 slots: E, R, T, Y (or U, I, O, P for 2P)
+                skillJumpActive: false,
+
+                // Jump, Double-Jump Backflip & Animation States
+                jumpCount: 0,
+                isBackflipping: false,
+                backflipAngle: 0,
+                backflipDir: -1,
+                walkCycle: 0,
+                idleTime: Math.random() * Math.PI * 2,
+                hairLagX: 0,
+                hairLagY: 0,
+
+                buffs: {
+                    superJumpTimer: 0,
+                    jetpackTimer: 0,
+                    quadJumpTimer: 0,
+                    hasShield: false,
+                    shieldSuperJumpCooldown: 0, // 20s cooldown / super-jump timer for Magma Shield
+                    invulnTimer: 0,
+                    lavaSuperJumpCharges: 0
+                },
+                squashX: 1,
+                squashY: 1
+            };
+        }
+
+        // ============================================================================
+        // PLATFORM GENERATION (SUPPORTS MULTI-TILE FLOOR AMPLIFICATION)
+        // ============================================================================
+        function spawnNextFloor() {
+            state.nextPlatformIndex++;
+            const idx = state.nextPlatformIndex;
+
+            const y = state.highestPlatformY - GAME_CONFIG.TILE_VERTICAL_GAP;
+            state.highestPlatformY = y;
+
+            // Determine how many blocks appear on this floor (2~3 when 20s Multi-Tile Boost is active)
+            const countOnFloor = state.multiTileTimer > 0 ? (Math.random() < 0.45 ? 3 : 2) : 1;
+
+            const difficultyShrink = Math.min(34, Math.floor(idx / 12) * 3);
+            const minW = Math.max(76, 108 - difficultyShrink);
+            const maxW = Math.max(115, 165 - difficultyShrink);
+            const margin = 16;
+
+            // Moving platform chance
+            let type = 'NORMAL';
+            let vx = 0;
+            if (countOnFloor === 1 && idx > 10 && Math.random() < Math.min(0.32, 0.1 + idx * 0.002)) {
+                type = 'MOVING';
+                const dir = Math.random() < 0.5 ? -1 : 1;
+                vx = dir * (55 + Math.min(95, idx * 0.8));
+            }
+
+            if (countOnFloor === 1) {
+                const width = minW + Math.random() * (maxW - minW);
+                const minX = state.arenaLeft + margin;
+                const maxX = state.arenaRight - margin - width;
+
+                const prevPlat = state.platforms[state.platforms.length - 1];
+                let x = minX + Math.random() * Math.max(1, maxX - minX);
+                if (prevPlat) {
+                    const maxHorizontalReach = Math.min(state.arenaWidth * 0.62, 260);
+                    const prevCenter = prevPlat.x + prevPlat.width / 2;
+                    const low = Math.max(minX, prevCenter - maxHorizontalReach - width / 2);
+                    const high = Math.min(maxX, prevCenter + maxHorizontalReach - width / 2);
+                    if (high > low) {
+                        x = low + Math.random() * (high - low);
+                    }
+                }
+
+                state.platforms.push({
+                    index: idx,
+                    x,
+                    y,
+                    width,
+                    height: 20,
+                    visited: false,
+                    type,
+                    vx,
+                    isGround: false
+                });
+            } else {
+                // Multi-Tile Boost active: divide arena width into evenly spaced zones so blocks don't overlap
+                const usableW = state.arenaWidth - margin * 2;
+                const slotW = usableW / countOnFloor;
+                for (let s = 0; s < countOnFloor; s++) {
+                    const width = Math.min(slotW - 14, Math.max(72, minW * 0.92));
+                    const zoneStart = state.arenaLeft + margin + s * slotW;
+                    const jitter = Math.max(0, slotW - width);
+                    const x = zoneStart + Math.random() * jitter;
+
+                    state.platforms.push({
+                        index: idx,
+                        x,
+                        y,
+                        width,
+                        height: 20,
+                        visited: false,
+                        type: 'MULTI',
+                        vx: 0,
+                        isGround: false
+                    });
+                }
+            }
+        }
+
+        // Immediately add extra blocks onto upcoming unvisited floors when Multi-Tile Boost is activated
+        function amplifyExistingFloors() {
+            const floorGroups = new Map();
+            for (const plat of state.platforms) {
+                if (!plat.isGround && !plat.visited) {
+                    if (!floorGroups.has(plat.index)) {
+                        floorGroups.set(plat.index, []);
+                    }
+                    floorGroups.get(plat.index).push(plat);
+                }
+            }
+
+            const margin = 16;
+            for (const [idx, group] of floorGroups.entries()) {
+                if (group.length === 1) {
+                    const existing = group[0];
+                    const newW = Math.max(78, existing.width * 0.85);
+                    const leftSpace = existing.x - (state.arenaLeft + margin);
+                    const rightSpace = (state.arenaRight - margin) - (existing.x + existing.width);
+
+                    let newX = null;
+                    if (rightSpace >= newW + 16) {
+                        newX = existing.x + existing.width + 14 + Math.random() * Math.max(1, rightSpace - newW - 14);
+                    } else if (leftSpace >= newW + 16) {
+                        newX = state.arenaLeft + margin + Math.random() * Math.max(1, leftSpace - newW - 14);
+                    }
+
+                    if (newX !== null) {
+                        state.platforms.push({
+                            index: idx,
+                            x: newX,
+                            y: existing.y,
+                            width: newW,
+                            height: 20,
+                            visited: false,
+                            type: 'MULTI',
+                            vx: 0,
+                            isGround: false
+                        });
+                    }
+                }
+            }
+        }
+
+        function spawnVisualMeteor(randomY = false) {
+            state.meteors.push({
+                x: Math.random() * (state.width + 260) - 80,
+                y: randomY ? Math.random() * state.height : -60 - Math.random() * 140,
+                vx: -140 - Math.random() * 120,
+                vy: 290 + Math.random() * 220,
+                size: 8 + Math.random() * 14,
+                tailLen: 45 + Math.random() * 55
+            });
+        }
+
+        function createBurstParticles(x, y, color, count = 12) {
+            for (let i = 0; i < count; i++) {
+                const angle = Math.random() * Math.PI * 2;
+                const speed = 60 + Math.random() * 220;
+                state.particles.push({
+                    x,
+                    y,
+                    vx: Math.cos(angle) * speed,
+                    vy: Math.sin(angle) * speed - 60,
+                    size: 3 + Math.random() * 4,
+                    color,
+                    life: 0.45 + Math.random() * 0.35,
+                    maxLife: 0.8
+                });
+            }
+        }
+
+        function spawnFloatingText(x, y, text, color = '#ffffff') {
+            state.floatingTexts.push({
+                x,
+                y,
+                text,
+                color,
+                life: 1.05
+            });
+        }
+
+        // ============================================================================
+        // JUMP & 2ND-JUMP BACKFLIP TRIGGER
+        // ============================================================================
+        function triggerPlayerJump(p) {
+            if (!p || !p.alive) return;
+            const eff = state.difficulty === 'hardcore' ? GAME_CONFIG.HARDCORE_EFFICIENCY_MULT : 1.0;
+
+            // Jetpack ascends automatically into the sky, so skip discrete jump while Jetpack is active
+            if (p.buffs.jetpackTimer > 0) return;
+
+            // Quad Jump allows 4 mid-air jumps (1 ground + 4 air = 5 total jumps, or 4 air jumps if walking off ledge)
+            const maxJumps = p.buffs.quadJumpTimer > 0 ? 5 : 2;
+            const isSuper = p.buffs.superJumpTimer > 0 || p.buffs.shieldSuperJumpCooldown > 0;
+
+            if (p.grounded) {
+                // 1st Jump (Normal or High Super Jump)
+                const jumpMult = isSuper ? (1.38 * eff) : 1.0;
+                p.vy = GAME_CONFIG.BASE_JUMP * jumpMult;
+                p.grounded = false;
+                p.jumpCount = 1;
+                p.isBackflipping = false;
+                p.backflipAngle = 0;
+                p.skillJumpActive = isSuper;
+                p.squashX = 0.72;
+                p.squashY = 1.32;
+                playSound(isSuper ? 'superJump' : 'jump');
+                if (isSuper) {
+                    createBurstParticles(p.x + p.width / 2, p.y + p.height, '#00f0ff', 10);
+                }
+            } else if (p.jumpCount < maxJumps) {
+                // 2nd Jump (or up to 4 mid-air jumps with Quad-Jump) -> 360-DEGREE BACKFLIP MOTION!
+                p.jumpCount = Math.max(2, p.jumpCount + 1);
+                const jumpMult = isSuper ? (1.30 * eff) : 1.0;
+                p.vy = GAME_CONFIG.AIR_JUMP * jumpMult;
+                p.isBackflipping = true;
+                p.backflipAngle = 0;
+                p.backflipDir = -p.facing; // Rotate backward relative to facing direction!
+                p.skillJumpActive = isSuper;
+                p.squashX = 0.8;
+                p.squashY = 1.24;
+
+                playSound(isSuper ? 'superJump' : 'backflip');
+                const trailColor = isSuper ? '#00f0ff' : (p.id === 1 ? '#00f0ff' : '#ff00aa');
+                createBurstParticles(p.x + p.width / 2, p.y + p.height / 2, trailColor, 10);
+                if (p.buffs.quadJumpTimer > 0 && p.jumpCount >= 3) {
+                    const airNum = p.jumpCount - 1;
+                    spawnFloatingText(p.x + p.width / 2, p.y - 10, `🦘 공중 ${airNum}단 점프!`, '#7cff6b');
+                }
+            }
+        }
+
+        // ============================================================================
+        // 4-SLOT SKILL INVENTORY (E, R, T, Y), CONCURRENT RULES & 2P 38-TILE REVIVE
+        // ============================================================================
+        // Returns true ONLY if an exclusive skill (Jetpack or Super Jump) is blocking other skills
+        function isExclusiveSkillBlocking(player) {
+            if (!player || !player.alive) return false;
+            return player.buffs.jetpackTimer > 0 || player.buffs.superJumpTimer > 0;
+        }
+
+        // Used for crediting tiles passed mid-air while flying/super-jumping
+        function isPlayerFlyingWithSkill(player) {
+            if (!player || !player.alive) return false;
+            return (
+                player.buffs.jetpackTimer > 0 ||
+                player.buffs.superJumpTimer > 0 ||
+                player.buffs.shieldSuperJumpCooldown > 0 ||
+                (player.skillJumpActive && !player.grounded)
+            );
+        }
+
+        function claimClimbedFloors(floorIndicesToClaim, popupX, popupY) {
+            if (!floorIndicesToClaim || floorIndicesToClaim.length === 0) return;
+
+            const uniqueFloors = [...new Set(floorIndicesToClaim)].sort((a, b) => a - b);
+            let newlyClaimedCount = 0;
+
+            for (const floorIdx of uniqueFloors) {
+                const floorBlocks = state.platforms.filter(pl => !pl.isGround && pl.index === floorIdx);
+                const alreadyVisited = floorBlocks.some(pl => pl.visited);
+
+                // Mark all sibling blocks on this floor as visited so each floor adds +1 tile
+                for (const blk of floorBlocks) {
+                    blk.visited = true;
+                }
+
+                if (!alreadyVisited && floorBlocks.length > 0) {
+                    newlyClaimedCount++;
+                    state.climbedTiles += 1;
+
+                    if (state.climbedTiles > state.bestScore) {
+                        state.bestScore = state.climbedTiles;
+                        localStorage.setItem('lavaClimber99_best', String(state.bestScore));
+                    }
+
+                    // Check item drops and 2P revives on every tile step so skipped tiles trigger milestones too
+                    checkAndAwardItemMilestone();
+                    checkAndRevive2PMilestone();
+                }
+            }
+
+            if (newlyClaimedCount > 0) {
+                playSound('tile');
+                const label = newlyClaimedCount > 1 ? `+${newlyClaimedCount} TILES!` : '+1 TILE';
+                const color = state.difficulty === 'hardcore' ? '#ffae00' : '#00f0ff';
+                spawnFloatingText(popupX, popupY, label, color);
+                createBurstParticles(popupX, popupY + 12, color, Math.min(20, 6 + newlyClaimedCount * 2));
+            }
+        }
+
+        function checkAndAwardItemMilestone() {
+            const tiles = state.climbedTiles;
+            let interval = GAME_CONFIG.NORMAL_1P_ITEM_INTERVAL;
+
+            if (state.difficulty === 'hardcore') {
+                interval = GAME_CONFIG.HARDCORE_ITEM_INTERVAL; // Every 5 tiles in Hardcore
+            } else if (state.playerCount === 2) {
+                interval = GAME_CONFIG.NORMAL_2P_ITEM_INTERVAL; // Every 4 tiles alternating in 2P
+            }
+
+            if (tiles > 0 && tiles % interval === 0 && tiles !== state.lastAwardedMilestone) {
+                state.lastAwardedMilestone = tiles;
+
+                const randomItem = ITEM_POOL[Math.floor(Math.random() * ITEM_POOL.length)];
+                let recipient = state.players[0];
+
+                if (state.playerCount === 2) {
+                    const targetIdx = state.nextItemRecipient - 1;
+                    const candidate = state.players[targetIdx];
+                    const other = state.players[1 - targetIdx];
+
+                    if (candidate && candidate.alive) {
+                        recipient = candidate;
+                    } else if (other && other.alive) {
+                        recipient = other;
+                    }
+                    // Alternate 1P <-> 2P for the next milestone
+                    state.nextItemRecipient = state.nextItemRecipient === 1 ? 2 : 1;
+                }
+
+                if (recipient && recipient.alive) {
+                    // Skills that block using other skills (Jetpack, Super Jump) also block gaining new skills
+                    if (isExclusiveSkillBlocking(recipient)) {
+                        showToast(
+                            `⏳ <b>${recipient.name}</b> 제트팩/슈퍼점프 발동 중에는 새 스킬을 얻을 수 없습니다!`,
+                            '#ffaa00'
+                        );
+                        spawnFloatingText(recipient.x + recipient.width / 2, recipient.y - 14, '⏳ 스킬 획득 불가!', '#ffaa00');
+                        return;
+                    }
+
+                    const emptySlotIdx = recipient.skillSlots.findIndex(slot => slot === null);
+                    if (emptySlotIdx === -1) {
+                        const keysLabel = recipient.id === 1 ? 'E, R, T, Y' : 'U, I, O, P';
+                        showToast(
+                            `🎒 <b>${recipient.name}</b> 스킬 슬롯(${keysLabel}) 4칸이 가득 찼습니다!`,
+                            '#ffaa00'
+                        );
+                        spawnFloatingText(recipient.x + recipient.width / 2, recipient.y - 14, '🎒 스킬 4칸 가득!', '#ffaa00');
+                        return;
+                    }
+
+                    recipient.skillSlots[emptySlotIdx] = { ...randomItem };
+                    playSound('itemGet');
+                    const slotKey = recipient.id === 1 ? P1_SLOT_KEYS[emptySlotIdx] : P2_SLOT_KEYS[emptySlotIdx];
+                    const effNote = state.difficulty === 'hardcore' ? ' (+37.77% 강화!)' : '';
+                    showToast(
+                        `🎁 <b>${recipient.name}</b> [${slotKey}] 슬롯 획득: ${randomItem.icon} <b>${randomItem.name}</b>${effNote}`,
+                        randomItem.color
+                    );
+                    createBurstParticles(recipient.x + recipient.width / 2, recipient.y, randomItem.color, 16);
+                }
+            }
+        }
+
+        // 2P Mode: Summon dead player near alive player at every 38 tiles, reviving after 5 seconds
+        function checkAndRevive2PMilestone() {
+            if (state.playerCount !== 2) return;
+
+            const tiles = state.climbedTiles;
+            const interval = GAME_CONFIG.REVIVE_TILE_INTERVAL_2P;
+
+            if (tiles > 0 && tiles % interval === 0 && tiles !== state.lastRevivedMilestone) {
+                state.lastRevivedMilestone = tiles;
+
+                const deadPlayer = state.players.find(p => !p.alive && !p.reviving);
+                const alivePlayer = state.players.find(p => p.alive);
+
+                if (deadPlayer && alivePlayer) {
+                    deadPlayer.reviving = true;
+                    deadPlayer.reviveTimer = 5.0;
+                    deadPlayer.x = Math.max(
+                        state.arenaLeft + 14,
+                        Math.min(state.arenaRight - 14 - deadPlayer.width, alivePlayer.x + (deadPlayer.id === 1 ? -36 : 36))
+                    );
+                    deadPlayer.y = alivePlayer.y - 26;
+                    deadPlayer.vx = 0;
+                    deadPlayer.vy = 0;
+                    deadPlayer.grounded = false;
+                    deadPlayer.jumpCount = 0;
+                    deadPlayer.isBackflipping = false;
+                    deadPlayer.skillJumpActive = false;
+                    deadPlayer.skillSlots = [null, null, null, null];
+                    deadPlayer.buffs.superJumpTimer = 0;
+                    deadPlayer.buffs.jetpackTimer = 0;
+                    deadPlayer.buffs.quadJumpTimer = 0;
+                    deadPlayer.buffs.hasShield = false;
+                    deadPlayer.buffs.shieldSuperJumpCooldown = 0;
+                    deadPlayer.buffs.invulnTimer = 0;
+                    deadPlayer.buffs.lavaSuperJumpCharges = 0;
+
+                    playSound('shield');
+                    showToast(
+                        `👻 <b>${tiles}타일 돌파!</b> <b>${deadPlayer.name}</b>가 <b>${alivePlayer.name}</b> 주변에 소환되었습니다! <b>5초 뒤</b> 부활합니다!`,
+                        '#ff66cc'
+                    );
+                    spawnFloatingText(deadPlayer.x + 16, deadPlayer.y - 16, `👻 ${deadPlayer.name} 5초 후 부활!`, '#ff66cc');
+                    createBurstParticles(deadPlayer.x + 16, deadPlayer.y + 20, '#ff66cc', 20);
+                }
+            }
+        }
+
+        function usePlayerSkillSlot(player, slotIndex) {
+            if (!player || !player.alive) return;
+            if (slotIndex < 0 || slotIndex >= GAME_CONFIG.MAX_SKILL_SLOTS) return;
+
+            const item = player.skillSlots[slotIndex];
+            if (!item) return;
+
+            // Check if an exclusive skill (Jetpack or Super Jump) is currently blocking other skills
+            if (isExclusiveSkillBlocking(player)) {
+                showToast(
+                    `⏳ <b>${player.name}</b> 제트팩/슈퍼점프 발동 중에는 다른 스킬을 사용할 수 없습니다!`,
+                    '#ffaa00'
+                );
+                spawnFloatingText(player.x + player.width / 2, player.y - 14, '⏳ 스킬 발동 중!', '#ffaa00');
+                return;
+            }
+
+            // Consume the selected slot (E, R, T, or Y)
+            player.skillSlots[slotIndex] = null;
+
+            // Hardcore mode boosts skill efficiency by +37.77%
+            const eff = state.difficulty === 'hardcore' ? GAME_CONFIG.HARDCORE_EFFICIENCY_MULT : 1.0;
+
+            if (item.id === 'JETPACK') {
+                const dur = 10.0 * eff;
+                player.buffs.jetpackTimer = dur;
+                player.vy = -360 * eff;
+                player.grounded = false;
+                player.isBackflipping = false;
+                player.skillJumpActive = true;
+                playSound('superJump');
+                showToast(`🛸 <b>${player.name}</b> 제트팩 발동! <b>${dur.toFixed(1)}초</b> 동안 하늘로 상승합니다!`, '#ff00aa');
+                spawnFloatingText(player.x + player.width / 2, player.y - 14, `🛸 제트팩 (${dur.toFixed(0)}s)!`, '#ff00aa');
+                createBurstParticles(player.x + player.width / 2, player.y + player.height, '#ff00aa', 22);
+            } else if (item.id === 'SUPER_JUMP') {
+                const dur = 10.0 * eff;
+                player.buffs.superJumpTimer = dur;
+                player.vy = GAME_CONFIG.BASE_JUMP * (1.38 * eff);
+                player.grounded = false;
+                player.jumpCount = 1;
+                player.isBackflipping = false;
+                player.skillJumpActive = true;
+                player.squashX = 0.72;
+                player.squashY = 1.32;
+                playSound('superJump');
+                showToast(`🚀 <b>${player.name}</b> 슈퍼 점프 활성화! <b>${dur.toFixed(1)}초</b> 동안 점프할 때마다 높은 점프!`, '#00f0ff');
+                spawnFloatingText(player.x + player.width / 2, player.y - 14, `🚀 슈퍼 점프 (${dur.toFixed(0)}s)!`, '#00f0ff');
+                createBurstParticles(player.x + player.width / 2, player.y + player.height, '#00f0ff', 20);
+            } else if (item.id === 'LAVA_FREEZE') {
+                const freezeDur = 5.0 * eff;
+                state.lavaFreezeTimer = Math.max(state.lavaFreezeTimer, freezeDur);
+                playSound('freeze');
+                showToast(`❄️ <b>${player.name}</b> 용암 동결! <b>${freezeDur.toFixed(1)}초</b> 정지 (다른 스킬 사용 가능)`, '#66ffff');
+                spawnFloatingText(state.arenaLeft + state.arenaWidth / 2, state.lavaY - 40, `❄️ LAVA FROZEN (${freezeDur.toFixed(1)}s)`, '#66ffff');
+                createBurstParticles(state.arenaLeft + state.arenaWidth / 2, state.lavaY, '#66ffff', 26);
+            } else if (item.id === 'LAVA_REWIND') {
+                rewindLavaTenSeconds(eff);
+            } else if (item.id === 'QUAD_JUMP') {
+                const quadDur = 10.0 * eff;
+                player.buffs.quadJumpTimer = Math.max(player.buffs.quadJumpTimer, quadDur);
+                playSound('backflip');
+                showToast(`🦘 <b>${player.name}</b> 4단 점프 활성화! 공중 점프 4번 가능 (다른 스킬 사용 가능)`, '#7cff6b');
+                spawnFloatingText(player.x + player.width / 2, player.y - 14, `🦘 4단 점프 (${quadDur.toFixed(0)}s)!`, '#7cff6b');
+                createBurstParticles(player.x + player.width / 2, player.y + player.height, '#7cff6b', 18);
+            } else if (item.id === 'MAGMA_SHIELD') {
+                const cdDur = 20.0 * eff;
+                player.buffs.hasShield = true;
+                player.buffs.shieldSuperJumpCooldown = cdDur;
+                playSound('shield');
+                showToast(`🛡️ <b>${player.name}</b> 용암 방패 장착! 1회 생존 + 슈퍼점프 쿨타임 <b>${cdDur.toFixed(0)}초</b> (다른 스킬 사용 가능)`, '#ffd700');
+                spawnFloatingText(player.x + player.width / 2, player.y - 14, `🛡️ 용암 방패 (${cdDur.toFixed(0)}s)!`, '#ffd700');
+                createBurstParticles(player.x + player.width / 2, player.y + player.height / 2, '#ffd700', 20);
+            }
+        }
+
+        // Sudden Lava Drop Physics when rewinding 10 seconds
+        function rewindLavaTenSeconds(efficiencyMult) {
+            const rewindSeconds = 10 * efficiencyMult;
+            const targetTime = Math.max(0, state.elapsedTime - rewindSeconds);
+
+            let rewoundY = state.lavaY + state.currentLavaSpeed * rewindSeconds;
+            if (state.lavaHistory.length > 0) {
+                let closest = state.lavaHistory[0];
+                for (const snap of state.lavaHistory) {
+                    if (snap.time <= targetTime) {
+                        closest = snap;
+                    } else {
+                        break;
+                    }
+                }
+                rewoundY = Math.max(rewoundY, closest.lavaY);
+            }
+
+            // Ensure a dramatic minimum drop distance so the lava visibly plummets downward
+            const minPushback = 310 * efficiencyMult;
+            const finalTargetY = Math.max(rewoundY, state.lavaY + minPushback);
+
+            // Trigger sudden downward drop velocity instead of instant teleport
+            state.lavaRewindTargetY = finalTargetY;
+            state.lavaDropVy = Math.max(980, (finalTargetY - state.lavaY) * 4.5);
+            state.screenShake = 0.28;
+
+            // Splash upward magma droplets as lava drops down
+            for (let i = 0; i < 22; i++) {
+                const rx = state.arenaLeft + Math.random() * state.arenaWidth;
+                createBurstParticles(rx, state.lavaY, '#ffaa00', 2);
+            }
+
+            playSound('rewind');
+            const secLabel = state.difficulty === 'hardcore' ? '13.8초(강화)' : '10초';
+            showToast(`⏪ <b>TIME WARP!</b> 용암이 <b>${secLabel} 전</b> 위치로 워프하며 급강하합니다!`, '#ccff00');
+            spawnFloatingText(state.arenaLeft + state.arenaWidth / 2, state.lavaY - 40, `⏪ LAVA WARP -${secLabel}`, '#ccff00');
+        }
+
+        // ============================================================================
+        // MAIN GAME UPDATE LOOP
+        // ============================================================================
+        function update(dt) {
+            if (state.screen !== 'PLAYING') return;
+
+            state.elapsedTime += dt;
+
+            // Screen shake decay
+            if (state.screenShake > 0) {
+                state.screenShake = Math.max(0, state.screenShake - dt);
+            }
+
+            // Global Floor Buff Timers
+            if (state.multiTileTimer > 0) {
+                state.multiTileTimer = Math.max(0, state.multiTileTimer - dt);
+            }
+
+            // 1. Lava Physics: Sudden Rewind Drop OR Frozen OR Uncontrollably Escalating Rise
+            const baseSpeed = GAME_CONFIG.BASE_LAVA_SPEED * (state.difficulty === 'hardcore' ? GAME_CONFIG.HARDCORE_LAVA_MULT : 1.0);
+            const timeEscalation = 1 + Math.pow(state.elapsedTime / 24, 1.55) + (state.climbedTiles * 0.015);
+            state.lavaSpeedMultiplier = timeEscalation;
+            state.currentLavaSpeed = baseSpeed * timeEscalation;
+
+            if (state.lavaRewindTargetY !== null) {
+                // Sudden downward drop motion!
+                state.lavaDropVy += 2600 * dt; // Gravity-like pull downward
+                state.lavaY += state.lavaDropVy * dt;
+                if (state.lavaY >= state.lavaRewindTargetY) {
+                    state.lavaY = state.lavaRewindTargetY;
+                    state.lavaRewindTargetY = null;
+                    state.lavaDropVy = 0;
+                    // Splash wave burst when lava hits bottom of drop
+                    for (let i = 0; i < 14; i++) {
+                        const sx = state.arenaLeft + (i / 14) * state.arenaWidth;
+                        createBurstParticles(sx, state.lavaY, '#ffff66', 2);
+                    }
+                }
+            } else if (state.lavaFreezeTimer > 0) {
+                // Lava is frozen solid for 5 seconds!
+                state.lavaFreezeTimer = Math.max(0, state.lavaFreezeTimer - dt);
+            } else {
+                // Normal unstoppable escalating rise
+                state.lavaY -= state.currentLavaSpeed * dt;
+            }
+
+            // Animate Lava Magma Bubbles
+            for (const b of state.lavaBubbles) {
+                b.offsetY -= b.speed * dt;
+                if (b.offsetY < 4) {
+                    b.offsetY = 120 + Math.random() * 50;
+                    b.x = Math.random() * state.width;
+                }
+            }
+
+            // Record lava snapshots for 10-second rewind
+            state.lavaHistory.push({ time: state.elapsedTime, lavaY: state.lavaY });
+            if (state.lavaHistory.length > 900) {
+                state.lavaHistory.shift();
+            }
+
+            // 2. Update Moving Platforms & Spawn New Floors Above
+            for (const plat of state.platforms) {
+                if (plat.type === 'MOVING') {
+                    plat.x += plat.vx * dt;
+                    if (plat.x <= state.arenaLeft + 10) {
+                        plat.x = state.arenaLeft + 10;
+                        plat.vx = Math.abs(plat.vx);
+                    } else if (plat.x + plat.width >= state.arenaRight - 10) {
+                        plat.x = state.arenaRight - 10 - plat.width;
+                        plat.vx = -Math.abs(plat.vx);
+                    }
+                }
+            }
+
+            let highestEntityY = state.highestPlatformY;
+            for (const p of state.players) {
+                if ((p.alive || p.reviving) && p.y < highestEntityY) {
+                    highestEntityY = p.y;
+                }
+            }
+            while (state.highestPlatformY > highestEntityY - state.height * 1.4) {
+                spawnNextFloor();
+            }
+
+            // 3. Update Each Player
+            const eff = state.difficulty === 'hardcore' ? GAME_CONFIG.HARDCORE_EFFICIENCY_MULT : 1.0;
+
+            for (const p of state.players) {
+                // Handle 5-second ghost hover revival around the living teammate
+                if (!p.alive && p.reviving) {
+                    const aliveMate = state.players.find(pl => pl.alive);
+                    if (aliveMate) {
+                        p.reviveTimer = Math.max(0, p.reviveTimer - dt);
+                        const sideOffset = p.id === 1 ? -40 : 40;
+                        const targetX = aliveMate.x + sideOffset + Math.sin(state.elapsedTime * 4.5) * 10;
+                        const targetY = aliveMate.y - 26 + Math.cos(state.elapsedTime * 5.5) * 8;
+                        const clampedX = Math.max(
+                            state.arenaLeft + 12,
+                            Math.min(state.arenaRight - 12 - p.width, targetX)
+                        );
+                        p.x += (clampedX - p.x) * Math.min(1, 10 * dt);
+                        p.y += (targetY - p.y) * Math.min(1, 10 * dt);
+                        p.facing = aliveMate.facing;
+                        p.idleTime += dt * 4;
+
+                        if (Math.random() < 0.25) {
+                            createBurstParticles(p.x + p.width / 2, p.y + p.height / 2, '#ff66cc', 1);
+                        }
+
+                        if (p.reviveTimer <= 0) {
+                            p.reviving = false;
+                            p.reviveTimer = 0;
+                            p.alive = true;
+                            p.x = Math.max(
+                                state.arenaLeft + 14,
+                                Math.min(state.arenaRight - 14 - p.width, aliveMate.x + (p.id === 1 ? -24 : 24))
+                            );
+                            p.y = aliveMate.y - 34;
+                            p.vx = 0;
+                            p.vy = -240;
+                            p.grounded = false;
+                            p.jumpCount = 1;
+                            p.isBackflipping = false;
+                            p.skillJumpActive = false;
+                            p.buffs.invulnTimer = 3.0;
+                            p.buffs.lavaSuperJumpCharges = 1;
+                            p.squashX = 0.72;
+                            p.squashY = 1.32;
+
+                            playSound('revive');
+                            showToast(
+                                `💖 <b>${p.name} 부활 완료!</b> (3초 무적 + 용암 접촉 시 1회 슈퍼 점프!)`,
+                                '#ff66cc'
+                            );
+                            spawnFloatingText(p.x + 16, p.y - 16, `💖 ${p.name} REVIVE! (3s 무적)`, '#ff66cc');
+                            createBurstParticles(p.x + 16, p.y + 20, '#ff66cc', 24);
+                        }
+                    }
+                    continue;
+                }
+
+                if (!p.alive) continue;
+
+                // Update buff timers
+                if (p.buffs.superJumpTimer > 0) p.buffs.superJumpTimer = Math.max(0, p.buffs.superJumpTimer - dt);
+                if (p.buffs.jetpackTimer > 0) p.buffs.jetpackTimer = Math.max(0, p.buffs.jetpackTimer - dt);
+                if (p.buffs.quadJumpTimer > 0) p.buffs.quadJumpTimer = Math.max(0, p.buffs.quadJumpTimer - dt);
+                if (p.buffs.shieldSuperJumpCooldown > 0) p.buffs.shieldSuperJumpCooldown = Math.max(0, p.buffs.shieldSuperJumpCooldown - dt);
+                if (p.buffs.invulnTimer > 0) p.buffs.invulnTimer = Math.max(0, p.buffs.invulnTimer - dt);
+
+                // Squash & stretch recovery
+                p.squashX += (1 - p.squashX) * 14 * dt;
+                p.squashY += (1 - p.squashY) * 14 * dt;
+                p.idleTime += dt * 4.5;
+
+                // Read Horizontal & Jetpack Controls
+                let moveLeft = false;
+                let moveRight = false;
+                let jumpHeld = false;
+
+                if (p.id === 1) {
+                    moveLeft = keys['KeyA'] || touchInput.left;
+                    moveRight = keys['KeyD'] || touchInput.right;
+                    jumpHeld = keys['KeyW'] || (state.playerCount === 1 && keys['Space']) || touchInput.jump;
+                } else {
+                    moveLeft = keys['ArrowLeft'];
+                    moveRight = keys['ArrowRight'];
+                    jumpHeld = keys['ArrowUp'];
+                }
+
+                // Horizontal Movement
+                if (moveLeft && !moveRight) {
+                    p.vx = -GAME_CONFIG.MOVE_SPEED;
+                    p.facing = -1;
+                } else if (moveRight && !moveLeft) {
+                    p.vx = GAME_CONFIG.MOVE_SPEED;
+                    p.facing = 1;
+                } else {
+                    p.vx *= Math.pow(0.001, dt);
+                    if (Math.abs(p.vx) < 8) p.vx = 0;
+                }
+
+                // Walk cycle & hair physics lag
+                if (p.grounded && Math.abs(p.vx) > 20) {
+                    p.walkCycle += Math.abs(p.vx) * 0.045 * dt;
+                } else {
+                    p.walkCycle = 0;
+                }
+                const targetHairX = -p.vx * 0.025;
+                const targetHairY = Math.max(-8, Math.min(10, -p.vy * 0.014));
+                p.hairLagX += (targetHairX - p.hairLagX) * Math.min(1, 12 * dt);
+                p.hairLagY += (targetHairY - p.hairLagY) * Math.min(1, 12 * dt);
+
+                // Backflip Rotation Update (360-degree backward somersault on 2nd+ jump)
+                if (p.isBackflipping) {
+                    p.backflipAngle += p.backflipDir * (Math.PI * 2 / 0.38) * dt;
+                    if (Math.abs(p.backflipAngle) >= Math.PI * 2) {
+                        p.isBackflipping = false;
+                        p.backflipAngle = 0;
+                    }
+                }
+
+                // Jetpack Continuous Sky Ascent (10 seconds ascending into the sky!) vs Normal Gravity
+                if (p.buffs.jetpackTimer > 0) {
+                    const targetAscentVy = jumpHeld ? -480 * eff : -350 * eff;
+                    p.vy += (targetAscentVy - p.vy) * Math.min(1, 10 * dt);
+                    p.grounded = false;
+                    p.isBackflipping = false;
+                    p.skillJumpActive = true;
+                    if (Math.random() < 0.65) {
+                        createBurstParticles(p.x + p.width / 2, p.y + p.height, '#ff00aa', 1);
+                    }
+                } else {
+                    p.vy += GAME_CONFIG.GRAVITY * dt;
+                }
+
+                // Cap fall speed
+                if (p.vy > 980) p.vy = 980;
+
+                const prevY = p.y;
+                p.x += p.vx * dt;
+                p.y += p.vy * dt;
+
+                // Keep player inside arena walls
+                if (p.x < state.arenaLeft + 8) {
+                    p.x = state.arenaLeft + 8;
+                    p.vx = 0;
+                } else if (p.x + p.width > state.arenaRight - 8) {
+                    p.x = state.arenaRight - 8 - p.width;
+                    p.vx = 0;
+                }
+
+                // Credit floors passed upward while flying with an active skill (Jetpack / Super Jump / Shield)
+                if (p.vy < 0 && isPlayerFlyingWithSkill(p)) {
+                    const passedFloors = [];
+                    for (const plat of state.platforms) {
+                        if (!plat.visited && !plat.isGround && plat.y >= p.y + p.height * 0.5) {
+                            passedFloors.push(plat.index);
+                        }
+                    }
+                    if (passedFloors.length > 0) {
+                        const maxIdx = Math.max(...passedFloors);
+                        const allSkippedFloors = state.platforms
+                            .filter(other => !other.visited && !other.isGround && other.index <= maxIdx)
+                            .map(other => other.index);
+                        claimClimbedFloors(allSkippedFloors, p.x + p.width / 2, p.y);
+                    }
+                }
+
+                // One-Way Platform Landing Collision
+                p.grounded = false;
+                if (p.vy >= 0) {
+                    const prevBottom = prevY + p.height;
+                    const currBottom = p.y + p.height;
+
+                    for (const plat of state.platforms) {
+                        const withinX = (p.x + p.width - 5 > plat.x) && (p.x + 5 < plat.x + plat.width);
+                        if (withinX && prevBottom <= plat.y + 10 && currBottom >= plat.y) {
+                            p.y = plat.y - p.height;
+                            if (p.vy > 220) {
+                                p.squashX = 1.25;
+                                p.squashY = 0.78;
+                            }
+                            p.vy = 0;
+                            p.grounded = true;
+                            p.jumpCount = 0;
+                            p.isBackflipping = false;
+                            p.backflipAngle = 0;
+                            p.skillJumpActive = false;
+
+                            // Claim this floor + any lower unvisited floors skipped via skills
+                            if (!plat.visited && !plat.isGround) {
+                                const climbedFloorIndices = state.platforms
+                                    .filter(other => !other.visited && !other.isGround && other.index <= plat.index)
+                                    .map(other => other.index);
+                                claimClimbedFloors(climbedFloorIndices, p.x + p.width / 2, plat.y - 12);
+                            }
+                            break;
+                        }
+                    }
+                }
+
+                // If player walked off a ledge without jumping, count first mid-air jump properly
+                if (!p.grounded && p.jumpCount === 0) {
+                    p.jumpCount = 1;
+                }
+
+                // Lava Collision Check (Frozen lava acts as solid ice floor!)
+                if (p.y + p.height >= state.lavaY) {
+                    if (state.lavaFreezeTimer > 0) {
+                        // Safe ice surface while frozen!
+                        p.y = state.lavaY - p.height;
+                        p.vy = 0;
+                        p.grounded = true;
+                        p.jumpCount = 0;
+                        p.isBackflipping = false;
+                        p.backflipAngle = 0;
+                    } else if (p.buffs.lavaSuperJumpCharges > 0) {
+                        // 1-time Super Jump bounce when touching lava after revival
+                        p.buffs.lavaSuperJumpCharges = 0;
+                        p.buffs.invulnTimer = Math.max(p.buffs.invulnTimer, 0.35);
+                        p.y = state.lavaY - p.height - 8;
+                        p.vy = GAME_CONFIG.BASE_JUMP * (1.48 * eff);
+                        p.grounded = false;
+                        p.jumpCount = 1;
+                        p.isBackflipping = false;
+                        p.skillJumpActive = true;
+                        p.squashX = 0.7;
+                        p.squashY = 1.35;
+                        playSound('superJump');
+                        showToast(`🚀 <b>${p.name}</b> 용암 접촉! 부활 특전 1회 슈퍼 점프 발동!`, '#00f0ff');
+                        spawnFloatingText(p.x + 16, p.y - 15, '🚀 용암 슈퍼 점프!', '#00f0ff');
+                        createBurstParticles(p.x + 16, state.lavaY, '#00f0ff', 22);
+                    } else if (p.buffs.invulnTimer > 0) {
+                        // Invulnerable players bounce safely off lava
+                        p.y = state.lavaY - p.height - 4;
+                        p.vy = GAME_CONFIG.BASE_JUMP;
+                        p.grounded = false;
+                        p.jumpCount = 1;
+                        p.isBackflipping = false;
+                        playSound('jump');
+                        createBurstParticles(p.x + 16, state.lavaY, '#ffffff', 8);
+                    } else if (p.buffs.hasShield) {
+                        p.buffs.hasShield = false;
+                        p.buffs.shieldSuperJumpCooldown = Math.max(p.buffs.shieldSuperJumpCooldown, 20.0 * eff);
+                        p.buffs.invulnTimer = 2.2 * eff;
+                        p.y = state.lavaY - p.height - 12;
+                        p.vy = GAME_CONFIG.BASE_JUMP * (1.42 * eff);
+                        p.grounded = false;
+                        p.jumpCount = 1;
+                        p.isBackflipping = false;
+                        p.skillJumpActive = true;
+                        playSound('shield');
+                        showToast(`🛡️ <b>${p.name}</b> 용암 방패 발동! 1회 생존 & 슈퍼점프 쿨타임 20초!`, '#ffd700');
+                        spawnFloatingText(p.x + 16, p.y - 15, '🛡️ 방패 생존 + 슈퍼점프!', '#ffd700');
+                        createBurstParticles(p.x + 16, state.lavaY, '#ffd700', 22);
+                    } else {
+                        p.alive = false;
+                        playSound('death');
+                        createBurstParticles(p.x + p.width / 2, p.y + p.height / 2, '#ff3300', 28);
+                        if (state.playerCount === 2) {
+                            const otherAlive = state.players.some(pl => pl.alive);
+                            if (otherAlive) {
+                                const nextReviveTile = (Math.floor(state.climbedTiles / GAME_CONFIG.REVIVE_TILE_INTERVAL_2P) + 1) * GAME_CONFIG.REVIVE_TILE_INTERVAL_2P;
+                                showToast(`💀 <b>${p.name}</b> 탈락! <b>${nextReviveTile}타일</b> 도달 시 소환됩니다!`, '#ff5555');
+                            }
+                        }
+                    }
+                }
+            }
+
+            // 4. Check if all players are eliminated -> Game Over
+            const anyAlive = state.players.some(p => p.alive);
+            if (!anyAlive) {
+                triggerGameOver();
+                return;
+            }
+
+            // 5. Smooth Camera Tracking
+            let focusY = Infinity;
+            for (const p of state.players) {
+                if (p.alive && p.y < focusY) {
+                    focusY = p.y;
+                }
+            }
+            if (focusY < Infinity) {
+                const desiredCameraY = focusY - state.height * 0.44;
+                if (desiredCameraY < state.cameraY) {
+                    state.cameraY += (desiredCameraY - state.cameraY) * Math.min(1, 7.5 * dt);
+                }
+                // Only clamp maxLavaY when NOT actively rewinding downward
+                if (state.lavaRewindTargetY === null) {
+                    const maxLavaY = state.cameraY + state.height + 240;
+                    if (state.lavaY > maxLavaY) {
+                        state.lavaY = maxLavaY;
+                    }
+                }
+            }
+
+            // Prune platforms deeply submerged in lava
+            state.platforms = state.platforms.filter(plat => plat.y < state.lavaY + 340);
+
+            // 6. Update Visual Meteors (Hardcore Hell Mode)
+            if (state.difficulty === 'hardcore') {
+                if (Math.random() < 4.5 * dt) {
+                    spawnVisualMeteor(false);
+                }
+                for (let i = state.meteors.length - 1; i >= 0; i--) {
+                    const m = state.meteors[i];
+                    m.x += m.vx * dt;
+                    m.y += m.vy * dt;
+                    if (m.y - m.tailLen > state.height + 100 || m.x + m.tailLen < -150) {
+                        state.meteors.splice(i, 1);
+                    }
+                }
+            }
+
+            // 7. Update Particles & Floating Texts
+            for (let i = state.particles.length - 1; i >= 0; i--) {
+                const pt = state.particles[i];
+                pt.x += pt.vx * dt;
+                pt.y += pt.vy * dt;
+                pt.vy += 420 * dt;
+                pt.life -= dt;
+                if (pt.life <= 0) state.particles.splice(i, 1);
+            }
+
+            for (let i = state.floatingTexts.length - 1; i >= 0; i--) {
+                const ft = state.floatingTexts[i];
+                ft.y -= 42 * dt;
+                ft.life -= dt;
+                if (ft.life <= 0) state.floatingTexts.splice(i, 1);
+            }
+
+            updateHud();
+        }
+
+        function triggerGameOver() {
+            state.screen = 'GAMEOVER';
+            document.getElementById('gameOverModal').classList.remove('hidden');
+            document.getElementById('touchControls').classList.add('hidden');
+
+            const modeLabel = `${state.playerCount}P - ${state.difficulty === 'hardcore' ? '🔥 HARDCORE (HELL)' : '🌐 NORMAL (Y2K)'}`;
+            document.getElementById('overMode').textContent = modeLabel;
+            document.getElementById('overTiles').textContent = `${state.climbedTiles} 타일`;
+            document.getElementById('overTime').textContent = `${state.elapsedTime.toFixed(1)}초`;
+            document.getElementById('overBest').textContent = `${state.bestScore} 타일`;
+        }
+
+        function updateHud() {
+            document.getElementById('hudTiles').textContent = state.climbedTiles;
+
+            let interval = GAME_CONFIG.NORMAL_1P_ITEM_INTERVAL;
+            if (state.difficulty === 'hardcore') interval = GAME_CONFIG.HARDCORE_ITEM_INTERVAL;
+            else if (state.playerCount === 2) interval = GAME_CONFIG.NORMAL_2P_ITEM_INTERVAL;
+
+            const progress = state.climbedTiles % interval;
+            const nextRecipientTag = state.playerCount === 2 ? ` (${state.nextItemRecipient}P)` : '';
+            document.getElementById('hudNextItem').textContent = `${progress}/${interval}${nextRecipientTag}`;
+
+            const lavaSpdEl = document.getElementById('hudLavaSpeed');
+            if (state.lavaFreezeTimer > 0) {
+                lavaSpdEl.textContent = `❄️ 0.00`;
+                lavaSpdEl.className = 'text-sm sm:text-base font-bold text-cyan-700';
+            } else {
+                const totalMult = state.lavaSpeedMultiplier * (state.difficulty === 'hardcore' ? GAME_CONFIG.HARDCORE_LAVA_MULT : 1.0);
+                lavaSpdEl.textContent = `x${totalMult.toFixed(2)}`;
+                lavaSpdEl.className = 'text-sm sm:text-base font-bold text-red-700';
+            }
+
+            // Update 1P & 2P 4-Slot Skill HUD Cards (E, R, T, Y / U, I, O, P)
+            state.players.forEach((p, idx) => {
+                const prefix = idx === 0 ? 'p1' : 'p2';
+                const slotKeys = idx === 0 ? P1_SLOT_KEYS : P2_SLOT_KEYS;
+                const statusEl = document.getElementById(`${prefix}Status`);
+                const slotsContainer = document.getElementById(`${prefix}SkillSlots`);
+                const buffEl = document.getElementById(`${prefix}ActiveBuff`);
+
+                if (p.alive) {
+                    statusEl.textContent = 'ALIVE';
+                    statusEl.className = 'text-green-700';
+                } else if (p.reviving) {
+                    statusEl.textContent = `부활 ${Math.max(0, p.reviveTimer).toFixed(1)}s`;
+                    statusEl.className = 'text-pink-600 font-bold';
+                } else {
+                    const nextRevive = (Math.floor(state.climbedTiles / GAME_CONFIG.REVIVE_TILE_INTERVAL_2P) + 1) * GAME_CONFIG.REVIVE_TILE_INTERVAL_2P;
+                    statusEl.textContent = state.playerCount === 2 ? `OUT (${nextRevive}F부활)` : 'MELTED';
+                    statusEl.className = 'text-red-700';
+                }
+
+                if (slotsContainer) {
+                    const slotBtns = slotsContainer.querySelectorAll('button');
+                    for (let s = 0; s < GAME_CONFIG.MAX_SKILL_SLOTS; s++) {
+                        const btn = slotBtns[s];
+                        if (!btn) continue;
+                        const sk = p.skillSlots[s];
+                        if (sk) {
+                            btn.textContent = `[${slotKeys[s]}]${sk.icon}`;
+                            btn.title = `[${slotKeys[s]}] ${sk.name}`;
+                            btn.className = 'win95-btn px-1 py-0.5 text-center font-bold bg-yellow-100 text-blue-950 truncate';
+                        } else {
+                            btn.textContent = `[${slotKeys[s]}] -`;
+                            btn.title = `[${slotKeys[s]}] 빈 슬롯`;
+                            btn.className = 'win95-inset px-1 py-0.5 text-center text-gray-500 truncate';
+                        }
+                    }
+                }
+
+                const activeTags = [];
+                if (p.buffs.jetpackTimer > 0) activeTags.push(`🛸${p.buffs.jetpackTimer.toFixed(1)}s`);
+                if (p.buffs.superJumpTimer > 0) activeTags.push(`🚀${p.buffs.superJumpTimer.toFixed(1)}s`);
+                if (p.buffs.quadJumpTimer > 0) activeTags.push(`🦘4단${p.buffs.quadJumpTimer.toFixed(1)}s`);
+                if (p.buffs.hasShield) activeTags.push('🛡️방패');
+                if (p.buffs.shieldSuperJumpCooldown > 0) activeTags.push(`🚀쿨${p.buffs.shieldSuperJumpCooldown.toFixed(0)}s`);
+                if (p.buffs.invulnTimer > 0) activeTags.push(`✨무적${p.buffs.invulnTimer.toFixed(1)}s`);
+                if (p.buffs.lavaSuperJumpCharges > 0) activeTags.push('🔥점프x1');
+                buffEl.textContent = activeTags.join(' ');
+            });
+        }
+
+        // ============================================================================
+        // RETRO 1990s + Y2K / HELL MODE RENDERING ENGINE
+        // ============================================================================
+        function render() {
+            const isHell = state.difficulty === 'hardcore';
+
+            // 1. Sky & Retro Horizon Gradient
+            drawBackgroundAndMountains(isHell);
+
+            // 2. Visual-only Meteors in Hardcore Hell Mode
+            if (isHell) {
+                drawMeteors();
+            }
+
+            // 3. World-Space Rendering (Camera + Subtle Rewind Shake)
+            ctx.save();
+            const shakeX = state.screenShake > 0 ? (Math.random() - 0.5) * 10 : 0;
+            const shakeY = state.screenShake > 0 ? (Math.random() - 0.5) * 10 : 0;
+            ctx.translate(shakeX, -state.cameraY + shakeY);
+
+            // 4. Tower Side Walls
+            drawTowerWalls(isHell);
+
+            // 5. Platforms (Retro 3D Beveled Blocks)
+            drawPlatforms(isHell);
+
+            // 6. Players (1P Male & 2P Female Characters with Jump & Backflip Motions) & Reviving Ghosts
+            for (const p of state.players) {
+                if (p.alive) {
+                    drawCharacterSprite(p, false);
+                } else if (p.reviving) {
+                    drawRevivingPlayer(p);
+                }
+            }
+
+            // 7. Particles & Floating Score Popups
+            drawParticlesAndPopups();
+
+            // 8. Animated Rising / Rewinding / Frozen Lava
+            drawAnimatedLava(isHell);
+
+            ctx.restore();
+        }
+
+        function drawBackgroundAndMountains(isHell) {
+            const skyGrad = ctx.createLinearGradient(0, 0, 0, state.height);
+            if (isHell) {
+                skyGrad.addColorStop(0, '#160202');
+                skyGrad.addColorStop(0.45, '#470804');
+                skyGrad.addColorStop(0.82, '#8a1c00');
+                skyGrad.addColorStop(1, '#cc3300');
+            } else {
+                skyGrad.addColorStop(0, '#07081c');
+                skyGrad.addColorStop(0.48, '#17124a');
+                skyGrad.addColorStop(0.82, '#3d1566');
+                skyGrad.addColorStop(1, '#0e4d6e');
+            }
+            ctx.fillStyle = skyGrad;
+            ctx.fillRect(0, 0, state.width, state.height);
+
+            // Twinkling Pixel Stars / Floating Embers
+            const nowSec = performance.now() / 1000;
+            for (const s of state.bgStars) {
+                const twinkle = 0.45 + 0.55 * Math.sin(nowSec * 3 + s.blinkOffset);
+                ctx.fillStyle = isHell
+                    ? `rgba(255, 170, 50, ${twinkle})`
+                    : `rgba(180, 245, 255, ${twinkle})`;
+                const sy = (s.y - state.cameraY * s.speed * 0.15) % state.height;
+                const drawY = sy < 0 ? sy + state.height : sy;
+                ctx.fillRect(s.x, drawY, s.size, s.size);
+            }
+
+            // Retro Y2K Sun / Hell Eclipse
+            const sunX = state.width * 0.5;
+            const sunY = state.height * 0.34;
+            const sunRadius = Math.min(state.width, state.height) * 0.17;
+            const sunGrad = ctx.createLinearGradient(sunX, sunY - sunRadius, sunX, sunY + sunRadius);
+            if (isHell) {
+                sunGrad.addColorStop(0, '#ffdd00');
+                sunGrad.addColorStop(0.55, '#ff4400');
+                sunGrad.addColorStop(1, '#660000');
+            } else {
+                sunGrad.addColorStop(0, '#fff200');
+                sunGrad.addColorStop(0.5, '#ff00aa');
+                sunGrad.addColorStop(1, '#00f0ff');
+            }
+            ctx.fillStyle = sunGrad;
+            ctx.beginPath();
+            ctx.arc(sunX, sunY, sunRadius, 0, Math.PI * 2);
+            ctx.fill();
+
+            // 1990s Outrun Horizontal Stripes cutting through Sun
+            ctx.fillStyle = isHell ? '#3b0603' : '#1b1147';
+            for (let y = sunY; y < sunY + sunRadius; y += 11) {
+                const stripeH = Math.max(2, (y - sunY) / 14);
+                ctx.fillRect(sunX - sunRadius, y, sunRadius * 2, stripeH);
+            }
+
+            // Distant Mountain Silhouettes (Turns into Erupting Volcanoes in Hardcore Hell Mode!)
+            const baseMtnY = state.height * 0.84;
+            const peaks = [
+                { x: state.width * 0.08, w: 280, h: 210, volcano: true },
+                { x: state.width * 0.32, w: 340, h: 260, volcano: false },
+                { x: state.width * 0.68, w: 360, h: 275, volcano: true },
+                { x: state.width * 0.92, w: 290, h: 220, volcano: false }
+            ];
+
+            for (const m of peaks) {
+                const peakTopY = baseMtnY - m.h;
+                ctx.fillStyle = isHell ? '#1f0504' : '#0d1333';
+                ctx.strokeStyle = isHell ? '#ff4500' : '#00f0ff';
+                ctx.lineWidth = 2;
+
+                ctx.beginPath();
+                if (isHell && m.volcano) {
+                    ctx.moveTo(m.x - m.w * 0.55, state.height);
+                    ctx.lineTo(m.x - m.w * 0.14, peakTopY);
+                    ctx.lineTo(m.x + m.w * 0.14, peakTopY);
+                    ctx.lineTo(m.x + m.w * 0.55, state.height);
+                    ctx.closePath();
+                    ctx.fill();
+                    ctx.stroke();
+
+                    // Glowing Magma Crater & Flowing Lava Streams
+                    ctx.fillStyle = '#ff6600';
+                    ctx.fillRect(m.x - m.w * 0.12, peakTopY - 3, m.w * 0.24, 8);
+
+                    ctx.strokeStyle = '#ffae00';
+                    ctx.lineWidth = 3;
+                    ctx.beginPath();
+                    ctx.moveTo(m.x - m.w * 0.05, peakTopY + 4);
+                    ctx.lineTo(m.x - m.w * 0.16, peakTopY + m.h * 0.45);
+                    ctx.lineTo(m.x - m.w * 0.11, peakTopY + m.h * 0.72);
+                    ctx.moveTo(m.x + m.w * 0.06, peakTopY + 4);
+                    ctx.lineTo(m.x + m.w * 0.18, peakTopY + m.h * 0.52);
+                    ctx.stroke();
+                } else {
+                    ctx.moveTo(m.x - m.w * 0.5, state.height);
+                    ctx.lineTo(m.x, peakTopY);
+                    ctx.lineTo(m.x + m.w * 0.5, state.height);
+                    ctx.closePath();
+                    ctx.fill();
+                    ctx.stroke();
+                }
+            }
+
+            // Y2K Perspective Wireframe Floor Grid
+            ctx.strokeStyle = isHell ? 'rgba(255, 70, 0, 0.25)' : 'rgba(0, 240, 255, 0.22)';
+            ctx.lineWidth = 1;
+            for (let gx = 0; gx <= state.width; gx += 48) {
+                ctx.beginPath();
+                ctx.moveTo(gx, baseMtnY);
+                ctx.lineTo(state.width / 2 + (gx - state.width / 2) * 2.2, state.height);
+                ctx.stroke();
+            }
+        }
+
+        function drawMeteors() {
+            for (const m of state.meteors) {
+                const grad = ctx.createLinearGradient(m.x, m.y, m.x - m.vx * 0.28, m.y - m.vy * 0.28);
+                grad.addColorStop(0, '#fff7aa');
+                grad.addColorStop(0.4, '#ff5500');
+                grad.addColorStop(1, 'rgba(255, 0, 0, 0)');
+
+                ctx.strokeStyle = grad;
+                ctx.lineWidth = m.size * 0.65;
+                ctx.lineCap = 'round';
+                ctx.beginPath();
+                ctx.moveTo(m.x, m.y);
+                ctx.lineTo(m.x - m.vx * 0.25, m.y - m.vy * 0.25);
+                ctx.stroke();
+
+                ctx.fillStyle = '#ffffff';
+                ctx.beginPath();
+                ctx.arc(m.x, m.y, m.size * 0.38, 0, Math.PI * 2);
+                ctx.fill();
+            }
+        }
+
+        function drawTowerWalls(isHell) {
+            const topY = state.cameraY - 120;
+            const bottomY = state.cameraY + state.height + 260;
+            const h = bottomY - topY;
+
+            ctx.fillStyle = isHell ? 'rgba(30, 4, 4, 0.72)' : 'rgba(10, 14, 38, 0.68)';
+            ctx.fillRect(state.arenaLeft - 14, topY, 14, h);
+            ctx.fillRect(state.arenaRight, topY, 14, h);
+
+            ctx.strokeStyle = isHell ? '#ff4400' : '#00f0ff';
+            ctx.lineWidth = 2;
+            ctx.strokeRect(state.arenaLeft - 14, topY, 14, h);
+            ctx.strokeRect(state.arenaRight, topY, 14, h);
+        }
+
+        function drawPlatforms(isHell) {
+            const interval = isHell
+                ? GAME_CONFIG.HARDCORE_ITEM_INTERVAL
+                : (state.playerCount === 2 ? GAME_CONFIG.NORMAL_2P_ITEM_INTERVAL : GAME_CONFIG.NORMAL_1P_ITEM_INTERVAL);
+
+            for (const plat of state.platforms) {
+                if (plat.y < state.cameraY - 60 || plat.y > state.cameraY + state.height + 60) continue;
+
+                const isMilestone = !plat.isGround && plat.index > 0 && (plat.index % interval === 0);
+                const isReviveMilestone = !plat.isGround && state.playerCount === 2 && plat.index > 0 && (plat.index % GAME_CONFIG.REVIVE_TILE_INTERVAL_2P === 0);
+
+                let fillMain = '#c0c0c0';
+                if (plat.visited) {
+                    fillMain = isHell ? '#ff9900' : '#00e5ff';
+                } else if (isReviveMilestone) {
+                    fillMain = '#ff99dd';
+                } else if (isMilestone) {
+                    fillMain = '#ffe666';
+                } else if (plat.type === 'MULTI') {
+                    fillMain = '#ffd180';
+                } else if (plat.type === 'MOVING') {
+                    fillMain = '#d6b3ff';
+                }
+
+                // 1990s Windows-style 3D Beveled Block
+                ctx.fillStyle = fillMain;
+                ctx.fillRect(plat.x, plat.y, plat.width, plat.height);
+
+                ctx.fillStyle = 'rgba(255, 255, 255, 0.8)';
+                ctx.fillRect(plat.x, plat.y, plat.width, 3);
+                ctx.fillRect(plat.x, plat.y, 3, plat.height);
+
+                ctx.fillStyle = 'rgba(0, 0, 0, 0.65)';
+                ctx.fillRect(plat.x, plat.y + plat.height - 3, plat.width, 3);
+                ctx.fillRect(plat.x + plat.width - 3, plat.y, 3, plat.height);
+
+                if (!plat.isGround) {
+                    ctx.font = 'bold 11px DungGeunMo, monospace';
+                    ctx.textAlign = 'center';
+                    ctx.fillStyle = '#000000';
+                    let label = `${plat.index}F`;
+                    if (isReviveMilestone) label = `💖${plat.index}F`;
+                    else if (isMilestone) label = `★${plat.index}F`;
+                    ctx.fillText(label, plat.x + plat.width / 2, plat.y + 14);
+                }
+            }
+        }
+
+        // ============================================================================
+        // 1P MALE & 2P FEMALE CHARACTER RENDERING (WITH JUMP & 2ND-JUMP BACKFLIP!)
+        // ============================================================================
+        function drawCharacterSprite(p, isGhost = false) {
+            ctx.save();
+            const centerX = p.x + p.width / 2;
+            const centerY = p.y + p.height / 2;
+
+            // Backflip spin ring trail during 2nd+ jump somersault
+            if (p.isBackflipping && !isGhost) {
+                ctx.save();
+                ctx.strokeStyle = p.gender === 'male' ? 'rgba(0, 240, 255, 0.7)' : 'rgba(255, 0, 170, 0.7)';
+                ctx.lineWidth = 3;
+                ctx.setLineDash([6, 4]);
+                ctx.beginPath();
+                ctx.arc(centerX, centerY, 22, p.backflipAngle, p.backflipAngle + Math.PI * 1.4);
+                ctx.stroke();
+                ctx.restore();
+            }
+
+            // Blink while invulnerable
+            if (!isGhost && p.buffs.invulnTimer > 0 && Math.floor(state.elapsedTime * 18) % 2 === 0) {
+                ctx.globalAlpha = 0.45;
+            }
+
+            // Pivot around character center for backflip rotation, then translate to feet
+            ctx.translate(centerX, centerY);
+            if (p.isBackflipping) {
+                ctx.rotate(p.backflipAngle);
+            }
+            ctx.scale(p.facing * p.squashX, p.squashY);
+            ctx.translate(0, p.height / 2);
+
+            // Determine Pose State: 'IDLE' | 'RUN' | 'JUMP' | 'BACKFLIP'
+            let pose = 'IDLE';
+            if (p.isBackflipping) {
+                pose = 'BACKFLIP';
+            } else if (!p.grounded) {
+                pose = 'JUMP';
+            } else if (Math.abs(p.vx) > 20) {
+                pose = 'RUN';
+            }
+
+            const breathY = pose === 'IDLE' ? Math.sin(p.idleTime) * 1.2 : 0;
+
+            // Jetpack Thruster Pack on back
+            if (p.buffs.jetpackTimer > 0) {
+                ctx.fillStyle = '#334155';
+                ctx.fillRect(-13, -30 + breathY, 6, 16);
+                ctx.fillStyle = '#ff00aa';
+                ctx.fillRect(-12, -14 + breathY, 4, 5 + Math.random() * 6);
+            }
+
+            // Limb offsets based on Pose (Jump vs Backflip vs Run vs Idle)
+            let leftLegX = -5, leftLegY = -10, rightLegX = 2, rightLegY = -10;
+            let leftArmY = -25 + breathY, rightArmY = -25 + breathY;
+            let leftArmAngle = 0, rightArmAngle = 0;
+
+            if (pose === 'RUN') {
+                const swing = Math.sin(p.walkCycle * 2.2) * 5;
+                leftLegX = -5 + swing;
+                rightLegX = 2 - swing;
+                leftLegY = -10 - Math.max(0, -swing * 0.4);
+                rightLegY = -10 - Math.max(0, swing * 0.4);
+                leftArmAngle = -swing * 0.14;
+                rightArmAngle = swing * 0.14;
+            } else if (pose === 'JUMP') {
+                // Dynamic Jumping Motion: Front knee bent up, back leg trailing, arms raised!
+                leftLegX = -7;
+                leftLegY = -11;
+                rightLegX = 3;
+                rightLegY = -14; // Knee tucked upward
+                leftArmAngle = -2.3; // Arm raised upward
+                rightArmAngle = -2.6; // Front arm pumping up!
+            } else if (pose === 'BACKFLIP') {
+                // Tucked Somersault Pose during 2nd jump backflip!
+                leftLegX = -4;
+                leftLegY = -16;
+                rightLegX = 2;
+                rightLegY = -16;
+                leftArmAngle = -1.2;
+                rightArmAngle = -1.2;
+            }
+
+            // Back Arm
+            ctx.save();
+            ctx.translate(-6, leftArmY);
+            ctx.rotate(leftArmAngle);
+            ctx.fillStyle = p.gender === 'male' ? '#1d4ed8' : '#db2777';
+            ctx.fillRect(-2, 0, 5, 10);
+            ctx.fillStyle = '#ffdbac';
+            ctx.fillRect(-2, 9, 5, 3);
+            ctx.restore();
+
+            // Legs & Shoes
+            ctx.fillStyle = p.gender === 'male' ? '#1e293b' : '#ffdbac';
+            ctx.fillRect(leftLegX, leftLegY, 5, 7);
+            ctx.fillRect(rightLegX, rightLegY, 5, 7);
+
+            // Sneakers / Boots (Glow cyan if Super Jump or Shield Super Jump is active)
+            const shoeColor = (p.buffs.superJumpTimer > 0 || p.buffs.shieldSuperJumpCooldown > 0)
+                ? '#00f0ff'
+                : (p.gender === 'male' ? '#38bdf8' : '#ff00aa');
+            ctx.fillStyle = shoeColor;
+            ctx.fillRect(leftLegX - 1, leftLegY + 6, 7, 4);
+            ctx.fillRect(rightLegX - 1, rightLegY + 6, 7, 4);
+
+            // Torso / Outfit
+            if (p.gender === 'male') {
+                // 1P Male: Y2K Cyber Blue Windbreaker Jacket
+                ctx.fillStyle = '#1d4ed8';
+                ctx.fillRect(-9, -27 + breathY, 18, 17);
+                // White & Cyan chest stripe
+                ctx.fillStyle = '#00f0ff';
+                ctx.fillRect(-9, -21 + breathY, 18, 4);
+                ctx.fillStyle = '#ffffff';
+                ctx.fillRect(1, -27 + breathY, 3, 17);
+            } else {
+                // 2P Female: Y2K Magenta Cropped Jacket + Pleated Skirt
+                ctx.fillStyle = '#ec4899';
+                ctx.fillRect(-8, -27 + breathY, 16, 12);
+                ctx.fillStyle = '#ffffff';
+                ctx.fillRect(1, -27 + breathY, 3, 12);
+                // Skirt
+                ctx.fillStyle = '#831843';
+                ctx.fillRect(-10, -15 + breathY, 20, 6);
+                ctx.fillStyle = '#ff66cc';
+                ctx.fillRect(-10, -11 + breathY, 20, 2);
+            }
+
+            // Head
+            ctx.fillStyle = '#ffdbac';
+            ctx.fillRect(-8, -39 + breathY, 16, 13);
+
+            // Eyes (Facing Right in local scaled space)
+            ctx.fillStyle = '#0f172a';
+            ctx.fillRect(2, -34 + breathY, 3, 4);
+            ctx.fillStyle = '#ffffff';
+            ctx.fillRect(3, -34 + breathY, 1.5, 1.5);
+
+            // Gender-Specific Hair & Y2K Accessories
+            if (p.gender === 'male') {
+                // 1P Male: Spiky Anime Hair + Forehead Cyber Goggles
+                ctx.fillStyle = '#0f172a';
+                ctx.fillRect(-9, -43 + breathY, 18, 6);
+                // Spikes
+                ctx.beginPath();
+                ctx.moveTo(-10, -41 + breathY);
+                ctx.lineTo(-13, -46 + breathY);
+                ctx.lineTo(-5, -43 + breathY);
+                ctx.lineTo(-2, -48 + breathY);
+                ctx.lineTo(3, -43 + breathY);
+                ctx.lineTo(8, -47 + breathY);
+                ctx.lineTo(10, -41 + breathY);
+                ctx.fill();
+
+                // Y2K Cyan Cyber Goggles on forehead
+                ctx.fillStyle = '#00f0ff';
+                ctx.fillRect(-2, -40 + breathY, 11, 4);
+                ctx.fillStyle = '#ffffff';
+                ctx.fillRect(0, -39 + breathY, 4, 1.5);
+            } else {
+                // 2P Female: Flowing Y2K Magenta Twin-Tails + Yellow Star Hairclip
+                const tailLagX = p.hairLagX * p.facing;
+                const tailLagY = p.hairLagY;
+
+                ctx.fillStyle = '#ff00aa';
+                // Top bangs
+                ctx.fillRect(-9, -42 + breathY, 18, 6);
+                ctx.fillRect(-9, -39 + breathY, 4, 10);
+
+                // Back Twin-Tail (flows dynamically with jump & movement!)
+                ctx.beginPath();
+                ctx.moveTo(-8, -38 + breathY);
+                ctx.lineTo(-16 + tailLagX, -32 + breathY + tailLagY);
+                ctx.lineTo(-14 + tailLagX, -20 + breathY + tailLagY);
+                ctx.lineTo(-8, -28 + breathY);
+                ctx.closePath();
+                ctx.fill();
+
+                // Twin-tail highlight
+                ctx.fillStyle = '#ff80d5';
+                ctx.fillRect(-14 + tailLagX * 0.7, -33 + breathY + tailLagY * 0.7, 3, 8);
+
+                // Y2K Star Hairclip
+                ctx.fillStyle = '#ffe600';
+                ctx.fillRect(-5, -39 + breathY, 4, 4);
+            }
+
+            // Front Arm
+            ctx.save();
+            ctx.translate(4, rightArmY);
+            ctx.rotate(rightArmAngle);
+            ctx.fillStyle = p.gender === 'male' ? '#2563eb' : '#f472b6';
+            ctx.fillRect(-2, 0, 5, 10);
+            ctx.fillStyle = '#ffdbac';
+            ctx.fillRect(-2, 9, 5, 3);
+            ctx.restore();
+
+            // Magma Shield Aura
+            if (p.buffs.hasShield) {
+                ctx.strokeStyle = '#ffd700';
+                ctx.lineWidth = 2.5;
+                ctx.beginPath();
+                ctx.arc(0, -21, 24, 0, Math.PI * 2);
+                ctx.stroke();
+            }
+
+            // Revival 1-time Lava Super Jump Aura
+            if (p.buffs.lavaSuperJumpCharges > 0) {
+                ctx.strokeStyle = '#00f0ff';
+                ctx.lineWidth = 2;
+                ctx.setLineDash([4, 3]);
+                ctx.beginPath();
+                ctx.arc(0, -21, 21, 0, Math.PI * 2);
+                ctx.stroke();
+                ctx.setLineDash([]);
+            }
+
+            ctx.restore();
+
+            // Floating Player Tag Above Head
+            if (!isGhost) {
+                ctx.font = 'bold 12px DungGeunMo, monospace';
+                ctx.textAlign = 'center';
+                ctx.fillStyle = '#000000';
+                ctx.fillText(p.name, centerX + 1, p.y - 7);
+                ctx.fillStyle = p.gender === 'male' ? '#7dd3fc' : '#f9a8d4';
+                ctx.fillText(p.name, centerX, p.y - 8);
+            }
+        }
+
+        function drawRevivingPlayer(p) {
+            const aliveMate = state.players.find(pl => pl.alive);
+            const centerX = p.x + p.width / 2;
+            const centerY = p.y + p.height / 2;
+
+            // Dashed soul tether linking reviving teammate to living player
+            if (aliveMate) {
+                ctx.save();
+                ctx.strokeStyle = 'rgba(255, 102, 204, 0.55)';
+                ctx.lineWidth = 2;
+                ctx.setLineDash([5, 5]);
+                ctx.beginPath();
+                ctx.moveTo(centerX, centerY);
+                ctx.lineTo(aliveMate.x + aliveMate.width / 2, aliveMate.y + aliveMate.height / 2);
+                ctx.stroke();
+                ctx.restore();
+            }
+
+            ctx.save();
+            ctx.globalAlpha = 0.52 + 0.18 * Math.sin(state.elapsedTime * 10);
+            drawCharacterSprite(p, true);
+            ctx.restore();
+
+            // 5-second countdown label
+            ctx.font = 'bold 12px DungGeunMo, monospace';
+            ctx.textAlign = 'center';
+            ctx.fillStyle = '#000000';
+            ctx.fillText(`👻 ${p.name} 부활 ${Math.max(0, p.reviveTimer).toFixed(1)}s`, centerX + 1, p.y - 7);
+            ctx.fillStyle = '#ff66cc';
+            ctx.fillText(`👻 ${p.name} 부활 ${Math.max(0, p.reviveTimer).toFixed(1)}s`, centerX, p.y - 8);
+        }
+
+        // ============================================================================
+        // ANIMATED LAVA (WAVE MOTION, BUBBLES, FROZEN STATE & REWIND DROP STREAKS)
+        // ============================================================================
+        function drawAnimatedLava(isHell) {
+            const lavaBottom = state.cameraY + state.height + 320;
+            const lavaHeight = Math.max(40, lavaBottom - state.lavaY);
+            if (lavaHeight <= 0) return;
+
+            const isFrozen = state.lavaFreezeTimer > 0;
+            const isDropping = state.lavaRewindTargetY !== null;
+            const waveTime = performance.now() / 160;
+
+            // 1. Sudden Rewind Drop Motion Trail (Streaks above dropping lava!)
+            if (isDropping) {
+                ctx.save();
+                const streakGrad = ctx.createLinearGradient(0, state.lavaY - 120, 0, state.lavaY);
+                streakGrad.addColorStop(0, 'rgba(204, 255, 0, 0)');
+                streakGrad.addColorStop(1, 'rgba(255, 180, 0, 0.45)');
+                ctx.fillStyle = streakGrad;
+                ctx.fillRect(0, state.lavaY - 120, state.width, 120);
+                ctx.restore();
+            }
+
+            // 2. Main Lava / Ice Body Gradient
+            const lavaGrad = ctx.createLinearGradient(0, state.lavaY, 0, state.lavaY + 210);
+            if (isFrozen) {
+                lavaGrad.addColorStop(0, '#e0ffff');
+                lavaGrad.addColorStop(0.22, '#00f0ff');
+                lavaGrad.addColorStop(0.68, '#0284c7');
+                lavaGrad.addColorStop(1, '#0c4a6e');
+            } else if (isHell) {
+                lavaGrad.addColorStop(0, '#fff200');
+                lavaGrad.addColorStop(0.18, '#ff3300');
+                lavaGrad.addColorStop(0.65, '#990000');
+                lavaGrad.addColorStop(1, '#330000');
+            } else {
+                lavaGrad.addColorStop(0, '#ffea00');
+                lavaGrad.addColorStop(0.2, '#ff5500');
+                lavaGrad.addColorStop(0.7, '#cc1100');
+                lavaGrad.addColorStop(1, '#4d0000');
+            }
+
+            // Smooth Undulating Wave Polygon Surface
+            ctx.fillStyle = lavaGrad;
+            ctx.beginPath();
+            ctx.moveTo(0, lavaBottom);
+            for (let x = 0; x <= state.width + 24; x += 24) {
+                const amp = isFrozen ? 2 : (isDropping ? 11 : 6);
+                const waveY = state.lavaY + Math.sin(waveTime + x * 0.025) * amp + Math.cos(waveTime * 0.7 - x * 0.04) * (amp * 0.5);
+                ctx.lineTo(x, waveY);
+            }
+            ctx.lineTo(state.width, lavaBottom);
+            ctx.closePath();
+            ctx.fill();
+
+            // Secondary Bright Crest Layer
+            ctx.strokeStyle = isFrozen ? '#ffffff' : '#ffff88';
+            ctx.lineWidth = 4;
+            ctx.beginPath();
+            for (let x = 0; x <= state.width + 24; x += 24) {
+                const amp = isFrozen ? 2 : (isDropping ? 11 : 6);
+                const waveY = state.lavaY + Math.sin(waveTime + x * 0.025) * amp + Math.cos(waveTime * 0.7 - x * 0.04) * (amp * 0.5);
+                if (x === 0) ctx.moveTo(x, waveY);
+                else ctx.lineTo(x, waveY);
+            }
+            ctx.stroke();
+
+            // 3. Boiling Magma Bubbles Inside Lava (or Frozen Ice Crystals)
+            for (const b of state.lavaBubbles) {
+                const by = state.lavaY + b.offsetY;
+                if (by > lavaBottom) continue;
+                ctx.fillStyle = isFrozen ? 'rgba(255, 255, 255, 0.55)' : 'rgba(255, 235, 100, 0.45)';
+                ctx.beginPath();
+                ctx.arc(b.x + Math.sin(waveTime + b.phase) * 6, by, b.radius, 0, Math.PI * 2);
+                ctx.fill();
+            }
+
+            // Frozen Countdown Banner on Surface
+            if (isFrozen) {
+                ctx.font = 'bold 15px DungGeunMo, monospace';
+                ctx.textAlign = 'center';
+                ctx.fillStyle = '#000000';
+                ctx.fillText(`❄️ LAVA FROZEN (${state.lavaFreezeTimer.toFixed(1)}s) ❄️`, state.width / 2 + 1, state.lavaY + 26);
+                ctx.fillStyle = '#ffffff';
+                ctx.fillText(`❄️ LAVA FROZEN (${state.lavaFreezeTimer.toFixed(1)}s) ❄️`, state.width / 2, state.lavaY + 25);
+            }
+        }
+
+        function drawParticlesAndPopups() {
+            for (const pt of state.particles) {
+                ctx.globalAlpha = Math.max(0, pt.life / pt.maxLife);
+                ctx.fillStyle = pt.color;
+                ctx.fillRect(pt.x - pt.size / 2, pt.y - pt.size / 2, pt.size, pt.size);
+            }
+            ctx.globalAlpha = 1;
+
+            for (const ft of state.floatingTexts) {
+                ctx.globalAlpha = Math.max(0, ft.life);
+                ctx.font = 'bold 15px DungGeunMo, monospace';
+                ctx.textAlign = 'center';
+                ctx.fillStyle = '#000000';
+                ctx.fillText(ft.text, ft.x + 1, ft.y + 1);
+                ctx.fillStyle = ft.color;
+                ctx.fillText(ft.text, ft.x, ft.y);
+            }
+            ctx.globalAlpha = 1;
+        }
+
+        // ============================================================================
+        // ANIMATION LOOP & BOOTSTRAP
+        // ============================================================================
+        let lastFrameTime = 0;
+        function gameLoop(timestamp) {
+            if (!lastFrameTime) lastFrameTime = timestamp;
+            const dt = Math.min(0.05, (timestamp - lastFrameTime) / 1000);
+            lastFrameTime = timestamp;
+
+            update(dt);
+            render();
+
+            requestAnimationFrame(gameLoop);
+        }
+
+        window.onload = function () {
+            resizeCanvas();
+            setupTouchControls();
+            document.getElementById('bestRecordText').textContent = `최고 기록: ${state.bestScore} 타일`;
+            requestAnimationFrame(gameLoop);
+        };
+    </script>
+</body>
+</html>
