@@ -1,0 +1,1116 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>🥷 과일 닌자 & 🪄 AR 마법사 스튜디오</title>
+    <!-- Tailwind CSS 불러오기 -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- 카리스마 넘치는 제목용 폰트(Black Han Sans) 및 본문 폰트 -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Black+Han+Sans&family=Noto+Sans+KR:wght@500;700;900&display=swap" rel="stylesheet">
+    <!-- MediaPipe 카메라 및 손 인식 스크립트 -->
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils@0.3.1675466862/camera_utils.js" crossorigin="anonymous"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands@0.4.1675469240/hands.js" crossorigin="anonymous"></script>
+    <style>
+        body {
+            font-family: 'Noto Sans KR', sans-serif;
+            background: radial-gradient(circle at center, #1e1b4b 0%, #090d16 70%, #000000 100%);
+        }
+        .title-font {
+            font-family: 'Black Han Sans', sans-serif;
+        }
+        canvas {
+            max-width: 100%;
+            height: auto;
+        }
+    </style>
+</head>
+<body class="text-slate-100 min-h-screen flex flex-col items-center justify-center p-4 select-none">
+
+    <!-- 상단 타이틀 및 모드 전환 탭 -->
+    <header class="text-center mb-4 w-full max-w-[640px]">
+        <div class="flex flex-col sm:flex-row items-center justify-between gap-3 bg-slate-900/80 border border-indigo-500/30 px-5 py-3 rounded-2xl shadow-lg backdrop-blur-md">
+            <div class="text-left">
+                <h1 class="title-font text-2xl sm:text-3xl tracking-wider bg-gradient-to-r from-cyan-400 via-indigo-400 to-fuchsia-400 bg-clip-text text-transparent">
+                    SLASH & MAGIC AR
+                </h1>
+                <p id="mode_subtitle" class="text-xs sm:text-sm text-slate-400">
+                    손가락을 빠르게 휘둘러 과일을 베고, 마법의 궤적을 그려보세요!
+                </p>
+            </div>
+
+            <!-- 두 가지 완전히 다른 테마 전환 버튼 -->
+            <div class="flex bg-slate-950 p-1 rounded-xl border border-slate-800">
+                <button id="tab_ninja" class="px-3.5 py-2 rounded-lg text-sm font-bold bg-gradient-to-r from-rose-600 to-amber-600 text-white shadow transition cursor-pointer">
+                    🥷 과일 닌자
+                </button>
+                <button id="tab_magic" class="px-3.5 py-2 rounded-lg text-sm font-bold text-slate-400 hover:text-white transition cursor-pointer">
+                    🪄 AR 마법사
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <!-- 메인 640x480 인터랙티브 캔버스 영역 -->
+    <main class="relative w-full max-w-[640px] bg-slate-950 rounded-3xl overflow-hidden shadow-[0_0_50px_rgba(99,102,241,0.35)] border-2 border-indigo-500/40 aspect-[4/3] flex items-center justify-center">
+        
+        <video id="input_video" class="hidden" playsinline></video>
+        <canvas id="output_canvas" width="640" height="480" class="w-full h-full block"></canvas>
+
+        <!-- 1. 카메라 로딩 오버레이 -->
+        <div id="loading_box" class="absolute inset-0 bg-slate-950/95 flex flex-col items-center justify-center p-6 text-center z-30">
+            <div class="w-12 h-12 border-4 border-cyan-400 border-t-transparent rounded-full animate-spin mb-4"></div>
+            <p class="text-lg font-bold text-cyan-300">AR 모션 센서를 연결하는 중...</p>
+            <p class="text-sm text-slate-400 mt-1">잠시만 기다려 주세요</p>
+        </div>
+
+        <!-- 2. 카메라 에러 오버레이 -->
+        <div id="error_box" class="hidden absolute inset-0 bg-slate-950/95 flex flex-col items-center justify-center p-6 text-center z-40">
+            <div class="text-5xl mb-3">📷⚠️</div>
+            <p id="error_message" class="text-base sm:text-lg font-bold text-rose-400 mb-4">
+                카메라를 켤 수 없어요. 주소창의 자물쇠에서 카메라를 허용해 주세요
+            </p>
+            <button id="retry_btn" class="px-6 py-2.5 bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-bold rounded-xl transition cursor-pointer">
+                다시 연결하기
+            </button>
+        </div>
+
+        <!-- 3. 과일 닌자 시작 오버레이 -->
+        <div id="ninja_start_screen" class="absolute inset-0 bg-slate-950/80 backdrop-blur-sm flex flex-col items-center justify-center p-6 text-center z-20">
+            <div class="text-6xl mb-3 drop-shadow-[0_0_20px_rgba(244,63,94,0.8)]">🥷⚔️🍉</div>
+            <h2 class="title-font text-4xl sm:text-5xl text-white mb-2 tracking-wide">
+                과일 닌자: 난타 아레나
+            </h2>
+            <p class="text-slate-300 text-sm sm:text-base max-w-md mb-6 leading-relaxed">
+                한 번에 여러 개를 베면 <span class="text-amber-400 font-bold">멀티 콤보 보너스!</span><br>
+                거대 보스(💀/🐉)가 뜨면 <span class="text-cyan-400 font-bold">미친 듯이 연속 난타</span>해서 격파하세요!
+            </p>
+            <button id="start_ninja_btn" class="px-9 py-4 bg-gradient-to-r from-rose-500 to-amber-500 hover:from-rose-400 hover:to-amber-400 text-white font-black text-xl rounded-2xl shadow-[0_0_25px_rgba(244,63,94,0.6)] transition transform hover:scale-105 cursor-pointer">
+                아레나 입장하기 (45초) ⚔️
+            </button>
+        </div>
+
+        <!-- 4. 과일 닌자 종료 오버레이 -->
+        <div id="ninja_end_screen" class="hidden absolute inset-0 bg-slate-950/85 backdrop-blur-sm flex flex-col items-center justify-center p-6 text-center z-20">
+            <div class="text-5xl mb-2">🏆⚔️</div>
+            <h2 id="ninja_final_score" class="title-font text-4xl text-amber-400 mb-2">
+                수련 종료! 점수: 0
+            </h2>
+            <p id="ninja_best_score" class="text-lg text-cyan-300 font-bold mb-6">
+                최고 기록: 0점
+            </p>
+            <button id="restart_ninja_btn" class="px-8 py-3.5 bg-gradient-to-r from-cyan-500 to-indigo-500 hover:from-cyan-400 hover:to-indigo-400 text-white font-black text-xl rounded-2xl shadow-lg transition transform hover:scale-105 cursor-pointer">
+                다시 수련하기 🔄
+            </button>
+        </div>
+
+        <!-- 5. AR 마법사 모드 하단 컨트롤 바 (마법사 모드일 때만 보임) -->
+        <div id="magic_controls" class="hidden absolute bottom-3 left-1/2 -translate-x-1/2 flex items-center gap-2 bg-slate-950/85 border border-fuchsia-500/40 px-3 py-2 rounded-2xl backdrop-blur-md z-20">
+            <button data-spell="FIRE" class="spell-btn px-3 py-1.5 rounded-xl text-xs sm:text-sm font-bold bg-orange-500/30 border border-orange-400 text-orange-200 cursor-pointer">
+                🔥 불꽃 마법
+            </button>
+            <button data-spell="ICE" class="spell-btn px-3 py-1.5 rounded-xl text-xs sm:text-sm font-bold bg-slate-800 border border-slate-700 text-slate-300 cursor-pointer">
+                ❄️ 얼음 결정
+            </button>
+            <button data-spell="GALAXY" class="spell-btn px-3 py-1.5 rounded-xl text-xs sm:text-sm font-bold bg-slate-800 border border-slate-700 text-slate-300 cursor-pointer">
+                🌌 은하수 별빛
+            </button>
+            <button id="clear_magic_btn" class="px-3 py-1.5 rounded-xl text-xs sm:text-sm font-bold bg-rose-600/80 hover:bg-rose-500 text-white cursor-pointer">
+                🧹 지우기
+            </button>
+        </div>
+
+    </main>
+
+    <script>
+        // ==========================================
+        // 1. 기본 설정 및 DOM 요소 가져오기
+        // ==========================================
+        const CONFIG = {
+            GAME_TIME: 45,          // 과일 닌자 제한시간 (45초)
+            GRAVITY: 680,           // 과일이 위로 솟구쳤다가 떨어지는 중력 값
+            MIN_SLASH_SPEED: 320,   // 과일을 베기 위해 필요한 최소 손가락 이동 속도 (더 경쾌하게 조정)
+            STORAGE_KEY: 'fruit_ninja_ar_best_score'
+        };
+
+        const videoElement = document.getElementById('input_video');
+        const canvasElement = document.getElementById('output_canvas');
+        const canvasCtx = canvasElement.getContext('2d');
+        const loadingBox = document.getElementById('loading_box');
+        const errorBox = document.getElementById('error_box');
+        const errorMessage = document.getElementById('error_message');
+        const retryBtn = document.getElementById('retry_btn');
+
+        const tabNinja = document.getElementById('tab_ninja');
+        const tabMagic = document.getElementById('tab_magic');
+        const modeSubtitle = document.getElementById('mode_subtitle');
+
+        const ninjaStartScreen = document.getElementById('ninja_start_screen');
+        const ninjaEndScreen = document.getElementById('ninja_end_screen');
+        const startNinjaBtn = document.getElementById('start_ninja_btn');
+        const restartNinjaBtn = document.getElementById('restart_ninja_btn');
+        const ninjaFinalScore = document.getElementById('ninja_final_score');
+        const ninjaBestScore = document.getElementById('ninja_best_score');
+
+        const magicControls = document.getElementById('magic_controls');
+        const spellButtons = document.querySelectorAll('.spell-btn');
+        const clearMagicBtn = document.getElementById('clear_magic_btn');
+
+        // ==========================================
+        // 2. 최고 점수 저장 및 Web Audio API 효과음
+        // ==========================================
+        function loadBestScore() {
+            try {
+                return parseInt(localStorage.getItem(CONFIG.STORAGE_KEY), 10) || 0;
+            } catch (e) {
+                return 0;
+            }
+        }
+
+        function saveBestScore(val) {
+            try {
+                localStorage.setItem(CONFIG.STORAGE_KEY, String(val));
+            } catch (e) {}
+        }
+
+        let audioCtx = null;
+        function playSound(type) {
+            try {
+                if (!audioCtx) {
+                    const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+                    if (AudioContextClass) audioCtx = new AudioContextClass();
+                }
+                if (!audioCtx) return;
+                if (audioCtx.state === 'suspended') audioCtx.resume();
+
+                const now = audioCtx.currentTime;
+                const osc = audioCtx.createOscillator();
+                const gain = audioCtx.createGain();
+
+                if (type === 'SLICE') {
+                    // 날카로운 칼날 베기 소리
+                    osc.type = 'triangle';
+                    osc.frequency.setValueAtTime(1200, now);
+                    osc.frequency.exponentialRampToValueAtTime(280, now + 0.12);
+                    gain.gain.setValueAtTime(0.2, now);
+                    gain.gain.exponentialRampToValueAtTime(0.01, now + 0.13);
+                    osc.connect(gain);
+                    gain.connect(audioCtx.destination);
+                    osc.start(now);
+                    osc.stop(now + 0.13);
+                } else if (type === 'MAGIC') {
+                    // 반짝이는 마법 소환 화음
+                    osc.type = 'sine';
+                    osc.frequency.setValueAtTime(660, now);
+                    osc.frequency.setValueAtTime(990, now + 0.06);
+                    osc.frequency.setValueAtTime(1320, now + 0.12);
+                    gain.gain.setValueAtTime(0.18, now);
+                    gain.gain.exponentialRampToValueAtTime(0.01, now + 0.25);
+                    osc.connect(gain);
+                    gain.connect(audioCtx.destination);
+                    osc.start(now);
+                    osc.stop(now + 0.25);
+                } else if (type === 'BOMB') {
+                    // 폭탄 폭발음
+                    osc.type = 'sawtooth';
+                    osc.frequency.setValueAtTime(140, now);
+                    osc.frequency.exponentialRampToValueAtTime(55, now + 0.28);
+                    gain.gain.setValueAtTime(0.25, now);
+                    gain.gain.exponentialRampToValueAtTime(0.01, now + 0.3);
+                    osc.connect(gain);
+                    gain.connect(audioCtx.destination);
+                    osc.start(now);
+                    osc.stop(now + 0.3);
+                }
+            } catch (e) {}
+        }
+
+        // ==========================================
+        // 3. 공통 상태 및 손가락 추적 변수
+        // ==========================================
+        let appMode = 'NINJA';       // 'NINJA' 또는 'MAGIC'
+        let ninjaState = 'START';    // 'START', 'PLAYING', 'END'
+
+        let fingerPos = null;
+        let prevFingerPos = null;
+        let fingerSpeed = 0;         // 손가락 이동 속도 (px/sec)
+        let bladeTrail = [];         // 닌자 칼날 궤적
+
+        // [모드 1: 과일 닌자] 전용 변수
+        let score = 0;
+        let bestScore = loadBestScore();
+        let timeLeft = CONFIG.GAME_TIME;
+        let throwObjects = [];   // 아래에서 위로 솟구치는 과일 & 폭탄 & 보스
+        let slicedHalves = [];   // 반으로 갈라져 떨어지는 과일 조각들
+        let splashParticles = [];// 과즙/불꽃 파티클
+        let floatingPopups = []; // 점수 텍스트
+        let nextThrowTime = 0;
+        let screenShake = 0;     // 타격감용 화면 흔들림 강도
+        let multiSliceCount = 0; // 한 번 휘두르기에 연속으로 벤 개수
+        let multiSliceTimer = 0; // 멀티 슬래시 판정 유예 시간
+        let rageUntil = 0;       // 무지개 광폭화(거대 검기) 종료 시각
+        let freezeUntil = 0;     // 얼음 슬로우 모션 종료 시각
+
+        // [모드 2: AR 마법사] 전용 변수
+        let currentSpell = 'FIRE'; // 'FIRE', 'ICE', 'GALAXY'
+        let magicDrawings = [];    // 허공에 그린 마법 그림 점들
+        let magicOrbs = [];        // 터치하면 궁극기 마법진이 발동하는 마법 구슬
+        let arStickers = [];       // 화면에 소환된 AR 스티커(왕관, 마법사 모자 등)
+        let magicParticles = [];   // 지팡이 끝에서 흩날리는 마법 가루
+        let darkGhosts = [];       // 사방에서 몰려오는 어둠의 유령 적들
+        let magicScore = 0;        // 유령 퇴치 점수
+        let nextGhostTime = 0;
+        let novaWave = null;       // 화면 전체 정화 파동 이펙트
+
+        let lastFrameTime = performance.now();
+
+        // ==========================================
+        // 4. 모드 전환 탭 이벤트
+        // ==========================================
+        tabNinja.addEventListener('click', () => {
+            appMode = 'NINJA';
+            tabNinja.className = 'px-3.5 py-2 rounded-lg text-sm font-bold bg-gradient-to-r from-rose-600 to-amber-600 text-white shadow transition cursor-pointer';
+            tabMagic.className = 'px-3.5 py-2 rounded-lg text-sm font-bold text-slate-400 hover:text-white transition cursor-pointer';
+            modeSubtitle.textContent = '검지 손가락을 빠르게 휘둘러 과일과 보스를 베어버리세요!';
+
+            magicControls.classList.add('hidden');
+            if (ninjaState === 'START') ninjaStartScreen.classList.remove('hidden');
+            if (ninjaState === 'END') ninjaEndScreen.classList.remove('hidden');
+        });
+
+        tabMagic.addEventListener('click', () => {
+            appMode = 'MAGIC';
+            tabMagic.className = 'px-3.5 py-2 rounded-lg text-sm font-bold bg-gradient-to-r from-fuchsia-600 to-indigo-600 text-white shadow transition cursor-pointer';
+            tabNinja.className = 'px-3.5 py-2 rounded-lg text-sm font-bold text-slate-400 hover:text-white transition cursor-pointer';
+            modeSubtitle.textContent = '사방에서 몰려오는 유령(👻)을 마법 지팡이로 지지고, 구슬(🔮)로 궁극기를 터뜨리세요!';
+
+            // 닌자 오버레이 숨기고 마법사 컨트롤 표시
+            ninjaStartScreen.classList.add('hidden');
+            ninjaEndScreen.classList.add('hidden');
+            magicControls.classList.remove('hidden');
+
+            if (magicOrbs.length === 0) {
+                spawnMagicOrbs();
+            }
+            nextGhostTime = performance.now() + 500;
+        });
+
+        // ==========================================
+        // 5. [모드 1] 과일 닌자 슬래시 로직
+        // ==========================================
+        const FRUITS = [
+            { emoji: '🍉', color: '#f43f5e', points: 1, special: null },
+            { emoji: '🍊', color: '#fb923c', points: 1, special: null },
+            { emoji: '🍍', color: '#facc15', points: 2, special: null },
+            { emoji: '🍓', color: '#fb7185', points: 1, special: null },
+            { emoji: '🍌', color: '#38bdf8', points: 2, special: 'FREEZE' }, // 얼음 바나나: 슬로우 모션!
+            { emoji: '🍑', color: '#e879f9', points: 3, special: 'RAGE' }    // 무지개 복숭아: 거대 광폭화 검기!
+        ];
+
+        function startNinjaGame() {
+            score = 0;
+            timeLeft = CONFIG.GAME_TIME;
+            throwObjects = [];
+            slicedHalves = [];
+            splashParticles = [];
+            floatingPopups = [];
+            screenShake = 0;
+            multiSliceCount = 0;
+            multiSliceTimer = 0;
+            rageUntil = 0;
+            freezeUntil = 0;
+            nextThrowTime = performance.now() + 300;
+
+            ninjaStartScreen.classList.add('hidden');
+            ninjaEndScreen.classList.add('hidden');
+            ninjaState = 'PLAYING';
+        }
+        // 아래에서 위로 포물선을 그리며 과일/폭탄/거대 보스 던지기
+        function spawnFruitWave(now) {
+            const isRage = now < rageUntil;
+            // 20% 확률로 화면 중앙에 거대 보스(연속 난타 타겟) 출현!
+            if (Math.random() < 0.22 && !throwObjects.some(o => o.isBoss)) {
+                const isDragon = Math.random() < 0.5;
+                throwObjects.push({
+                    x: canvasElement.width / 2 + (Math.random() - 0.5) * 140,
+                    y: canvasElement.height + 50,
+                    vx: (Math.random() - 0.5) * 60,
+                    vy: -470,
+                    rotation: 0,
+                    vRot: 0,
+                    isBomb: false,
+                    isBoss: true,
+                    hp: 5,
+                    maxHp: 5,
+                    hitCooldown: 0,
+                    emoji: isDragon ? '🐉' : '💀',
+                    color: isDragon ? '#facc15' : '#a855f7',
+                    points: 15
+                });
+                floatingPopups.push({
+                    x: canvasElement.width / 2,
+                    y: canvasElement.height - 60,
+                    text: '⚠️ 보스 난입! 연속으로 베세요! ⚠️',
+                    color: '#facc15',
+                    alpha: 1.2
+                });
+                return;
+            }
+
+            const count = isRage ? 4 : (2 + Math.floor(Math.random() * 3)); // 광폭화 중에는 4개씩 쏟아짐!
+            for (let i = 0; i < count; i++) {
+                const isBomb = !isRage && (Math.random() < 0.22);
+                const startX = 90 + Math.random() * (canvasElement.width - 180);
+                const targetX = canvasElement.width / 2 + (Math.random() - 0.5) * 280;
+                const vx = (targetX - startX) * 0.85;
+                const vy = -(550 + Math.random() * 140);
+
+                if (isBomb) {
+                    throwObjects.push({
+                        x: startX,
+                        y: canvasElement.height + 35,
+                        vx,
+                        vy,
+                        rotation: 0,
+                        vRot: (Math.random() - 0.5) * 5,
+                        isBomb: true,
+                        isBoss: false,
+                        emoji: '💣',
+                        color: '#ef4444',
+                        points: -3
+                    });
+                } else {
+                    const f = FRUITS[Math.floor(Math.random() * FRUITS.length)];
+                    throwObjects.push({
+                        x: startX,
+                        y: canvasElement.height + 35,
+                        vx,
+                        vy,
+                        rotation: 0,
+                        vRot: (Math.random() - 0.5) * 6,
+                        isBomb: false,
+                        isBoss: false,
+                        special: f.special,
+                        emoji: f.emoji,
+                        color: f.color,
+                        points: f.points
+                    });
+                }
+            }
+        }
+
+        function updateAndDrawNinja(now, deltaTime) {
+            const isRage = now < rageUntil;
+            const isFreeze = now < freezeUntil;
+            // 얼음 슬로우 모션 중이면 물리 시간이 절반 속도로 느려짐!
+            const physDt = isFreeze ? deltaTime * 0.45 : deltaTime;
+
+            canvasCtx.save();
+            // 타격 시 화면 흔들림(Screen Shake) 적용
+            if (screenShake > 0) {
+                const sx = (Math.random() - 0.5) * screenShake;
+                const sy = (Math.random() - 0.5) * screenShake;
+                canvasCtx.translate(sx, sy);
+                screenShake = Math.max(0, screenShake - 65 * deltaTime);
+            }
+
+            // 도장 분위기 필터 (특수 모드에 따라 테두리 빛깔 변화)
+            canvasCtx.fillStyle = isRage
+                ? 'rgba(120, 53, 15, 0.35)'
+                : (isFreeze ? 'rgba(12, 74, 110, 0.35)' : 'rgba(15, 23, 42, 0.32)');
+            canvasCtx.fillRect(0, 0, canvasElement.width, canvasElement.height);
+
+            if (ninjaState === 'PLAYING') {
+                timeLeft -= deltaTime;
+                if (timeLeft <= 0) {
+                    timeLeft = 0;
+                    canvasCtx.restore();
+                    endNinjaGame();
+                    return;
+                }
+
+                // 멀티 슬래시 콤보 타이머 체크
+                if (multiSliceTimer > 0) {
+                    multiSliceTimer -= deltaTime;
+                    if (multiSliceTimer <= 0 && multiSliceCount >= 2) {
+                        const bonus = multiSliceCount * 2;
+                        score += bonus;
+                        floatingPopups.push({
+                            x: canvasElement.width / 2,
+                            y: 115,
+                            text: `🔥 ${multiSliceCount}연속 멀티 베기! +${bonus}점!`,
+                            color: '#facc15',
+                            alpha: 1.2
+                        });
+                        multiSliceCount = 0;
+                    } else if (multiSliceTimer <= 0) {
+                        multiSliceCount = 0;
+                    }
+                }
+
+                if (now >= nextThrowTime) {
+                    spawnFruitWave(now);
+                    nextThrowTime = now + (isRage ? 750 : 1050) + Math.random() * 400;
+                }
+
+                // 던져진 과일/보스 물리 이동 및 슬래시 판정
+                const hitRadius = isRage ? 72 : 50; // 광폭화 중이면 검기 판정 범위 대폭 확대!
+
+                for (let i = throwObjects.length - 1; i >= 0; i--) {
+                    const obj = throwObjects[i];
+                    obj.x += obj.vx * physDt;
+                    obj.y += obj.vy * physDt;
+                    obj.vy += CONFIG.GRAVITY * physDt;
+                    obj.rotation += obj.vRot * physDt;
+                    if (obj.hitCooldown > 0) obj.hitCooldown -= deltaTime;
+
+                    // 손가락이 있고, 빠르게 휘둘렀을 때 베기 성공!
+                    if (fingerPos && fingerSpeed >= CONFIG.MIN_SLASH_SPEED) {
+                        const dist = Math.hypot(obj.x - fingerPos.x, obj.y - fingerPos.y);
+                        const targetRadius = obj.isBoss ? 75 : hitRadius;
+
+                        if (dist <= targetRadius) {
+                            if (obj.isBoss) {
+                                // 거대 보스 연속 난타 판정!
+                                if (obj.hitCooldown <= 0) {
+                                    obj.hp -= 1;
+                                    obj.hitCooldown = 0.14; // 0.14초마다 연속 타격 가능!
+                                    obj.vy = Math.min(obj.vy, -160); // 때릴 때마다 공중에 살짝 뜸!
+                                    screenShake = 14;
+                                    playSound('SLICE');
+                                    createSplash(obj.x, obj.y, obj.color, 14);
+
+                                    if (obj.hp <= 0) {
+                                        // 보스 격파 대성공!
+                                        score += obj.points;
+                                        screenShake = 26;
+                                        playSound('MAGIC');
+                                        createSplash(obj.x, obj.y, '#facc15', 40);
+                                        floatingPopups.push({
+                                            x: obj.x,
+                                            y: obj.y,
+                                            text: `💥 보스 격파!! +${obj.points}점!`,
+                                            color: '#fde047',
+                                            alpha: 1.3
+                                        });
+                                        throwObjects.splice(i, 1);
+                                        continue;
+                                    } else {
+                                        floatingPopups.push({
+                                            x: obj.x + (Math.random() - 0.5) * 40,
+                                            y: obj.y - 30,
+                                            text: `⚔️ 타격! (${obj.hp}남음)`,
+                                            color: '#38bdf8',
+                                            alpha: 0.9
+                                        });
+                                    }
+                                }
+                            } else if (obj.isBomb) {
+                                // 폭탄을 베었을 때
+                                score = Math.max(0, score - 3);
+                                screenShake = 22;
+                                playSound('BOMB');
+                                createSplash(obj.x, obj.y, '#ef4444', 28);
+                                floatingPopups.push({ x: obj.x, y: obj.y, text: '💥 -3', color: '#f87171', alpha: 1 });
+                                throwObjects.splice(i, 1);
+                                continue;
+                            } else {
+                                // 과일을 베었을 때!
+                                score += obj.points;
+                                multiSliceCount += 1;
+                                multiSliceTimer = 0.25;
+                                screenShake = Math.max(screenShake, 8);
+                                playSound('SLICE');
+                                createSplash(obj.x, obj.y, obj.color, 18);
+
+                                let label = `+${obj.points}`;
+                                if (obj.special === 'FREEZE') {
+                                    freezeUntil = now + 3500;
+                                    label = '❄️ 타임 슬로우! +2';
+                                } else if (obj.special === 'RAGE') {
+                                    rageUntil = now + 4000;
+                                    label = '🌈 광폭화 검기! +3';
+                                }
+
+                                floatingPopups.push({ x: obj.x, y: obj.y, text: label, color: obj.color, alpha: 1 });
+
+                                slicedHalves.push(
+                                    { x: obj.x - 10, y: obj.y, vx: obj.vx - 95, vy: obj.vy - 40, rot: obj.rotation, vRot: -4, emoji: obj.emoji, side: 'LEFT', alpha: 1 },
+                                    { x: obj.x + 10, y: obj.y, vx: obj.vx + 95, vy: obj.vy - 40, rot: obj.rotation, vRot: 4, emoji: obj.emoji, side: 'RIGHT', alpha: 1 }
+                                );
+                                throwObjects.splice(i, 1);
+                                continue;
+                            }
+                        }
+                    }
+
+                    // 화면 아래로 완전히 떨어지면 제거
+                    if (obj.y > canvasElement.height + 80 && obj.vy > 0) {
+                        throwObjects.splice(i, 1);
+                    }
+                }
+            }
+
+            // 1) 통째로 날아가는 과일/폭탄/거대 보스 그리기
+            canvasCtx.textAlign = 'center';
+            canvasCtx.textBaseline = 'middle';
+            for (const obj of throwObjects) {
+                canvasCtx.save();
+                canvasCtx.translate(obj.x, obj.y);
+                canvasCtx.rotate(obj.rotation);
+                canvasCtx.font = obj.isBoss ? '105px sans-serif' : '58px sans-serif';
+                canvasCtx.fillText(obj.emoji, 0, 0);
+
+                // 보스인 경우 머리 위에 체력 게이지 표시
+                if (obj.isBoss) {
+                    canvasCtx.fillStyle = 'rgba(0,0,0,0.7)';
+                    canvasCtx.fillRect(-45, -68, 90, 12);
+                    canvasCtx.fillStyle = '#facc15';
+                    canvasCtx.fillRect(-43, -66, 86 * (obj.hp / obj.maxHp), 8);
+                }
+                canvasCtx.restore();
+            }
+
+            // 2) 반으로 쪼개져 날아가는 과일 조각 업데이트 및 그리기
+            for (let i = slicedHalves.length - 1; i >= 0; i--) {
+                const h = slicedHalves[i];
+                h.x += h.vx * deltaTime;
+                h.y += h.vy * deltaTime;
+                h.vy += CONFIG.GRAVITY * deltaTime;
+                h.rot += h.vRot * deltaTime;
+                h.alpha -= 1.1 * deltaTime;
+
+                if (h.alpha <= 0) {
+                    slicedHalves.splice(i, 1);
+                    continue;
+                }
+
+                canvasCtx.save();
+                canvasCtx.globalAlpha = h.alpha;
+                canvasCtx.translate(h.x, h.y);
+                canvasCtx.rotate(h.rot);
+                canvasCtx.beginPath();
+                if (h.side === 'LEFT') {
+                    canvasCtx.rect(-40, -40, 40, 80);
+                } else {
+                    canvasCtx.rect(0, -40, 40, 80);
+                }
+                canvasCtx.clip();
+                canvasCtx.font = '58px sans-serif';
+                canvasCtx.fillText(h.emoji, 0, 0);
+                canvasCtx.restore();
+            }
+
+            // 3) 과즙 파티클 그리기
+            for (let i = splashParticles.length - 1; i >= 0; i--) {
+                const p = splashParticles[i];
+                p.x += p.vx * deltaTime;
+                p.y += p.vy * deltaTime;
+                p.vy += 300 * deltaTime;
+                p.alpha -= 1.8 * deltaTime;
+                if (p.alpha <= 0) {
+                    splashParticles.splice(i, 1);
+                    continue;
+                }
+                canvasCtx.save();
+                canvasCtx.globalAlpha = p.alpha;
+                canvasCtx.fillStyle = p.color;
+                canvasCtx.beginPath();
+                canvasCtx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+                canvasCtx.fill();
+                canvasCtx.restore();
+            }
+
+            // 4) 떠오르는 점수 텍스트 그리기
+            for (let i = floatingPopups.length - 1; i >= 0; i--) {
+                const fp = floatingPopups[i];
+                fp.y -= 55 * deltaTime;
+                fp.alpha -= 1.1 * deltaTime;
+                if (fp.alpha <= 0) {
+                    floatingPopups.splice(i, 1);
+                    continue;
+                }
+                canvasCtx.save();
+                canvasCtx.globalAlpha = Math.min(1, fp.alpha);
+                canvasCtx.font = '900 28px "Noto Sans KR", sans-serif';
+                canvasCtx.textAlign = 'center';
+                canvasCtx.lineWidth = 4;
+                canvasCtx.strokeStyle = 'rgba(0,0,0,0.8)';
+                canvasCtx.strokeText(fp.text, fp.x, fp.y);
+                canvasCtx.fillStyle = fp.color;
+                canvasCtx.fillText(fp.text, fp.x, fp.y);
+                canvasCtx.restore();
+            }
+
+            // 5) 날카로운 네온 닌자 칼날 궤적 그리기 (광폭화 시 무지개 거대 검기!)
+            if (bladeTrail.length > 1) {
+                canvasCtx.save();
+                canvasCtx.lineCap = 'round';
+                canvasCtx.lineJoin = 'round';
+                const rainbow = ['#f43f5e', '#fb923c', '#facc15', '#4ade80', '#38bdf8', '#c084fc'];
+                for (let i = 1; i < bladeTrail.length; i++) {
+                    const p1 = bladeTrail[i - 1];
+                    const p2 = bladeTrail[i];
+                    const ratio = i / bladeTrail.length;
+                    canvasCtx.beginPath();
+                    canvasCtx.moveTo(p1.x, p1.y);
+                    canvasCtx.lineTo(p2.x, p2.y);
+                    canvasCtx.lineWidth = (isRage ? 26 : 15) * ratio;
+                    if (isRage) {
+                        canvasCtx.strokeStyle = rainbow[i % rainbow.length];
+                    } else {
+                        canvasCtx.strokeStyle = fingerSpeed >= CONFIG.MIN_SLASH_SPEED
+                            ? `rgba(56, 189, 248, ${ratio})`
+                            : `rgba(148, 163, 184, ${0.4 * ratio})`;
+                    }
+                    canvasCtx.stroke();
+                }
+                canvasCtx.restore();
+            }
+
+            // 6) 상단 HUD (점수 & 시간 & 특수 모드 안내)
+            if (ninjaState === 'PLAYING') {
+                canvasCtx.save();
+                canvasCtx.font = '900 28px "Noto Sans KR", sans-serif';
+                canvasCtx.textAlign = 'left';
+                canvasCtx.fillStyle = '#38bdf8';
+                canvasCtx.fillText(`⚔️ 점수 ${score}`, 20, 42);
+
+                canvasCtx.textAlign = 'right';
+                canvasCtx.fillStyle = timeLeft <= 10 ? '#fb7185' : '#facc15';
+                canvasCtx.fillText(`⏱️ ${Math.ceil(timeLeft)}초`, canvasElement.width - 20, 42);
+
+                if (isRage || isFreeze) {
+                    canvasCtx.textAlign = 'center';
+                    canvasCtx.font = '900 22px "Noto Sans KR", sans-serif';
+                    canvasCtx.fillStyle = isRage ? '#facc15' : '#38bdf8';
+                    canvasCtx.fillText(isRage ? '🌈 광폭화 검기 발동 중!' : '❄️ 타임 슬로우 발동 중!', canvasElement.width / 2, 40);
+                }
+                canvasCtx.restore();
+            }
+
+            canvasCtx.restore(); // screenShake 복원
+        }
+
+        function endNinjaGame() {
+            ninjaState = 'END';
+            throwObjects = [];
+            if (score > bestScore) {
+                bestScore = score;
+                saveBestScore(bestScore);
+            }
+            ninjaFinalScore.textContent = `수련 종료! 점수: ${score}점`;
+            ninjaBestScore.textContent = `최고 기록: ${bestScore}점`;
+            ninjaEndScreen.classList.remove('hidden');
+        }
+
+        startNinjaBtn.addEventListener('click', startNinjaGame);
+        restartNinjaBtn.addEventListener('click', startNinjaGame);
+
+        function createSplash(x, y, color, count) {
+            for (let i = 0; i < count; i++) {
+                const angle = Math.random() * Math.PI * 2;
+                const speed = 80 + Math.random() * 240;
+                splashParticles.push({
+                    x, y,
+                    vx: Math.cos(angle) * speed,
+                    vy: Math.sin(angle) * speed - 60,
+                    size: 4 + Math.random() * 5,
+                    color,
+                    alpha: 1
+                });
+            }
+        }
+
+        // ==========================================
+        // 6. [모드 2] AR 마법사 스튜디오 로직
+        // ==========================================
+        const AR_PROPS = ['👑', '🎩', '🦄', '🦋', '🌟', '🔥', '🌈', '🐱'];
+
+        // 마법 지팡이 속성 선택 버튼 이벤트
+        spellButtons.forEach((btn) => {
+            btn.addEventListener('click', () => {
+                currentSpell = btn.dataset.spell;
+                spellButtons.forEach((b) => {
+                    b.className = 'spell-btn px-3 py-1.5 rounded-xl text-xs sm:text-sm font-bold bg-slate-800 border border-slate-700 text-slate-300 cursor-pointer';
+                });
+                if (currentSpell === 'FIRE') {
+                    btn.className = 'spell-btn px-3 py-1.5 rounded-xl text-xs sm:text-sm font-bold bg-orange-500/30 border border-orange-400 text-orange-200 cursor-pointer';
+                } else if (currentSpell === 'ICE') {
+                    btn.className = 'spell-btn px-3 py-1.5 rounded-xl text-xs sm:text-sm font-bold bg-cyan-500/30 border border-cyan-400 text-cyan-200 cursor-pointer';
+                } else {
+                    btn.className = 'spell-btn px-3 py-1.5 rounded-xl text-xs sm:text-sm font-bold bg-fuchsia-500/30 border border-fuchsia-400 text-fuchsia-200 cursor-pointer';
+                }
+            });
+        });
+
+        clearMagicBtn.addEventListener('click', () => {
+            magicDrawings = [];
+            arStickers = [];
+            darkGhosts = [];
+            magicScore = 0;
+            spawnMagicOrbs();
+        });
+
+        // 화면에 터치 가능한 신비한 마법 구슬 3개 배치
+        function spawnMagicOrbs() {
+            magicOrbs = [];
+            const positions = [
+                { x: 140, y: 140 },
+                { x: 320, y: 110 },
+                { x: 500, y: 140 }
+            ];
+            positions.forEach((pos, idx) => {
+                magicOrbs.push({
+                    x: pos.x,
+                    y: pos.y,
+                    phase: idx * 1.5,
+                    propEmoji: AR_PROPS[Math.floor(Math.random() * AR_PROPS.length)]
+                });
+            });
+        }
+
+        function updateAndDrawMagic(now, deltaTime) {
+            // 신비로운 보랏빛 야간 필터
+            canvasCtx.fillStyle = 'rgba(30, 27, 75, 0.25)';
+            canvasCtx.fillRect(0, 0, canvasElement.width, canvasElement.height);
+
+            // 주기적으로 화면 가장자리에서 유령(👻/👾) 소환!
+            if (now >= nextGhostTime) {
+                const edge = Math.floor(Math.random() * 4);
+                let gx = 0, gy = 0;
+                if (edge === 0) { gx = Math.random() * 640; gy = -20; }
+                else if (edge === 1) { gx = 660; gy = Math.random() * 480; }
+                else if (edge === 2) { gx = Math.random() * 640; gy = 500; }
+                else { gx = -20; gy = Math.random() * 480; }
+
+                darkGhosts.push({
+                    x: gx,
+                    y: gy,
+                    speed: 65 + Math.random() * 45,
+                    emoji: Math.random() < 0.75 ? '👻' : '👾',
+                    wobble: Math.random() * 6
+                });
+                nextGhostTime = now + 1200 + Math.random() * 700;
+            }
+
+            // 1) 검지 손가락이 움직일 때마다 허공에 빛나는 마법 잉크 그리기 + 적 퇴치
+            if (fingerPos) {
+                const spellColor = currentSpell === 'FIRE' ? '#fb923c' : (currentSpell === 'ICE' ? '#38bdf8' : '#e879f9');
+                const spellEmoji = currentSpell === 'FIRE' ? '🔥' : (currentSpell === 'ICE' ? '❄️' : '✨');
+
+                magicDrawings.push({
+                    x: fingerPos.x,
+                    y: fingerPos.y,
+                    color: spellColor,
+                    life: 3.5
+                });
+
+                if (Math.random() < 0.6) {
+                    magicParticles.push({
+                        x: fingerPos.x + (Math.random() - 0.5) * 16,
+                        y: fingerPos.y + (Math.random() - 0.5) * 16,
+                        vy: -30 - Math.random() * 40,
+                        emoji: spellEmoji,
+                        alpha: 1
+                    });
+                }
+
+                // 마법 지팡이로 유령 터치 퇴치!
+                for (let i = darkGhosts.length - 1; i >= 0; i--) {
+                    const g = darkGhosts[i];
+                    if (Math.hypot(g.x - fingerPos.x, g.y - fingerPos.y) < 48) {
+                        magicScore += 1;
+                        playSound('SLICE');
+                        createSplash(g.x, g.y, spellColor, 18);
+                        floatingPopups.push({ x: g.x, y: g.y, text: `${spellEmoji} 정화! +1`, color: spellColor, alpha: 1 });
+                        darkGhosts.splice(i, 1);
+                    }
+                }
+
+                // 떠다니는 마법 구슬(🔮) 터치 판정 -> 궁극기 마법진 파동 + AR 스티커 소환!
+                for (let i = magicOrbs.length - 1; i >= 0; i--) {
+                    const orb = magicOrbs[i];
+                    if (Math.hypot(orb.x - fingerPos.x, orb.y - fingerPos.y) < 45) {
+                        playSound('MAGIC');
+                        createSplash(orb.x, orb.y, '#e879f9', 26);
+
+                        // 화면 전체 정화 파동 발동 (주변 유령 일망타진!)
+                        novaWave = { x: orb.x, y: orb.y, radius: 10, alpha: 1 };
+                        darkGhosts.forEach((g) => {
+                            magicScore += 1;
+                            createSplash(g.x, g.y, '#facc15', 12);
+                        });
+                        if (darkGhosts.length > 0) {
+                            floatingPopups.push({ x: 320, y: 240, text: `🔯 대마법 정화! +${darkGhosts.length}점!`, color: '#facc15', alpha: 1.2 });
+                            darkGhosts = [];
+                        }
+
+                        // 터치한 위치에 AR 스티커 소환!
+                        arStickers.push({
+                            x: orb.x,
+                            y: orb.y,
+                            emoji: orb.propEmoji,
+                            scale: 0.1
+                        });
+                        if (arStickers.length > 8) arStickers.shift();
+
+                        // 새로운 마법 구슬을 다른 위치에 재생성
+                        magicOrbs[i] = {
+                            x: 90 + Math.random() * (canvasElement.width - 180),
+                            y: 80 + Math.random() * 180,
+                            phase: Math.random() * 5,
+                            propEmoji: AR_PROPS[Math.floor(Math.random() * AR_PROPS.length)]
+                        };
+                    }
+                }
+            }
+
+            // 유령 이동 및 그리기
+            for (let i = darkGhosts.length - 1; i >= 0; i--) {
+                const g = darkGhosts[i];
+                const targetX = fingerPos ? fingerPos.x : 320;
+                const targetY = fingerPos ? fingerPos.y : 240;
+                const angle = Math.atan2(targetY - g.y, targetX - g.x);
+                g.x += Math.cos(angle) * g.speed * deltaTime;
+                g.y += Math.sin(angle) * g.speed * deltaTime + Math.sin(now / 180 + g.wobble) * 0.8;
+
+                canvasCtx.save();
+                canvasCtx.font = '46px sans-serif';
+                canvasCtx.textAlign = 'center';
+                canvasCtx.textBaseline = 'middle';
+                canvasCtx.fillText(g.emoji, g.x, g.y);
+                canvasCtx.restore();
+            }
+
+            // 대마법 정화 파동 그리기
+            if (novaWave) {
+                novaWave.radius += 750 * deltaTime;
+                novaWave.alpha -= 1.4 * deltaTime;
+                if (novaWave.alpha <= 0) {
+                    novaWave = null;
+                } else {
+                    canvasCtx.save();
+                    canvasCtx.beginPath();
+                    canvasCtx.arc(novaWave.x, novaWave.y, novaWave.radius, 0, Math.PI * 2);
+                    canvasCtx.lineWidth = 10;
+                    canvasCtx.strokeStyle = `rgba(232, 121, 249, ${novaWave.alpha})`;
+                    canvasCtx.stroke();
+                    canvasCtx.restore();
+                }
+            }
+
+            // 2) 허공에 그려진 마법의 빛 궤적 그리기
+            for (let i = magicDrawings.length - 1; i >= 0; i--) {
+                const pt = magicDrawings[i];
+                pt.life -= deltaTime;
+                if (pt.life <= 0) {
+                    magicDrawings.splice(i, 1);
+                    continue;
+                }
+                const alpha = Math.min(1, pt.life / 1.5);
+                canvasCtx.save();
+                canvasCtx.globalAlpha = alpha * 0.85;
+                canvasCtx.shadowBlur = 15;
+                canvasCtx.shadowColor = pt.color;
+                canvasCtx.fillStyle = pt.color;
+                canvasCtx.beginPath();
+                canvasCtx.arc(pt.x, pt.y, 7, 0, Math.PI * 2);
+                canvasCtx.fill();
+                canvasCtx.restore();
+            }
+
+            // 3) 소환된 AR 스티커 그리기
+            for (const st of arStickers) {
+                st.scale = Math.min(1, st.scale + 4 * deltaTime);
+                canvasCtx.save();
+                canvasCtx.translate(st.x, st.y);
+                canvasCtx.scale(st.scale, st.scale);
+                canvasCtx.font = '68px sans-serif';
+                canvasCtx.textAlign = 'center';
+                canvasCtx.textBaseline = 'middle';
+                canvasCtx.fillText(st.emoji, 0, 0);
+                canvasCtx.restore();
+            }
+
+            // 4) 터치 대기 중인 마법 구슬(🔮) 그리기
+            for (const orb of magicOrbs) {
+                const floatY = orb.y + Math.sin(now / 300 + orb.phase) * 8;
+                canvasCtx.save();
+                canvasCtx.font = '48px sans-serif';
+                canvasCtx.textAlign = 'center';
+                canvasCtx.textBaseline = 'middle';
+                canvasCtx.shadowBlur = 20;
+                canvasCtx.shadowColor = '#c084fc';
+                canvasCtx.fillText('🔮', orb.x, floatY);
+                canvasCtx.restore();
+            }
+
+            // 5) 흩날리는 마법 이모지 가루, 폭발 파티클, 점수 팝업 그리기
+            for (let i = magicParticles.length - 1; i >= 0; i--) {
+                const mp = magicParticles[i];
+                mp.y += mp.vy * deltaTime;
+                mp.alpha -= 1.4 * deltaTime;
+                if (mp.alpha <= 0) {
+                    magicParticles.splice(i, 1);
+                    continue;
+                }
+                canvasCtx.save();
+                canvasCtx.globalAlpha = mp.alpha;
+                canvasCtx.font = '20px sans-serif';
+                canvasCtx.fillText(mp.emoji, mp.x, mp.y);
+                canvasCtx.restore();
+            }
+
+            for (let i = splashParticles.length - 1; i >= 0; i--) {
+                const p = splashParticles[i];
+                p.x += p.vx * deltaTime;
+                p.y += p.vy * deltaTime;
+                p.alpha -= 1.6 * deltaTime;
+                if (p.alpha <= 0) {
+                    splashParticles.splice(i, 1);
+                    continue;
+                }
+                canvasCtx.save();
+                canvasCtx.globalAlpha = p.alpha;
+                canvasCtx.fillStyle = p.color;
+                canvasCtx.beginPath();
+                canvasCtx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+                canvasCtx.fill();
+                canvasCtx.restore();
+            }
+
+            for (let i = floatingPopups.length - 1; i >= 0; i--) {
+                const fp = floatingPopups[i];
+                fp.y -= 55 * deltaTime;
+                fp.alpha -= 1.2 * deltaTime;
+                if (fp.alpha <= 0) {
+                    floatingPopups.splice(i, 1);
+                    continue;
+                }
+                canvasCtx.save();
+                canvasCtx.globalAlpha = Math.min(1, fp.alpha);
+                canvasCtx.font = '900 24px "Noto Sans KR", sans-serif';
+                canvasCtx.textAlign = 'center';
+                canvasCtx.fillStyle = fp.color;
+                canvasCtx.fillText(fp.text, fp.x, fp.y);
+                canvasCtx.restore();
+            }
+
+            // 6) 상단 정화 점수 및 마법 지팡이 포인터 그리기
+            canvasCtx.save();
+            canvasCtx.font = '900 26px "Noto Sans KR", sans-serif';
+            canvasCtx.textAlign = 'left';
+            canvasCtx.fillStyle = '#e879f9';
+            canvasCtx.fillText(`🪄 정화 점수: ${magicScore}`, 20, 40);
+            canvasCtx.restore();
+
+            if (fingerPos) {
+                canvasCtx.save();
+                canvasCtx.font = '38px sans-serif';
+                canvasCtx.textAlign = 'center';
+                canvasCtx.textBaseline = 'middle';
+                canvasCtx.fillText('🪄', fingerPos.x + 10, fingerPos.y - 10);
+                canvasCtx.restore();
+            }
+        }
+
+        // ==========================================
+        // 7. MediaPipe 메인 루프 및 카메라 초기화
+        // ==========================================
+        function onResults(results) {
+            const now = performance.now();
+            const deltaTime = Math.min((now - lastFrameTime) / 1000, 0.1);
+            lastFrameTime = now;
+
+            if (!loadingBox.classList.contains('hidden')) {
+                loadingBox.classList.add('hidden');
+            }
+
+            canvasCtx.clearRect(0, 0, canvasElement.width, canvasElement.height);
+
+            // 거울 모드 좌우반전 카메라 영상 그리기
+            canvasCtx.save();
+            canvasCtx.translate(canvasElement.width, 0);
+            canvasCtx.scale(-1, 1);
+            canvasCtx.drawImage(results.image, 0, 0, canvasElement.width, canvasElement.height);
+            canvasCtx.restore();
+
+            // 검지 손가락 끝(8번) 좌표 및 이동 속도 계산
+            if (results.multiHandLandmarks && results.multiHandLandmarks.length > 0) {
+                const indexTip = results.multiHandLandmarks[0][8];
+                const x = (1 - indexTip.x) * canvasElement.width;
+                const y = indexTip.y * canvasElement.height;
+                fingerPos = { x, y };
+
+                if (prevFingerPos && deltaTime > 0) {
+                    const dist = Math.hypot(x - prevFingerPos.x, y - prevFingerPos.y);
+                    fingerSpeed = dist / deltaTime;
+                } else {
+                    fingerSpeed = 0;
+                }
+                prevFingerPos = { x, y };
+
+                bladeTrail.push({ x, y });
+                if (bladeTrail.length > 10) bladeTrail.shift();
+            } else {
+                fingerPos = null;
+                prevFingerPos = null;
+                fingerSpeed = 0;
+                if (bladeTrail.length > 0) bladeTrail.shift();
+            }
+
+            // 선택된 모드에 따라 화면 렌더링
+            if (appMode === 'NINJA') {
+                updateAndDrawNinja(now, deltaTime);
+            } else {
+                updateAndDrawMagic(now, deltaTime);
+            }
+        }
+
+        const hands = new Hands({
+            locateFile: (file) => `https://cdn.jsdelivr.net/npm/@mediapipe/hands@0.4.1675469240/${file}`
+        });
+
+        hands.setOptions({
+            maxNumHands: 1,
+            modelComplexity: 0,
+            minDetectionConfidence: 0.5,
+            minTrackingConfidence: 0.5
+        });
+
+        hands.onResults(onResults);
+
+        let camera = null;
+        async function startCamera() {
+            errorBox.classList.add('hidden');
+            loadingBox.classList.remove('hidden');
+
+            try {
+                if (videoElement.srcObject) {
+                    videoElement.srcObject.getTracks().forEach(t => t.stop());
+                    videoElement.srcObject = null;
+                }
+
+                camera = new Camera(videoElement, {
+                    onFrame: async () => {
+                        await hands.send({ image: videoElement });
+                    },
+                    width: 640,
+                    height: 480
+                });
+                await camera.start();
+            } catch (error) {
+                loadingBox.classList.add('hidden');
+                errorBox.classList.remove('hidden');
+                errorMessage.textContent = '카메라를 켤 수 없어요. 주소창의 자물쇠에서 카메라를 허용해 주세요';
+            }
+        }
+
+        retryBtn.addEventListener('click', startCamera);
+        startCamera();
+    </script>
+</body>
+</html>
