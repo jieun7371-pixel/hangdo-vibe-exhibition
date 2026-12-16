@@ -1,0 +1,1378 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <!-- 모바일이나 작은 화면에서도 비율이 깨지지 않게 설정해요 -->
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>아스키 아트 채집하기</title>
+
+  <!-- 화면 배치를 도와주는 Tailwind CSS를 불러와요 -->
+  <script src="https://cdn.tailwindcss.com"></script>
+
+  <!-- 2000년대 레트로 감성의 둥근모꼴(픽셀 폰트)을 불러와요 -->
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/projectnoonnu/noonfonts_six@1.2/DungGeunMo.woff" as="font" crossorigin />
+
+  <!-- MediaPipe 카메라 도구와 손 인식 AI 라이브러리를 불러와요 -->
+  <script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils@0.3.1675466862/camera_utils.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands@0.4.1675469240/hands.js"></script>
+
+  <style>
+    /* 2000년대 한국 웹사이트 느낌이 나도록 픽셀 글꼴(둥근모꼴)을 정의해요 */
+    @font-face {
+      font-family: 'DungGeunMo';
+      src: url('https://cdn.jsdelivr.net/gh/projectnoonnu/noonfonts_six@1.2/DungGeunMo.woff') format('woff');
+      font-weight: normal;
+      font-style: normal;
+    }
+
+    /* =====================================================================
+       [기본 모드 테마] 2000년대 윈도우 98/2000 바탕화면 느낌
+       ===================================================================== */
+    body {
+      font-family: 'DungGeunMo', 'Gulim', 'Dotum', 'Courier New', monospace;
+      background-color: #008080;
+      background-image:
+        linear-gradient(45deg, rgba(0, 0, 0, 0.12) 25%, transparent 25%),
+        linear-gradient(-45deg, rgba(0, 0, 0, 0.12) 25%, transparent 25%),
+        linear-gradient(45deg, transparent 75%, rgba(0, 0, 0, 0.12) 75%),
+        linear-gradient(-45deg, transparent 75%, rgba(0, 0, 0, 0.12) 75%);
+      background-size: 8px 8px;
+      background-position: 0 0, 0 4px, 4px -4px, -4px 0;
+      transition: background-color 0.4s ease;
+    }
+
+    /* 옛날 윈도우 창처럼 튀어나온 입체 테두리 */
+    .y2k-window {
+      background-color: #c0c0c0;
+      border-top: 3px solid #ffffff;
+      border-left: 3px solid #ffffff;
+      border-right: 3px solid #404040;
+      border-bottom: 3px solid #404040;
+      box-shadow: 4px 4px 0px #000000;
+    }
+
+    /* 옛날 윈도우 창 안쪽으로 움푹 들어간 테두리 */
+    .y2k-inset {
+      background-color: #ffffff;
+      border-top: 3px solid #404040;
+      border-left: 3px solid #404040;
+      border-right: 3px solid #ffffff;
+      border-bottom: 3px solid #ffffff;
+    }
+
+    /* 옛날 파란색 그라데이션 창 제목 표시줄 */
+    .y2k-titlebar {
+      background: linear-gradient(90deg, #000080 0%, #1084d0 100%);
+    }
+
+    /* 옛날 입체 버튼 스타일 (누르면 안으로 들어가요) */
+    .y2k-btn {
+      background-color: #c0c0c0;
+      color: #000000;
+      border-top: 3px solid #ffffff;
+      border-left: 3px solid #ffffff;
+      border-right: 3px solid #404040;
+      border-bottom: 3px solid #404040;
+      box-shadow: 1px 1px 0px #000000;
+    }
+
+    .y2k-btn:hover {
+      background-color: #d4d0c8;
+    }
+
+    .y2k-btn:active {
+      border-top: 3px solid #404040;
+      border-left: 3px solid #404040;
+      border-right: 3px solid #ffffff;
+      border-bottom: 3px solid #ffffff;
+      transform: translate(1px, 1px);
+    }
+
+    /* =====================================================================
+       [하드코어 모드 테마] 불타는 2000년대 지옥(HELL) 테마
+       ===================================================================== */
+    body.hell-theme {
+      background-color: #1a0000;
+      background-image:
+        radial-gradient(circle at 50% 100%, rgba(220, 38, 38, 0.45) 0%, transparent 65%),
+        linear-gradient(45deg, rgba(127, 29, 29, 0.35) 25%, transparent 25%),
+        linear-gradient(-45deg, rgba(127, 29, 29, 0.35) 25%, transparent 25%),
+        linear-gradient(45deg, transparent 75%, rgba(127, 29, 29, 0.35) 75%),
+        linear-gradient(-45deg, transparent 75%, rgba(127, 29, 29, 0.35) 75%);
+      background-size: 100% 100%, 10px 10px, 10px 10px, 10px 10px, 10px 10px;
+    }
+
+    body.hell-theme .y2k-window {
+      background-color: #240707;
+      border-top: 3px solid #ef4444;
+      border-left: 3px solid #ef4444;
+      border-right: 3px solid #450a0a;
+      border-bottom: 3px solid #450a0a;
+      box-shadow: 0 0 24px rgba(239, 68, 68, 0.55), 5px 5px 0px #000000;
+      color: #fecaca;
+    }
+
+    body.hell-theme .y2k-inset {
+      background-color: #120303;
+      border-top: 3px solid #450a0a;
+      border-left: 3px solid #450a0a;
+      border-right: 3px solid #b91c1c;
+      border-bottom: 3px solid #b91c1c;
+      color: #fca5a5;
+    }
+
+    body.hell-theme .y2k-titlebar {
+      background: linear-gradient(90deg, #450a0a 0%, #b91c1c 50%, #ea580c 100%);
+    }
+
+    body.hell-theme .y2k-btn {
+      background-color: #7f1d1d;
+      color: #fef08a;
+      border-top: 3px solid #f87171;
+      border-left: 3px solid #f87171;
+      border-right: 3px solid #2b0505;
+      border-bottom: 3px solid #2b0505;
+    }
+
+    body.hell-theme .y2k-btn:hover {
+      background-color: #991b1b;
+    }
+
+    /* 지옥 모드 캔버스 테두리 붉은 불길 효과 */
+    .hell-vignette {
+      box-shadow: inset 0 0 45px rgba(220, 38, 38, 0.75);
+      pointer-events: none;
+    }
+
+    /* 2000년대 홈페이지 전광판처럼 글자가 옆으로 흘러가는 애니메이션 */
+    @keyframes retro-marquee {
+      0% { transform: translateX(100%); }
+      100% { transform: translateX(-100%); }
+    }
+
+    .y2k-marquee-text {
+      display: inline-block;
+      white-space: nowrap;
+      animation: retro-marquee 14s linear infinite;
+    }
+
+    /* 저화질 브라운관(CRT) 모니터 느낌의 가로 줄무늬 효과 */
+    .crt-scanlines {
+      background: repeating-linear-gradient(
+        to bottom,
+        rgba(0, 0, 0, 0) 0px,
+        rgba(0, 0, 0, 0) 2px,
+        rgba(0, 0, 0, 0.18) 3px,
+        rgba(0, 0, 0, 0.18) 4px
+      );
+      pointer-events: none;
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col items-center justify-center p-3 sm:p-5 select-none">
+
+  <!-- 2000년대 윈도우 창 스타일의 메인 프레임 -->
+  <main class="w-full max-w-2xl y2k-window p-1.5">
+
+    <!-- 상단 프로그램 제목 표시줄 -->
+    <div class="y2k-titlebar px-2.5 py-1.5 flex items-center justify-between text-white mb-1.5">
+      <div class="flex items-center gap-2 font-bold text-sm sm:text-base tracking-wide">
+        <span id="exe-badge" class="bg-yellow-300 text-black px-1 text-xs border border-black">EXE</span>
+        <h1 id="window-title">아스키 아트 채집하기 v2.000</h1>
+      </div>
+      <!-- 옛날 윈도우 창 오른쪽 [ _ ] [ □ ] [ X ] 장식 버튼 -->
+      <div class="flex items-center gap-1 text-xs font-bold text-black">
+        <span class="y2k-btn px-1.5 py-0.5 leading-none">_</span>
+        <span class="y2k-btn px-1.5 py-0.5 leading-none">□</span>
+        <span class="y2k-btn px-1.5 py-0.5 leading-none">X</span>
+      </div>
+    </div>
+
+    <!-- 2000년대 감성 전광판(Marquee) 안내 줄 -->
+    <div id="marquee-box" class="bg-black text-lime-400 border-2 border-gray-600 px-2 py-1 mb-2 overflow-hidden text-xs sm:text-sm">
+      <div id="marquee-text" class="y2k-marquee-text">
+        ★☆★ 어서오세요!! [아스키 아트 채집하기] 홈페이지입니다~ 긍정 아스키 아트(+1~+3점)를 잡고, 일반 텍스트(-10점)는 피하세요!! ★☆★
+      </div>
+    </div>
+
+    <!-- 상태 안내 메시지 창 -->
+    <div class="y2k-inset px-3 py-1.5 mb-2 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1 text-xs sm:text-sm text-black">
+      <p id="status-text">
+        [시스템] 카메라와 손 인식 AI를 불러오는 중입니다...
+      </p>
+      <span id="mode-badge" class="text-blue-800 font-bold shrink-0">
+        [MODE: LOW-RES Y2K]
+      </span>
+    </div>
+
+    <!-- 카메라 권한이 없거나 오류났을 때 보여줄 안내 상자 (평소엔 숨겨둬요) -->
+    <div
+      id="error-box"
+      class="hidden w-full bg-red-700 text-yellow-200 border-2 border-black font-bold px-4 py-3 mb-2 text-sm sm:text-base text-center"
+      role="alert"
+    >
+      ⚠ 카메라를 켤 수 없어요. 주소창의 자물쇠에서 카메라를 허용해 주세요
+    </div>
+
+    <!-- 웹캠 원본 영상을 받아오는 비디오 태그 (캔버스에 그릴 용도라 숨겨둬요) -->
+    <video id="webcam" class="hidden" playsinline></video>
+
+    <!-- 게임 캔버스와 시작/종료 화면을 겹쳐서 보여주는 영역 (가로 640, 세로 480 비율) -->
+    <div class="relative w-full max-w-[640px] mx-auto y2k-inset overflow-hidden bg-black">
+      <!-- 거울 영상, 떨어지는 아스키 아트, 노란 점, 점수/시간을 그릴 캔버스 -->
+      <canvas
+        id="output_canvas"
+        width="640"
+        height="480"
+        class="w-full h-auto block"
+      ></canvas>
+
+      <!-- 저화질 레트로 느낌을 더해 주는 브라운관 주사선 오버레이 -->
+      <div class="crt-scanlines absolute inset-0"></div>
+
+      <!-- 하드코어 모드일 때만 켜지는 지옥 불길 테두리 오버레이 -->
+      <div id="hell-canvas-overlay" class="hidden hell-vignette absolute inset-0"></div>
+
+      <!-- [시작 화면] 처음 접속했을 때 보이는 2000년대 팝업창 -->
+      <div
+        id="start-screen"
+        class="absolute inset-0 bg-black/65 flex items-center justify-center p-4"
+      >
+        <div class="y2k-window w-full max-w-md p-1 text-center">
+          <div class="y2k-titlebar px-2 py-1 text-left text-white text-xs sm:text-sm font-bold flex justify-between">
+            <span>▶ 시작하기 - 아스키_아트_채집.exe</span>
+            <span>[?]</span>
+          </div>
+
+          <div class="p-4 sm:p-5 text-black flex flex-col items-center">
+            <h2 class="text-2xl sm:text-3xl font-bold text-blue-900 mb-2 tracking-tight">
+              ★ 아스키 아트 채집하기 ★
+            </h2>
+
+            <!-- 점수 규칙 안내 표 -->
+            <div class="y2k-inset w-full p-2.5 mb-3 text-left text-xs sm:text-sm space-y-1 bg-gray-100">
+              <p class="text-emerald-700 font-bold">● 긍정 표정 (●'◡'●), :-) 등 ➔ +1 ~ +3점</p>
+              <p class="text-slate-600 font-bold">● 우울 표정 (´；ω；`), (T_T) 등 ➔ 0점</p>
+              <p class="text-orange-700 font-bold">● 부정 표정 （︶^︶）, (╬ಠ益ಠ) 등 ➔ -1 ~ -3점</p>
+              <p class="text-red-700 font-bold">● 일반 텍스트 [바이러스], [스팸] 등 ➔ -10점!</p>
+            </div>
+
+            <!-- 시작 버튼 위에 배치한 조그마한 '하드코어 시작' 버튼 -->
+            <button
+              id="hardcore-btn"
+              type="button"
+              class="mb-2 px-3 py-1 text-xs font-bold bg-red-900 text-yellow-200 border-2 border-red-500 hover:bg-red-800 active:translate-y-0.5 cursor-pointer shadow-sm"
+              title="지옥 테마 + 무한 시간 생존 + 회색 위장 + 텍스트 접촉 시 즉사!"
+            >
+              🔥 하드코어 시작
+            </button>
+
+            <!-- 기본 모드 시작 버튼 -->
+            <button
+              id="start-btn"
+              type="button"
+              class="y2k-btn font-bold text-lg sm:text-xl px-10 py-2.5 cursor-pointer bg-yellow-300 hover:bg-yellow-200"
+            >
+              ▶ 시작
+            </button>
+
+            <!-- 시작 버튼 아래 작고 희미한 안내 문구 -->
+            <p class="mt-2.5 text-[11px] sm:text-xs text-gray-500 opacity-75">
+              손가락 인식이 되지 않는다면 게임이 일시중지가 될 수 있습니다.
+            </p>
+          </div>
+        </div>
+      </div>
+
+      <!-- [종료 화면] 게임이 끝나면 나타나는 2000년대 결과 팝업창 -->
+      <div
+        id="end-screen"
+        class="hidden absolute inset-0 bg-black/75 flex items-center justify-center p-4"
+      >
+        <div class="y2k-window w-full max-w-md p-1 text-center">
+          <div class="y2k-titlebar px-2 py-1 text-left text-white text-xs sm:text-sm font-bold flex justify-between">
+            <span id="end-titlebar-text">■ 채집 결과 보고서</span>
+            <span>[OK]</span>
+          </div>
+
+          <div id="end-screen-body" class="p-4 sm:p-5 text-black flex flex-col items-center">
+            <p id="end-reason-text" class="text-xs sm:text-sm text-blue-900 font-bold mb-1">
+              [TIME OVER] 30초 채집이 완료되었습니다!
+            </p>
+
+            <h2 class="text-2xl sm:text-4xl font-bold mb-1">
+              끝! 내 점수: <span id="final-score" class="text-red-600">0</span>
+            </h2>
+
+            <!-- 하드코어 모드일 때만 보여주는 총 생존 시간 -->
+            <p id="survival-time-text" class="hidden text-sm sm:text-base font-bold text-orange-400 mb-2">
+              지옥 생존 시간: 0.0초
+            </p>
+
+            <!-- 최고 점수 및 신기록 안내 영역 -->
+            <div id="best-score-box" class="y2k-inset w-full py-2 px-4 mb-4 flex flex-col items-center gap-1 bg-yellow-50">
+              <p id="best-score-label" class="text-base sm:text-xl font-bold text-blue-900">
+                최고 점수: <span id="best-score" class="text-emerald-700">0</span>
+              </p>
+              <p
+                id="new-record-badge"
+                class="hidden text-sm sm:text-base font-bold text-red-600 bg-yellow-300 border border-black px-3 py-0.5 animate-bounce"
+              >
+                🎉 신기록!
+              </p>
+            </div>
+
+            <div class="flex flex-wrap items-center justify-center gap-2">
+              <button
+                id="restart-btn"
+                type="button"
+                class="y2k-btn font-bold text-base sm:text-lg px-6 py-2 cursor-pointer bg-yellow-300 hover:bg-yellow-200"
+              >
+                ↻ 다시 하기
+              </button>
+
+              <!-- 하드코어 모드에서 기본 모드로 돌아갈 수 있는 버튼 -->
+              <button
+                id="normal-return-btn"
+                type="button"
+                class="hidden y2k-btn font-bold text-xs sm:text-sm px-4 py-2 cursor-pointer"
+              >
+                기본 모드로 돌아가기
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 하단 2000년대 상태 표시줄 (방문자 카운터 포함) -->
+    <div class="mt-2 flex items-center justify-between text-xs text-black px-1">
+      <span id="footer-hint" class="y2k-inset px-2 py-0.5">검지 끝 노란 점으로 아스키 아트를 터치하세요!</span>
+      <span id="visitor-counter" class="y2k-inset px-2 py-0.5 font-bold text-blue-900">방문자수: 002000</span>
+    </div>
+  </main>
+
+  <script>
+    // =====================================================================
+    // [1] 게임 설정값 모음 (나중에 이 값들만 바꾸면 게임 규칙이 바로 바뀌어요!)
+    // =====================================================================
+
+    // 1) 긍정적인 표정 아스키 아트 목록
+    //    - 기본 모드: +1 ~ +3점 / 하드코어 모드: +1초 (약간만 환한 회색)
+    const POSITIVE_ARTS = [
+      "(●'◡'●)",
+      ":-)",
+      "(^▽^)",
+      "(*^▽^*)",
+      "(≧▽≦)",
+      "(o^▽^o)",
+      "＼(^o^)／",
+      "(✿◠‿◠)",
+      "(•̀ᴗ•́)و",
+      "(★‿★)",
+      "(=^･ω･^=)",
+      "(づ｡◕‿‿◕｡)づ"
+    ];
+
+    // 2) 우울하고 긍정적이지 않은 표정 아스키 아트 목록
+    //    - 기본 모드: 0점 / 하드코어 모드: -1초 (조금만 짙은 회색)
+    const GLOOMY_ARTS = [
+      "(´；ω；`)",
+      "(T_T)",
+      "(；′⌒`)",
+      "(._.)",
+      "(´-ω-`)",
+      "(╯_╰)",
+      "(╥_╥)",
+      "(；一_一)",
+      "(｡•́︿•̀｡)",
+      "(´･_･`)"
+    ];
+
+    // 3) 부정적인 표정 아스키 아트 목록
+    //    - 기본 모드: -1 ~ -3점 / 하드코어 모드: -3초 (조금 더 짙은 회색)
+    const NEGATIVE_ARTS = [
+      "（︶^︶）",
+      "(╬ಠ益ಠ)",
+      "(ง •̀_•́)ง",
+      "(ノ｀Д´)ノ",
+      "(ಠ_ಠ)",
+      "(◣_◢)",
+      "(>_<)",
+      "(¬_¬)",
+      "(╯°□°）╯",
+      "(；￣Д￣)"
+    ];
+
+    // 4) 아스키 아트가 아닌 일반(페이크) 텍스트 목록
+    //    - 기본 모드: -10점 / 하드코어 모드: 닿으면 즉시 사망!
+    const PLAIN_TEXTS = [
+      "스팸메일",
+      "바이러스",
+      "오류404",
+      "광고배너",
+      "악성코드",
+      "버그발생",
+      "깨진글자",
+      "시스템오류"
+    ];
+
+    const GAME_TIME = 30;             // 기본 모드 제한시간 (초 단위)
+    const HARDCORE_START_TIME = 15;   // 하드코어 모드 시작 제한시간 (초 단위, 무한 생존)
+    const HAND_LOST_TIMEOUT_MS = 5000;// 손가락이 연속으로 안 보일 때 시작 화면으로 복귀하는 시간 (5초 = 5000ms)
+    const SPAWN = 320;                // 새 아이템이 떨어지는 시간 간격 (밀리초: 320 = 0.32초)
+    const SPEED = 7.5;                // 처음 아이템이 아래로 떨어지는 기본 속도
+    const MAX_SPEED_MULTIPLIER = 1.8; // 기본 모드 30초 끝 무렵 최대 속도 배율
+
+    // 하드코어 모드 전용 세부 설정
+    const HARDCORE_ZIGZAG_CHANCE = 0.45; // 하드코어에서 지그재그로 떨어질 확률 (45%)
+    const HARDCORE_MIN_SPEED_MUL = 0.65; // 하드코어 개별 아이템 최소 속도 배율
+    const HARDCORE_MAX_SPEED_MUL = 1.65; // 하드코어 개별 아이템 최대 속도 배율
+
+    // 새로 떨어지는 아이템의 종류별 등장 확률 (합계 1.0 = 100%)
+    const TEXT_CHANCE = 0.14;         // 14% 확률로 일반(페이크) 텍스트 등장
+    const NEGATIVE_CHANCE = 0.20;     // 20% 확률로 부정적 아스키 아트 등장
+    const GLOOMY_CHANCE = 0.18;       // 18% 확률로 우울한 아스키 아트 등장
+                                      // 나머지 48% 확률로 긍정적 아스키 아트 등장!
+
+    const CATCH_DISTANCE = 48;        // 검지 끝 점과 아이템이 닿았다고 인정하는 거리 (픽셀)
+    const BEST_SCORE_KEY = 'ascii_collector_best_score';
+    const HARDCORE_BEST_KEY = 'ascii_collector_hardcore_best';
+
+    // =====================================================================
+    // [2] HTML 요소 및 게임 상태 변수 준비
+    // =====================================================================
+    const videoElement = document.getElementById('webcam');
+    const canvasElement = document.getElementById('output_canvas');
+    const canvasCtx = canvasElement.getContext('2d');
+
+    const errorBox = document.getElementById('error-box');
+    const statusText = document.getElementById('status-text');
+    const windowTitle = document.getElementById('window-title');
+    const exeBadge = document.getElementById('exe-badge');
+    const marqueeBox = document.getElementById('marquee-box');
+    const marqueeText = document.getElementById('marquee-text');
+    const modeBadge = document.getElementById('mode-badge');
+    const hellCanvasOverlay = document.getElementById('hell-canvas-overlay');
+    const footerHint = document.getElementById('footer-hint');
+    const visitorCounter = document.getElementById('visitor-counter');
+
+    const startScreen = document.getElementById('start-screen');
+    const endScreen = document.getElementById('end-screen');
+    const endTitlebarText = document.getElementById('end-titlebar-text');
+    const endScreenBody = document.getElementById('end-screen-body');
+    const endReasonText = document.getElementById('end-reason-text');
+    const finalScoreText = document.getElementById('final-score');
+    const survivalTimeText = document.getElementById('survival-time-text');
+    const bestScoreBox = document.getElementById('best-score-box');
+    const bestScoreLabel = document.getElementById('best-score-label');
+    const bestScoreText = document.getElementById('best-score');
+    const newRecordBadge = document.getElementById('new-record-badge');
+
+    const startBtn = document.getElementById('start-btn');
+    const hardcoreBtn = document.getElementById('hardcore-btn');
+    const restartBtn = document.getElementById('restart-btn');
+    const normalReturnBtn = document.getElementById('normal-return-btn');
+
+    // 게임의 현재 상태 ('START': 시작 전, 'PLAYING': 게임 중, 'END': 게임 끝)
+    let gameState = 'START';
+    // 현재 모드 ('NORMAL': 기본 모드, 'HARDCORE': 하드코어 지옥 모드)
+    let gameMode = 'NORMAL';
+    let isCameraReady = false;
+
+    let score = 0;                   // 현재 점수
+    let items = [];                  // 화면 위에서 떨어지는 아스키 아트 / 텍스트 목록
+    let popups = [];                 // 떠오르는 점수/시간 글자 효과 목록
+    let elapsedPlayMs = 0;           // 손가락이 인식되어 실제로 플레이한 누적 시간 (밀리초)
+    let handLostMs = 0;              // 손가락이 연속으로 인식되지 않은 누적 시간 (밀리초)
+    let hardcoreRemainingTime = 0;   // 하드코어 모드 남은 생존 시간 (초 단위)
+    let lastFrameTime = 0;           // 직전 프레임이 실행된 시각
+    let lastSpawnTime = 0;           // 마지막으로 아이템을 만든 시각
+
+    // 외부 소리 파일 없이 브라우저에서 직접 비프음을 만들기 위한 오디오 도구예요.
+    let audioCtx = null;
+
+    // =====================================================================
+    // [3] 테마 전환 (기본 Y2K 모드 <-> 지옥 하드코어 모드)
+    // =====================================================================
+    function applyTheme(mode) {
+      if (mode === 'HARDCORE') {
+        document.body.classList.add('hell-theme');
+        hellCanvasOverlay.classList.remove('hidden');
+
+        windowTitle.textContent = '🔥 아스키 아트 채집하기 v6.66 [HELL]';
+        exeBadge.textContent = 'HELL';
+        exeBadge.className = 'bg-red-600 text-yellow-200 px-1 text-xs border border-yellow-300';
+
+        marqueeBox.className = 'bg-red-950 text-amber-300 border-2 border-red-600 px-2 py-1 mb-2 overflow-hidden text-xs sm:text-sm';
+        marqueeText.textContent =
+          '☠️ 경고!! [지옥 하드코어 모드] 가동 중!! 일반 텍스트 접촉 시 즉사!! 미세하게 다른 회색 아스키 아트를 구별해 시간을 버티세요!! ☠️';
+
+        modeBadge.textContent = '[MODE: HELL HARDCORE]';
+        modeBadge.className = 'text-red-500 font-bold shrink-0';
+
+        footerHint.textContent = '☠️ 회색 아스키 아트를 구별하세요! 일반 텍스트 = 즉사!';
+        visitorCounter.textContent = '방문자수: 006666';
+        visitorCounter.className = 'y2k-inset px-2 py-0.5 font-bold text-red-500';
+      } else {
+        document.body.classList.remove('hell-theme');
+        hellCanvasOverlay.classList.add('hidden');
+
+        windowTitle.textContent = '아스키 아트 채집하기 v2.000';
+        exeBadge.textContent = 'EXE';
+        exeBadge.className = 'bg-yellow-300 text-black px-1 text-xs border border-black';
+
+        marqueeBox.className = 'bg-black text-lime-400 border-2 border-gray-600 px-2 py-1 mb-2 overflow-hidden text-xs sm:text-sm';
+        marqueeText.textContent =
+          '★☆★ 어서오세요!! [아스키 아트 채집하기] 홈페이지입니다~ 긍정 아스키 아트(+1~+3점)를 잡고, 일반 텍스트(-10점)는 피하세요!! ★☆★';
+
+        modeBadge.textContent = '[MODE: LOW-RES Y2K]';
+        modeBadge.className = 'text-blue-800 font-bold shrink-0';
+
+        footerHint.textContent = '검지 끝 노란 점으로 아스키 아트를 터치하세요!';
+        visitorCounter.textContent = '방문자수: 002000';
+        visitorCounter.className = 'y2k-inset px-2 py-0.5 font-bold text-blue-900';
+      }
+    }
+
+    // =====================================================================
+    // [4] 효과음(Web Audio API) 및 최고 점수 저장(localStorage) 도우미 함수
+    // =====================================================================
+    function initAudio() {
+      try {
+        if (!audioCtx) {
+          const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+          if (AudioContextClass) {
+            audioCtx = new AudioContextClass();
+          }
+        }
+        if (audioCtx && audioCtx.state === 'suspended') {
+          audioCtx.resume();
+        }
+      } catch (err) {
+        console.warn('오디오 준비 중 문제가 생겼어요:', err);
+      }
+    }
+
+    function playBeep(type) {
+      try {
+        initAudio();
+        if (!audioCtx) return;
+
+        const now = audioCtx.currentTime;
+        const oscillator = audioCtx.createOscillator();
+        const gainNode = audioCtx.createGain();
+
+        if (type === 'positive') {
+          oscillator.type = 'square';
+          oscillator.frequency.setValueAtTime(880, now);
+          oscillator.frequency.exponentialRampToValueAtTime(1320, now + 0.12);
+          gainNode.gain.setValueAtTime(0.18, now);
+          gainNode.gain.exponentialRampToValueAtTime(0.001, now + 0.15);
+          oscillator.connect(gainNode);
+          gainNode.connect(audioCtx.destination);
+          oscillator.start(now);
+          oscillator.stop(now + 0.15);
+        } else if (type === 'gloomy') {
+          oscillator.type = 'sine';
+          oscillator.frequency.setValueAtTime(380, now);
+          oscillator.frequency.linearRampToValueAtTime(330, now + 0.15);
+          gainNode.gain.setValueAtTime(0.2, now);
+          gainNode.gain.exponentialRampToValueAtTime(0.001, now + 0.16);
+          oscillator.connect(gainNode);
+          gainNode.connect(audioCtx.destination);
+          oscillator.start(now);
+          oscillator.stop(now + 0.16);
+        } else if (type === 'negative') {
+          oscillator.type = 'sawtooth';
+          oscillator.frequency.setValueAtTime(210, now);
+          oscillator.frequency.exponentialRampToValueAtTime(130, now + 0.2);
+          gainNode.gain.setValueAtTime(0.22, now);
+          gainNode.gain.exponentialRampToValueAtTime(0.001, now + 0.22);
+          oscillator.connect(gainNode);
+          gainNode.connect(audioCtx.destination);
+          oscillator.start(now);
+          oscillator.stop(now + 0.22);
+        } else if (type === 'death') {
+          // 하드코어 즉사 시 무거운 지옥 에러음
+          oscillator.type = 'sawtooth';
+          oscillator.frequency.setValueAtTime(180, now);
+          oscillator.frequency.exponentialRampToValueAtTime(42, now + 0.55);
+          gainNode.gain.setValueAtTime(0.32, now);
+          gainNode.gain.exponentialRampToValueAtTime(0.001, now + 0.6);
+          oscillator.connect(gainNode);
+          gainNode.connect(audioCtx.destination);
+          oscillator.start(now);
+          oscillator.stop(now + 0.6);
+        } else {
+          // 기본 모드 일반 텍스트(-10점) 에러음
+          oscillator.type = 'sawtooth';
+          oscillator.frequency.setValueAtTime(140, now);
+          oscillator.frequency.exponentialRampToValueAtTime(75, now + 0.32);
+          gainNode.gain.setValueAtTime(0.28, now);
+          gainNode.gain.exponentialRampToValueAtTime(0.001, now + 0.35);
+          oscillator.connect(gainNode);
+          gainNode.connect(audioCtx.destination);
+          oscillator.start(now);
+          oscillator.stop(now + 0.35);
+        }
+      } catch (err) {
+        console.warn('효과음 재생 실패:', err);
+      }
+    }
+
+    function loadBestScore(storageKey) {
+      try {
+        const saved = localStorage.getItem(storageKey);
+        if (saved !== null && !isNaN(Number(saved))) {
+          return Number(saved);
+        }
+      } catch (err) {
+        console.warn('최고 점수 불러오기 실패:', err);
+      }
+      return 0;
+    }
+
+    function saveBestScore(storageKey, newBest) {
+      try {
+        localStorage.setItem(storageKey, String(newBest));
+      } catch (err) {
+        console.warn('최고 점수 저장 실패:', err);
+      }
+    }
+
+    // =====================================================================
+    // [5] 게임 진행(시작, 종료, 아이템 생성, 그리기) 함수들
+    // =====================================================================
+    function showCameraError() {
+      errorBox.classList.remove('hidden');
+      statusText.textContent = '[오류] 카메라 연결에 실패했습니다.';
+    }
+
+    function pickRandom(list) {
+      const index = Math.floor(Math.random() * list.length);
+      return list[index];
+    }
+
+    // 선택한 모드('NORMAL' 또는 'HARDCORE')로 게임을 시작하는 함수예요.
+    function startGame(selectedMode = 'NORMAL') {
+      initAudio();
+
+      gameMode = selectedMode;
+      applyTheme(gameMode);
+
+      const now = Date.now();
+      score = 0;
+      items = [];
+      popups = [];
+      elapsedPlayMs = 0;
+      handLostMs = 0;
+      lastFrameTime = now;
+      lastSpawnTime = now;
+      gameState = 'PLAYING';
+
+      if (gameMode === 'HARDCORE') {
+        hardcoreRemainingTime = HARDCORE_START_TIME;
+        statusText.textContent = '🔥 [지옥 모드] 긍정 아스키 아트(+1초)로 버티고 일반 텍스트를 피하세요!';
+      } else {
+        hardcoreRemainingTime = 0;
+        statusText.textContent = '[채집중] 검지 끝으로 긍정 아스키 아트를 모으세요!';
+      }
+
+      startScreen.classList.add('hidden');
+      endScreen.classList.add('hidden');
+    }
+
+    // 처음 시작 화면으로 돌아가 기본 테마를 복구하는 함수예요.
+    function returnToNormalStart() {
+      gameMode = 'NORMAL';
+      gameState = 'START';
+      items = [];
+      popups = [];
+      handLostMs = 0;
+      applyTheme('NORMAL');
+      endScreen.classList.add('hidden');
+      startScreen.classList.remove('hidden');
+      statusText.textContent = '[준비완료] [시작] 버튼을 눌러 채집을 시작하세요!';
+    }
+
+    // 게임이 끝났을 때 결과 화면을 구성해 보여주는 함수예요.
+    function endGame(deathReason = 'TIME_OVER') {
+      gameState = 'END';
+      items = [];
+      handLostMs = 0;
+
+      const isHardcore = (gameMode === 'HARDCORE');
+      const storageKey = isHardcore ? HARDCORE_BEST_KEY : BEST_SCORE_KEY;
+
+      let bestScore = loadBestScore(storageKey);
+      let isNewRecord = false;
+
+      if (score > bestScore) {
+        bestScore = score;
+        isNewRecord = true;
+        saveBestScore(storageKey, bestScore);
+      }
+
+      finalScoreText.textContent = score;
+      bestScoreText.textContent = bestScore;
+
+      if (isNewRecord) {
+        newRecordBadge.classList.remove('hidden');
+      } else {
+        newRecordBadge.classList.add('hidden');
+      }
+
+      if (isHardcore) {
+        endTitlebarText.textContent = '☠️ 지옥 생존 결과 보고서';
+        endScreenBody.className = 'p-4 sm:p-5 text-red-100 flex flex-col items-center';
+        bestScoreBox.className = 'y2k-inset w-full py-2 px-4 mb-4 flex flex-col items-center gap-1';
+        bestScoreLabel.innerHTML = `하드코어 최고 점수: <span id="best-score" class="text-yellow-300">${bestScore}</span>`;
+
+        if (deathReason === 'TEXT_DEATH') {
+          endReasonText.textContent = '💀 치명적 오류! 일반 텍스트에 닿아 즉사했습니다!';
+          endReasonText.className = 'text-xs sm:text-sm text-yellow-300 font-bold mb-1';
+        } else {
+          endReasonText.textContent = '🔥 지옥의 제한 시간이 모두 소진되었습니다!';
+          endReasonText.className = 'text-xs sm:text-sm text-red-400 font-bold mb-1';
+        }
+
+        const survivedSec = (elapsedPlayMs / 1000).toFixed(1);
+        survivalTimeText.textContent = `지옥 생존 시간: ${survivedSec}초`;
+        survivalTimeText.classList.remove('hidden');
+
+        restartBtn.textContent = '🔥 하드코어 다시 하기';
+        normalReturnBtn.classList.remove('hidden');
+        statusText.textContent = '☠️ [사망] 지옥에서 탈락했습니다. 다시 도전하시겠습니까?';
+      } else {
+        endTitlebarText.textContent = '■ 채집 결과 보고서';
+        endScreenBody.className = 'p-4 sm:p-5 text-black flex flex-col items-center';
+        bestScoreBox.className = 'y2k-inset w-full py-2 px-4 mb-4 flex flex-col items-center gap-1 bg-yellow-50';
+        bestScoreLabel.innerHTML = `최고 점수: <span id="best-score" class="text-emerald-700">${bestScore}</span>`;
+
+        endReasonText.textContent = '[TIME OVER] 30초 채집이 완료되었습니다!';
+        endReasonText.className = 'text-xs sm:text-sm text-blue-900 font-bold mb-1';
+
+        survivalTimeText.classList.add('hidden');
+        restartBtn.textContent = '↻ 다시 하기';
+        normalReturnBtn.classList.add('hidden');
+        statusText.textContent = '[완료] 채집이 끝났습니다! 다시 도전해 보세요.';
+      }
+
+      endScreen.classList.remove('hidden');
+    }
+
+    // 새 아이템을 위쪽에 생성하는 함수예요.
+    function spawnItem() {
+      const randomX = Math.random() * (canvasElement.width - 140) + 70;
+      const roll = Math.random();
+
+      let type = 'positive';
+      let label = '';
+
+      if (roll < TEXT_CHANCE) {
+        type = 'text';
+        label = pickRandom(PLAIN_TEXTS);
+      } else if (roll < TEXT_CHANCE + NEGATIVE_CHANCE) {
+        type = 'negative';
+        label = pickRandom(NEGATIVE_ARTS);
+      } else if (roll < TEXT_CHANCE + NEGATIVE_CHANCE + GLOOMY_CHANCE) {
+        type = 'gloomy';
+        label = pickRandom(GLOOMY_ARTS);
+      } else {
+        type = 'positive';
+        label = pickRandom(POSITIVE_ARTS);
+      }
+
+      // 하드코어 모드에서는 개별 낙하 속도가 제각각이고, 가끔씩 지그재그로 움직여요!
+      const isHardcore = (gameMode === 'HARDCORE');
+      const speedMultiplier = isHardcore
+        ? HARDCORE_MIN_SPEED_MUL + Math.random() * (HARDCORE_MAX_SPEED_MUL - HARDCORE_MIN_SPEED_MUL)
+        : 1.0;
+
+      const isZigzag = isHardcore && (Math.random() < HARDCORE_ZIGZAG_CHANCE);
+      const zigzagDir = Math.random() < 0.5 ? -1 : 1;
+      const zigzagSpeed = 3.2 + Math.random() * 2.5; // 좌우 지그재그 이동 속도
+
+      items.push({
+        x: randomX,
+        y: -20,
+        type: type,
+        label: label,
+        speedMultiplier: speedMultiplier,
+        isZigzag: isZigzag,
+        zigzagVx: zigzagDir * zigzagSpeed,
+        zigzagTimer: 0,
+        zigzagTurnInterval: 260 + Math.random() * 240 // 0.26~0.5초마다 지그재그 방향 전환!
+      });
+    }
+
+    // 점수를 얻거나 잃었을 때 그 자리에 글자가 잠깐 떠올랐다 사라지게 하는 함수예요.
+    function addScorePopup(x, y, text, color) {
+      popups.push({
+        x: x,
+        y: y,
+        text: text,
+        color: color,
+        createdAt: Date.now()
+      });
+    }
+
+    // 떨어지는 아스키 아트 / 텍스트 하나를 캔버스에 그려주는 함수예요.
+    function drawFallingItem(item) {
+      canvasCtx.save();
+      canvasCtx.textAlign = 'center';
+      canvasCtx.textBaseline = 'middle';
+
+      if (gameMode === 'HARDCORE') {
+        // =================================================================
+        // [하드코어 모드 전용 스타일]
+        // 모든 아스키 아트를 회색 톤으로 위장시켜 거의 구별하기 어렵게 만들어요!
+        // - 긍정적 아트: 약간만 환한 회색 (#929292)
+        // - 우울한 아트: 조금만 짙은 회색 (#727272)
+        // - 부정적 아트: 조금 더 짙은 회색 (#686868)
+        // =================================================================
+        if (item.type === 'text') {
+          // 페이크 텍스트도 회색 상자로 위장해서 방심하면 바로 닿게 만들어요!
+          canvasCtx.font = 'bold 20px "DungGeunMo", "Gulim", monospace';
+          const textWidth = canvasCtx.measureText(item.label).width;
+          const boxW = textWidth + 16;
+          const boxH = 30;
+
+          canvasCtx.fillStyle = 'rgba(72, 72, 72, 0.85)';
+          canvasCtx.fillRect(item.x - boxW / 2, item.y - boxH / 2, boxW, boxH);
+          canvasCtx.lineWidth = 2;
+          canvasCtx.strokeStyle = '#525252';
+          canvasCtx.strokeRect(item.x - boxW / 2, item.y - boxH / 2, boxW, boxH);
+
+          canvasCtx.fillStyle = '#8a8a8a';
+          canvasCtx.fillText(item.label, item.x, item.y + 1);
+        } else {
+          canvasCtx.font = 'bold 26px "DungGeunMo", "Gulim", "Courier New", monospace';
+          // 테두리도 너무 튀지 않는 어두운 회색으로 처리해요.
+          canvasCtx.lineWidth = 3;
+          canvasCtx.strokeStyle = '#262626';
+          canvasCtx.strokeText(item.label, item.x, item.y);
+
+          if (item.type === 'positive') {
+            canvasCtx.fillStyle = '#929292'; // 긍정: 약간만 환한 회색
+          } else if (item.type === 'gloomy') {
+            canvasCtx.fillStyle = '#727272'; // 우울: 조금만 짙은 회색
+          } else {
+            canvasCtx.fillStyle = '#686868'; // 부정: 조금 더 짙은 회색
+          }
+          canvasCtx.fillText(item.label, item.x, item.y);
+        }
+      } else {
+        // =================================================================
+        // [기본 모드 스타일] 선명한 컬러로 구분되는 아스키 아트 & 경고 텍스트
+        // =================================================================
+        if (item.type === 'text') {
+          canvasCtx.font = 'bold 20px "DungGeunMo", "Gulim", monospace';
+          const textWidth = canvasCtx.measureText(item.label).width;
+          const boxW = textWidth + 16;
+          const boxH = 30;
+
+          canvasCtx.fillStyle = '#991B1B';
+          canvasCtx.fillRect(item.x - boxW / 2, item.y - boxH / 2, boxW, boxH);
+          canvasCtx.lineWidth = 2;
+          canvasCtx.strokeStyle = '#FEF08A';
+          canvasCtx.strokeRect(item.x - boxW / 2, item.y - boxH / 2, boxW, boxH);
+
+          canvasCtx.fillStyle = '#FFFFFF';
+          canvasCtx.fillText(item.label, item.x, item.y + 1);
+        } else {
+          canvasCtx.font = 'bold 26px "DungGeunMo", "Gulim", "Courier New", monospace';
+          canvasCtx.lineWidth = 5;
+          canvasCtx.strokeStyle = '#000000';
+          canvasCtx.strokeText(item.label, item.x, item.y);
+
+          if (item.type === 'positive') {
+            canvasCtx.fillStyle = '#4ADE80'; // 긍정: 밝은 연두색
+          } else if (item.type === 'gloomy') {
+            canvasCtx.fillStyle = '#93C5FD'; // 우울: 차분한 하늘색
+          } else {
+            canvasCtx.fillStyle = '#FB923C'; // 부정: 주황색
+          }
+          canvasCtx.fillText(item.label, item.x, item.y);
+        }
+      }
+
+      canvasCtx.restore();
+    }
+
+    // 손가락 인식이 불가할 때 옛날 버퍼링 느낌의 '로딩중...' 에러 창을 캔버스에 그리는 함수예요.
+    function drawBufferingErrorWindow(now) {
+      const isHardcore = (gameMode === 'HARDCORE');
+      const boxW = 420;
+      const boxH = 152;
+      const boxX = (canvasElement.width - boxW) / 2;
+      const boxY = (canvasElement.height - boxH) / 2;
+
+      // 5초 타임아웃까지 남은 시간을 계산해요.
+      const remainReturnSec = Math.max(0, (HAND_LOST_TIMEOUT_MS - handLostMs) / 1000).toFixed(1);
+
+      canvasCtx.save();
+
+      // 뒷배경을 살짝 어둡게 눌러줘요.
+      canvasCtx.fillStyle = 'rgba(0, 0, 0, 0.45)';
+      canvasCtx.fillRect(0, 0, canvasElement.width, canvasElement.height);
+
+      // 옛날 윈도우 입체 창 배경과 그림자
+      canvasCtx.fillStyle = '#000000';
+      canvasCtx.fillRect(boxX + 5, boxY + 5, boxW, boxH);
+
+      canvasCtx.fillStyle = isHardcore ? '#2b0909' : '#c0c0c0';
+      canvasCtx.fillRect(boxX, boxY, boxW, boxH);
+
+      // 입체 테두리 (위/왼쪽 밝게, 아래/오른쪽 어둡게)
+      canvasCtx.lineWidth = 3;
+      canvasCtx.strokeStyle = isHardcore ? '#ef4444' : '#ffffff';
+      canvasCtx.beginPath();
+      canvasCtx.moveTo(boxX, boxY + boxH);
+      canvasCtx.lineTo(boxX, boxY);
+      canvasCtx.lineTo(boxX + boxW, boxY);
+      canvasCtx.stroke();
+
+      canvasCtx.strokeStyle = isHardcore ? '#450a0a' : '#404040';
+      canvasCtx.beginPath();
+      canvasCtx.moveTo(boxX + boxW, boxY);
+      canvasCtx.lineTo(boxX + boxW, boxY + boxH);
+      canvasCtx.lineTo(boxX, boxY + boxH);
+      canvasCtx.stroke();
+
+      // 상단 파란색(또는 지옥 붉은색) 에러 창 제목 표시줄
+      const titleH = 28;
+      canvasCtx.fillStyle = isHardcore ? '#991b1b' : '#000080';
+      canvasCtx.fillRect(boxX + 4, boxY + 4, boxW - 8, titleH);
+
+      canvasCtx.fillStyle = '#ffffff';
+      canvasCtx.font = 'bold 14px "DungGeunMo", "Gulim", monospace';
+      canvasCtx.textAlign = 'left';
+      canvasCtx.textBaseline = 'middle';
+      canvasCtx.fillText(`⚠ 시스템 오류 - 버퍼링 (${remainReturnSec}초 후 초기화)`, boxX + 12, boxY + 4 + titleH / 2);
+
+      // 제목 표시줄 오른쪽 [X] 장식 버튼
+      canvasCtx.fillStyle = '#c0c0c0';
+      canvasCtx.fillRect(boxX + boxW - 26, boxY + 7, 19, 21);
+      canvasCtx.fillStyle = '#000000';
+      canvasCtx.textAlign = 'center';
+      canvasCtx.fillText('X', boxX + boxW - 16.5, boxY + 18);
+
+      // 옛날 경고 아이콘 영역
+      canvasCtx.fillStyle = isHardcore ? '#dc2626' : '#facc15';
+      canvasCtx.beginPath();
+      canvasCtx.arc(boxX + 48, boxY + 68, 20, 0, Math.PI * 2);
+      canvasCtx.fill();
+      canvasCtx.lineWidth = 2;
+      canvasCtx.strokeStyle = '#000000';
+      canvasCtx.stroke();
+
+      canvasCtx.fillStyle = isHardcore ? '#ffffff' : '#000000';
+      canvasCtx.font = 'bold 22px "DungGeunMo", "Gulim", monospace';
+      canvasCtx.fillText('!', boxX + 48, boxY + 69);
+
+      // 시간 흐름에 따라 점이 늘어나는 '로딩중...' 글자 애니메이션
+      const dotCount = Math.floor(now / 350) % 4;
+      const dots = '.'.repeat(dotCount);
+
+      canvasCtx.textAlign = 'left';
+      canvasCtx.fillStyle = isHardcore ? '#fef08a' : '#000000';
+      canvasCtx.font = 'bold 26px "DungGeunMo", "Gulim", monospace';
+      canvasCtx.fillText(`로딩중${dots}`, boxX + 82, boxY + 60);
+
+      canvasCtx.fillStyle = isHardcore ? '#fca5a5' : '#333333';
+      canvasCtx.font = '13px "DungGeunMo", "Gulim", monospace';
+      canvasCtx.fillText(`손가락 미인식! ${remainReturnSec}초 뒤 시작화면으로 이동합니다.`, boxX + 82, boxY + 88);
+
+      // 옛날 윈도우 98 스타일의 뚝뚝 끊기는 블루/레드 버퍼링 진행 바
+      const barX = boxX + 20;
+      const barY = boxY + 114;
+      const barW = boxW - 40;
+      const barH = 20;
+
+      canvasCtx.fillStyle = isHardcore ? '#140303' : '#ffffff';
+      canvasCtx.fillRect(barX, barY, barW, barH);
+      canvasCtx.lineWidth = 2;
+      canvasCtx.strokeStyle = '#404040';
+      canvasCtx.strokeRect(barX, barY, barW, barH);
+
+      // 네모 블록 5개가 왼쪽에서 오른쪽으로 순환하는 옛날 버퍼링 막대
+      const blockW = 14;
+      const blockGap = 4;
+      const step = blockW + blockGap;
+      const totalCols = Math.floor((barW - 8) / step);
+      const activeHead = Math.floor(now / 140) % (totalCols + 5);
+
+      canvasCtx.fillStyle = isHardcore ? '#ef4444' : '#000080';
+      for (let b = 0; b < 5; b++) {
+        const col = activeHead - b;
+        if (col >= 0 && col < totalCols) {
+          canvasCtx.fillRect(barX + 4 + col * step, barY + 3, blockW, barH - 6);
+        }
+      }
+
+      canvasCtx.restore();
+    }
+
+    // 버튼 클릭 이벤트 연결하기
+    startBtn.addEventListener('click', () => startGame('NORMAL'));
+    hardcoreBtn.addEventListener('click', () => startGame('HARDCORE'));
+    restartBtn.addEventListener('click', () => startGame(gameMode));
+    normalReturnBtn.addEventListener('click', returnToNormalStart);
+
+    // =====================================================================
+    // [6] AI가 손 모양을 분석할 때마다 실행되는 메인 화면 그리기 함수
+    // =====================================================================
+    function onResults(results) {
+      const now = Date.now();
+      if (lastFrameTime === 0) {
+        lastFrameTime = now;
+      }
+      // 이전 화면에서 이번 화면까지 흐른 시간(dt)을 계산해요.
+      const dt = Math.min(now - lastFrameTime, 200);
+      lastFrameTime = now;
+
+      // 카메라 첫 영상이 들어오면 준비 완료 문구로 바꿔줘요.
+      if (!isCameraReady) {
+        isCameraReady = true;
+        if (gameState === 'START') {
+          statusText.textContent = '[준비완료] [시작] 버튼을 눌러 채집을 시작하세요!';
+        }
+      }
+
+      // 이전 프레임 그림을 깨끗하게 지워요.
+      canvasCtx.clearRect(0, 0, canvasElement.width, canvasElement.height);
+
+      // [단계 1] 카메라 영상을 거울처럼 좌우반전해서 그리기
+      canvasCtx.save();
+      canvasCtx.translate(canvasElement.width, 0);
+      canvasCtx.scale(-1, 1);
+      canvasCtx.drawImage(
+        results.image,
+        0,
+        0,
+        canvasElement.width,
+        canvasElement.height
+      );
+      canvasCtx.restore();
+
+      // 하드코어 모드일 때는 카메라 영상 위에도 어두운 핏빛 분위기를 살짝 입혀줘요.
+      if (gameMode === 'HARDCORE') {
+        canvasCtx.fillStyle = 'rgba(45, 0, 0, 0.28)';
+        canvasCtx.fillRect(0, 0, canvasElement.width, canvasElement.height);
+      }
+
+      // [단계 2] 검지 손가락 끝(8번 랜드마크) 좌표 계산하기
+      let fingerX = null;
+      let fingerY = null;
+
+      if (results.multiHandLandmarks && results.multiHandLandmarks.length > 0) {
+        const landmarks = results.multiHandLandmarks[0];
+        const indexFingerTip = landmarks[8];
+
+        // 거울 화면이므로 x좌표는 (1 - x)로 뒤집어서 계산해요.
+        fingerX = (1 - indexFingerTip.x) * canvasElement.width;
+        fingerY = indexFingerTip.y * canvasElement.height;
+      }
+
+      // [단계 3] 게임 중('PLAYING')일 때 시간, 로딩중 에러창, 아이템 이동/충돌 처리하기
+      if (gameState === 'PLAYING') {
+        const isHandDetected = (fingerX !== null && fingerY !== null);
+        const isHardcore = (gameMode === 'HARDCORE');
+
+        if (!isHandDetected) {
+          // ★ 손가락 인식이 불가한 누적 시간을 더해요.
+          handLostMs += dt;
+
+          // ★ 5초 동안 손가락이 보이지 않으면 자동으로 처음 시작 화면으로 돌아가요!
+          if (handLostMs >= HAND_LOST_TIMEOUT_MS) {
+            playBeep('negative');
+            returnToNormalStart();
+            statusText.textContent = '[연결 끊김] 5초간 손가락이 인식되지 않아 처음 화면으로 돌아왔습니다.';
+            return;
+          }
+
+          // 일시정지 동안 새 아이템이 한꺼번에 쏟아지지 않도록 생성 타이머를 보정해요.
+          lastSpawnTime += dt;
+          const remainSec = Math.max(0, (HAND_LOST_TIMEOUT_MS - handLostMs) / 1000).toFixed(1);
+          statusText.textContent = `[버퍼링 오류] 손가락 미인식! ${remainSec}초 후 시작 화면으로 이동합니다...`;
+
+          // 멈춰 있는 아이템들을 현재 위치에 그대로 그려줘요.
+          for (let i = 0; i < items.length; i++) {
+            drawFallingItem(items[i]);
+          }
+
+          // 옛날 버퍼링 '로딩중...' 에러 창 그리기
+          drawBufferingErrorWindow(now);
+        } else {
+          // ★ 손가락이 다시 인식되면 미인식 누적 시간을 0으로 초기화해요!
+          handLostMs = 0;
+
+          // ★ 정상적으로 게임 시간을 진행해요!
+          elapsedPlayMs += dt;
+          const elapsedSeconds = elapsedPlayMs / 1000;
+
+          if (isHardcore) {
+            // 하드코어 모드: 실시간으로 남은 생존 시간이 줄어들어요!
+            hardcoreRemainingTime -= dt / 1000;
+            statusText.textContent = '🔥 [지옥 모드] 긍정 아스키 아트(+1초)로 버티고 일반 텍스트를 피하세요!';
+          } else {
+            statusText.textContent = '[채집중] 검지 끝으로 긍정 아스키 아트를 모으세요!';
+          }
+
+          // 종료 조건 체크 (기본 모드: 30초 경과 / 하드코어 모드: 남은 시간 0초 이하)
+          if (!isHardcore && elapsedSeconds >= GAME_TIME) {
+            endGame('TIME_OVER');
+          } else if (isHardcore && hardcoreRemainingTime <= 0) {
+            hardcoreRemainingTime = 0;
+            endGame('TIME_OVER');
+          } else {
+            // 시간이 갈수록 떨어지는 기본 속도가 점점 빨라져요!
+            let baseSpeed = SPEED;
+            if (isHardcore) {
+              // 하드코어 무한 모드: 생존 시간이 길어질수록 최대 2.1배까지 점점 가속!
+              const hellProgress = Math.min(1, elapsedSeconds / 60);
+              baseSpeed = SPEED * (1.05 + 1.05 * hellProgress);
+            } else {
+              // 기본 모드: 30초 끝 무렵 처음의 1.8배까지 가속!
+              const timeProgress = Math.min(1, Math.max(0, elapsedSeconds / GAME_TIME));
+              baseSpeed = SPEED * (1 + (MAX_SPEED_MULTIPLIER - 1) * timeProgress);
+            }
+
+            // SPAWN(0.32초)마다 새 아이템 생성
+            if (now - lastSpawnTime >= SPAWN) {
+              spawnItem();
+              lastSpawnTime = now;
+            }
+
+            // 떨어지는 아이템 이동, 손가락 충돌 확인, 화면에 그리기
+            for (let i = items.length - 1; i >= 0; i--) {
+              const item = items[i];
+
+              // 아이템마다 고유한 속도 배율(item.speedMultiplier)을 적용해 아래로 이동해요.
+              item.y += baseSpeed * item.speedMultiplier;
+
+              // 지그재그 아이템이라면 좌우로 꺾이면서 내려가요!
+              if (item.isZigzag) {
+                item.zigzagTimer += dt;
+                if (item.zigzagTimer >= item.zigzagTurnInterval) {
+                  item.zigzagTimer = 0;
+                  item.zigzagVx = -item.zigzagVx; // 좌우 방향 반전!
+                }
+                item.x += item.zigzagVx;
+
+                // 화면 좌우 끝 벽에 닿으면 안쪽으로 튕겨요.
+                if (item.x < 70) {
+                  item.x = 70;
+                  item.zigzagVx = Math.abs(item.zigzagVx);
+                } else if (item.x > canvasElement.width - 70) {
+                  item.x = canvasElement.width - 70;
+                  item.zigzagVx = -Math.abs(item.zigzagVx);
+                }
+              }
+
+              // 검지 손가락 끝과의 거리 계산
+              const dx = (fingerX - item.x) / 1.4;
+              const dy = fingerY - item.y;
+              const distance = Math.sqrt(dx * dx + dy * dy);
+
+              if (distance <= CATCH_DISTANCE) {
+                if (isHardcore) {
+                  // =========================================================
+                  // [하드코어 모드 충돌 판정]
+                  // - 긍정: +1초 (점수 +1)
+                  // - 우울: -1초
+                  // - 부정: -3초
+                  // - 일반(페이크) 텍스트: 즉시 사망!
+                  // =========================================================
+                  if (item.type === 'positive') {
+                    hardcoreRemainingTime += 1;
+                    score += 1;
+                    playBeep('positive');
+                    addScorePopup(item.x, item.y, '+1초', '#E5E7EB');
+                  } else if (item.type === 'gloomy') {
+                    hardcoreRemainingTime -= 1;
+                    playBeep('gloomy');
+                    addScorePopup(item.x, item.y, '-1초', '#9CA3AF');
+                  } else if (item.type === 'negative') {
+                    hardcoreRemainingTime -= 3;
+                    playBeep('negative');
+                    addScorePopup(item.x, item.y, '-3초', '#F87171');
+                  } else {
+                    // 아스키 아트가 아닌 일반 텍스트를 먹으면 바로 죽어요!
+                    playBeep('death');
+                    items.splice(i, 1);
+                    endGame('TEXT_DEATH');
+                    break;
+                  }
+
+                  // 시간 삭감으로 0초 이하가 되면 즉시 사망 처리해요.
+                  if (hardcoreRemainingTime <= 0) {
+                    hardcoreRemainingTime = 0;
+                    items.splice(i, 1);
+                    endGame('TIME_OVER');
+                    break;
+                  }
+                } else {
+                  // =========================================================
+                  // [기본 모드 충돌 판정]
+                  // - 긍정: +1 ~ +3점
+                  // - 우울: 0점
+                  // - 부정: -1 ~ -3점
+                  // - 일반 텍스트: -10점
+                  // =========================================================
+                  if (item.type === 'positive') {
+                    const gain = Math.floor(Math.random() * 3) + 1;
+                    score += gain;
+                    playBeep('positive');
+                    addScorePopup(item.x, item.y, `+${gain}`, '#4ADE80');
+                  } else if (item.type === 'gloomy') {
+                    playBeep('gloomy');
+                    addScorePopup(item.x, item.y, '0점', '#93C5FD');
+                  } else if (item.type === 'negative') {
+                    const loss = Math.floor(Math.random() * 3) + 1;
+                    score -= loss;
+                    playBeep('negative');
+                    addScorePopup(item.x, item.y, `-${loss}`, '#FB923C');
+                  } else {
+                    score -= 10;
+                    playBeep('text');
+                    addScorePopup(item.x, item.y, '-10', '#EF4444');
+                  }
+                }
+
+                items.splice(i, 1);
+                continue;
+              }
+
+              // 화면 아래쪽(480)을 벗어난 아이템은 목록에서 없애요.
+              if (item.y > canvasElement.height + 30) {
+                items.splice(i, 1);
+                continue;
+              }
+
+              drawFallingItem(item);
+            }
+          }
+        }
+
+        // 떠오르는 점수/시간 팝업 글자 효과 그리기
+        for (let i = popups.length - 1; i >= 0; i--) {
+          const popup = popups[i];
+          const progress = (now - popup.createdAt) / 700;
+
+          if (progress >= 1) {
+            popups.splice(i, 1);
+            continue;
+          }
+
+          const floatY = popup.y - progress * 45;
+          canvasCtx.save();
+          canvasCtx.globalAlpha = 1 - progress;
+          canvasCtx.font = 'bold 28px "DungGeunMo", "Gulim", monospace';
+          canvasCtx.textAlign = 'center';
+          canvasCtx.textBaseline = 'middle';
+
+          canvasCtx.lineWidth = 5;
+          canvasCtx.strokeStyle = '#000000';
+          canvasCtx.strokeText(popup.text, popup.x, floatY);
+
+          canvasCtx.fillStyle = popup.color;
+          canvasCtx.fillText(popup.text, popup.x, floatY);
+          canvasCtx.restore();
+        }
+
+        // 상단 HUD (점수 및 남은 시간) 그리기
+        canvasCtx.save();
+        canvasCtx.font = 'bold 30px "DungGeunMo", "Gulim", monospace';
+        canvasCtx.textAlign = 'left';
+        canvasCtx.textBaseline = 'top';
+        canvasCtx.lineWidth = 5;
+        canvasCtx.strokeStyle = '#000000';
+
+        // 왼쪽 위: 현재 점수
+        canvasCtx.strokeText(`점수 ${score}`, 18, 18);
+        canvasCtx.fillStyle = isHardcore ? '#FCA5A5' : '#FFFF00';
+        canvasCtx.fillText(`점수 ${score}`, 18, 18);
+
+        if (isHardcore) {
+          // 하드코어 모드: 왼쪽 아래에 총 생존 시간도 함께 표시해요.
+          const survivedText = `생존 ${(elapsedPlayMs / 1000).toFixed(1)}초`;
+          canvasCtx.font = 'bold 20px "DungGeunMo", "Gulim", monospace';
+          canvasCtx.strokeText(survivedText, 18, 54);
+          canvasCtx.fillStyle = '#FDBA74';
+          canvasCtx.fillText(survivedText, 18, 54);
+
+          // 오른쪽 위: 증감되는 남은 생존 시간 (소수점 첫째 자리까지 긴박하게 표시!)
+          canvasCtx.font = 'bold 30px "DungGeunMo", "Gulim", monospace';
+          const timeText = `남은 시간 ${Math.max(0, hardcoreRemainingTime).toFixed(1)}초`;
+          canvasCtx.textAlign = 'right';
+          canvasCtx.strokeText(timeText, canvasElement.width - 18, 18);
+          canvasCtx.fillStyle = hardcoreRemainingTime <= 5 ? '#FF3333' : '#FACC15';
+          canvasCtx.fillText(timeText, canvasElement.width - 18, 18);
+        } else {
+          // 기본 모드: 오른쪽 위 남은 시간
+          const remainingTime = Math.max(0, Math.ceil(GAME_TIME - elapsedPlayMs / 1000));
+          const timeText = `남은 시간 ${remainingTime}초`;
+          canvasCtx.textAlign = 'right';
+          canvasCtx.strokeText(timeText, canvasElement.width - 18, 18);
+          canvasCtx.fillStyle = remainingTime <= 5 ? '#FF5555' : '#00FFFF';
+          canvasCtx.fillText(timeText, canvasElement.width - 18, 18);
+        }
+        canvasCtx.restore();
+      }
+
+      // [단계 4] 손이 보이면 검지 손가락 끝 위치에 점 그리기
+      if (fingerX !== null && fingerY !== null) {
+        canvasCtx.beginPath();
+        canvasCtx.arc(fingerX, fingerY, 14, 0, 2 * Math.PI);
+        canvasCtx.fillStyle = (gameMode === 'HARDCORE') ? '#EF4444' : '#FACC15';
+        canvasCtx.fill();
+
+        canvasCtx.lineWidth = 3;
+        canvasCtx.strokeStyle = (gameMode === 'HARDCORE') ? '#FEF08A' : '#000000';
+        canvasCtx.stroke();
+      }
+    }
+
+    // =====================================================================
+    // [7] 웹페이지가 모두 열린 뒤에 AI와 카메라 시작하기
+    // =====================================================================
+    window.onload = function () {
+      try {
+        const hands = new Hands({
+          locateFile: (file) => {
+            return `https://cdn.jsdelivr.net/npm/@mediapipe/hands@0.4.1675469240/${file}`;
+          }
+        });
+
+        hands.setOptions({
+          maxNumHands: 1,
+          modelComplexity: 0,
+          minDetectionConfidence: 0.5,
+          minTrackingConfidence: 0.5
+        });
+
+        hands.onResults(onResults);
+
+        const camera = new Camera(videoElement, {
+          onFrame: async () => {
+            await hands.send({ image: videoElement });
+          },
+          width: 640,
+          height: 480
+        });
+
+        camera.start().catch((err) => {
+          console.error('카메라를 시작할 수 없습니다:', err);
+          showCameraError();
+        });
+      } catch (err) {
+        console.error('초기화 중 오류가 발생했습니다:', err);
+        showCameraError();
+      }
+    };
+  </script>
+</body>
+</html>
