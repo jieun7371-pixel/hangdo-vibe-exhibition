@@ -1,0 +1,2794 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>태초 마을 2D RPG</title>
+    <!-- Tailwind CSS 로드 -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts: Jua & Noto Sans KR (게임 분위기에 어울리는 둥글고 가독성 좋은 폰트) -->
+    <link href="https://fonts.googleapis.com/css2?family=Jua&family=Noto+Sans+KR:wght@400;700&display=swap" rel="stylesheet">
+    <!-- Font Awesome (아이콘용) -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <style>
+        body {
+            font-family: 'Noto Sans KR', sans-serif;
+            user-select: none;
+            background-color: #1a202c;
+        }
+        .font-game {
+            font-family: 'Jua', sans-serif;
+        }
+        /* 버튼 입체감 및 애니메이션 */
+        .game-btn {
+            transition: all 0.15s ease;
+            box-shadow: 0 4px 0 rgba(0, 0, 0, 0.3);
+        }
+        .game-btn:active {
+            transform: translateY(3px);
+            box-shadow: 0 1px 0 rgba(0, 0, 0, 0.3);
+        }
+        /* 스크롤바 커스텀 */
+        ::-webkit-scrollbar {
+            width: 8px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #2d3748;
+            border-radius: 4px;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #4a5568;
+            border-radius: 4px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: #718096;
+        }
+        /* 등급별 텍스트 및 테두리 효과 */
+        .grade-small { color: #cbd5e1; }
+        .grade-medium { color: #4ade80; }
+        .grade-large { color: #60a5fa; }
+        .grade-rainbow {
+            background: linear-gradient(90deg, #ff7eb3, #ff758c, #ffd166, #06d6a0, #118ab2);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            font-weight: bold;
+        }
+        .grade-legend {
+            color: #fbbf24;
+            text-shadow: 0 0 8px rgba(251, 191, 36, 0.6);
+            font-weight: bold;
+        }
+        /* 몬스터 피격 애니메이션 */
+        @keyframes shake {
+            0%, 100% { transform: translateX(0); }
+            25% { transform: translateX(-8px) rotate(-3deg); }
+            75% { transform: translateX(8px) rotate(3deg); }
+        }
+        .hit-anim {
+            animation: shake 0.25s ease-in-out;
+        }
+        /* 2D 마을 캔버스 스타일 */
+        #village-canvas {
+            width: 100%;
+            height: 100%;
+            display: block;
+        }
+    </style>
+</head>
+<body class="text-white min-h-screen flex flex-col items-center justify-center p-2 sm:p-4">
+
+    <!-- 커스텀 알림 메시지 박스 (alert 대체) -->
+    <div id="toast-container" class="fixed top-4 right-4 z-50 flex flex-col gap-2 pointer-events-none"></div>
+
+    <!-- 1. 회원가입 & 로그인 화면 -->
+    <div id="auth-screen" class="relative w-full max-w-md bg-slate-800 border-2 border-slate-600 rounded-2xl p-6 sm:p-8 shadow-2xl">
+        <!-- 비밀 네모 상자 (일반: 고블린 & 크레딧 / 개발자 ID·PW 입력 후: ??? & 개발자 로그인 해금) -->
+        <button id="secret-box-btn" onclick="handleSecretBoxClick()" title="수상한 네모 상자"
+            class="game-btn absolute top-4 right-4 w-10 h-10 bg-slate-900 hover:bg-slate-700 border-2 border-slate-600 rounded-lg flex items-center justify-center text-lg shadow-md">
+            <span id="secret-box-icon">📦</span>
+        </button>
+
+        <div class="text-center mb-6">
+            <div class="inline-block p-4 bg-emerald-600/20 rounded-full mb-3 border border-emerald-500/40">
+                <i class="fa-solid fa-khanda text-4xl text-emerald-400"></i>
+            </div>
+            <h1 class="text-3xl sm:text-4xl font-game text-emerald-400 tracking-wider">태초 마을 RPG</h1>
+            <p class="text-slate-400 text-sm mt-1">모험을 시작하기 위해 계정을 생성하거나 로그인하세요!</p>
+        </div>
+
+        <div class="space-y-4">
+            <div>
+                <label class="block text-sm font-bold text-slate-300 mb-1">모험가 이름</label>
+                <input type="text" id="auth-username" placeholder="이름을 입력하세요" maxlength="20"
+                    class="w-full px-4 py-3 bg-slate-900 border border-slate-600 rounded-xl focus:outline-none focus:border-emerald-400 text-white">
+            </div>
+            <div>
+                <label class="block text-sm font-bold text-slate-300 mb-1">비밀번호</label>
+                <input type="password" id="auth-password" placeholder="비밀번호를 입력하세요"
+                    class="w-full px-4 py-3 bg-slate-900 border border-slate-600 rounded-xl focus:outline-none focus:border-emerald-400 text-white">
+            </div>
+
+            <div class="pt-2 flex flex-col sm:flex-row gap-3">
+                <button onclick="handleRegister()" class="game-btn flex-1 bg-indigo-600 hover:bg-indigo-500 text-white font-game text-lg py-3 rounded-xl">
+                    <i class="fa-solid fa-user-plus mr-1"></i> 회원가입
+                </button>
+                <button onclick="handleLogin()" class="game-btn flex-1 bg-emerald-600 hover:bg-emerald-500 text-white font-game text-lg py-3 rounded-xl">
+                    <i class="fa-solid fa-right-to-bracket mr-1"></i> 로그인 하기
+                </button>
+            </div>
+
+            <!-- 개발자 계정 인증 후 네모 상자 클릭 시 표시되는 버튼 -->
+            <div id="dev-login-panel" class="hidden pt-2 border-t border-purple-500/40">
+                <div class="text-center text-xs font-bold text-purple-300 mb-2 animate-pulse">??? 시스템 권한이 감지되었습니다 ???</div>
+                <button onclick="handleDevLogin()" class="game-btn w-full bg-gradient-to-r from-purple-700 via-fuchsia-600 to-amber-600 hover:brightness-110 text-white font-game text-lg py-3 rounded-xl border border-amber-300/60 shadow-lg">
+                    👑 개발자 계정 로그인 하기
+                </button>
+            </div>
+
+            <!-- 테스터 계정 인증 후 네모 상자 클릭 시 표시되는 버튼 -->
+            <div id="tester-login-panel" class="hidden pt-2 border-t border-amber-500/40">
+                <div class="text-center text-xs font-bold text-amber-300 mb-2">👷 엔지니어 테스터 권한이 확인되었습니다!</div>
+                <button onclick="handleTesterLogin()" class="game-btn w-full bg-gradient-to-r from-amber-600 to-orange-600 hover:brightness-110 text-white font-game text-lg py-3 rounded-xl border border-amber-300/60 shadow-lg">
+                    👷 테스터 계정 시작
+                </button>
+            </div>
+        </div>
+        <p class="text-xs text-slate-500 text-center mt-5">* 먼저 이름과 비밀번호를 입력해 회원가입을 진행한 후 로그인해 주세요.</p>
+    </div>
+
+    <!-- 크레딧 모달 (일반 사용자가 네모 상자 클릭 시 고블린과 함께 표시) -->
+    <div id="credits-modal" class="hidden fixed inset-0 bg-black/75 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+        <div class="bg-slate-800 border-2 border-emerald-500/60 rounded-2xl w-full max-w-md p-6 shadow-2xl text-center">
+            <div class="inline-flex items-center justify-center w-20 h-20 rounded-2xl bg-slate-900 border-2 border-emerald-500/50 text-5xl mb-3 animate-bounce">
+                👺
+            </div>
+            <div class="text-xs font-bold text-emerald-400 mb-1">"크헤헤! 상자 속 고블린을 발견했구나!"</div>
+            <h3 class="text-2xl font-game text-white mb-1">📜 태초 마을 2D RPG 크레딧</h3>
+            <div class="inline-block text-[11px] font-bold bg-amber-500/20 text-amber-300 border border-amber-400/40 px-2.5 py-0.5 rounded-full mb-3">
+                베타버전 1.1
+            </div>
+            <div class="bg-slate-900/90 border border-slate-700 rounded-xl p-4 text-xs sm:text-sm text-slate-300 space-y-2 mb-4 text-left">
+                <div><span class="text-amber-400 font-bold">🛠️ 개발자:</span> Longsmile_JB</div>
+                <div><span class="text-sky-400 font-bold">👷 테스터:</span> 우유, 지도자, 김기언</div>
+                <div><span class="text-emerald-400 font-bold">📌 버전:</span> 베타버전 1.1</div>
+                <div><span class="text-purple-400 font-bold">🗺️ 수록 콘텐츠:</span> 15개 사냥터, 보스 고유 스킬, 괴물 포탈, 영구 강화 포션</div>
+            </div>
+            <div class="text-left mb-4">
+                <button onclick="showToast('🎉 이스터에그 발견!', 'legend')" class="text-xs text-slate-400 hover:text-amber-300 transition underline decoration-dotted cursor-pointer">
+                    플레이 해주셔서 감사합니다
+                </button>
+            </div>
+            <button onclick="toggleModal('credits-modal')" class="game-btn w-full bg-emerald-600 hover:bg-emerald-500 py-2.5 rounded-xl font-game text-lg">
+                닫기
+            </button>
+        </div>
+    </div>
+
+    <!-- 2. 메인 게임 화면 (로그인 후 표시) -->
+    <div id="game-screen" class="hidden w-full max-w-4xl bg-slate-800 border-2 border-slate-600 rounded-2xl shadow-2xl overflow-hidden flex flex-col min-h-[85vh]">
+        
+        <!-- 상단 HUD (왼쪽 맨 위 이름 클릭 -> 스탯창 열기) -->
+        <header class="bg-slate-900 border-b border-slate-700 p-3 sm:p-4 flex flex-wrap items-center justify-between gap-2">
+            <!-- 왼쪽 맨 위: 캐릭터 이름 버튼 -->
+            <button onclick="toggleModal('stats-modal')" class="game-btn flex items-center gap-2 bg-slate-800 hover:bg-slate-700 border border-emerald-500/50 px-3 py-2 rounded-xl text-left group">
+                <div class="w-9 h-9 rounded-lg bg-emerald-600 flex items-center justify-center font-game text-lg shadow-inner">
+                    <i class="fa-solid fa-user-shield"></i>
+                </div>
+                <div>
+                    <div class="flex items-center gap-1.5">
+                        <span id="hud-name" class="font-game text-lg text-emerald-300 group-hover:text-emerald-200">모험가</span>
+                        <span class="text-xs bg-emerald-900/80 text-emerald-300 px-1.5 py-0.5 rounded border border-emerald-700">Lv.<span id="hud-level">1</span></span>
+                    </div>
+                    <div class="flex items-center gap-1.5 mt-0.5">
+                        <div class="w-20 h-1.5 bg-slate-950 rounded-full overflow-hidden">
+                            <div id="hud-xp-bar" class="h-full bg-amber-400 transition-all duration-150" style="width: 0%;"></div>
+                        </div>
+                        <span class="text-[10px] text-amber-300 font-bold"><span id="hud-xp">0</span>/<span id="hud-req-xp">15</span> XP</span>
+                    </div>
+                </div>
+            </button>
+
+            <!-- 중앙/오른쪽 자원 및 체력 표시 -->
+            <div class="flex items-center gap-3 sm:gap-5">
+                <div class="bg-slate-800 px-3 py-1.5 rounded-xl border border-cyan-500/50 flex items-center gap-2">
+                    <i class="fa-solid fa-heart text-cyan-400"></i>
+                    <div class="flex flex-col">
+                        <span class="text-xs sm:text-sm font-bold text-cyan-300"><span id="hud-hp">20</span> / <span id="hud-max-hp">20</span></span>
+                        <div class="w-20 sm:w-24 h-1.5 bg-slate-950 rounded-full overflow-hidden mt-0.5">
+                            <div id="hud-hp-bar" class="h-full bg-cyan-400 transition-all duration-150" style="width: 100%;"></div>
+                        </div>
+                    </div>
+                </div>
+                <div class="bg-slate-800 px-3 py-1.5 rounded-xl border border-slate-700 flex items-center gap-2">
+                    <i class="fa-solid fa-coins text-amber-400"></i>
+                    <span id="hud-gold" class="text-sm font-bold text-amber-300">0</span> <span class="text-xs text-slate-400">G</span>
+                </div>
+                <div class="bg-slate-800 px-3 py-1.5 rounded-xl border border-purple-500/40 flex items-center gap-1.5" title="몬스터 처치 시 떨어지는 유령">
+                    <span class="text-sm">👻</span>
+                    <span id="hud-souls" class="text-sm font-bold text-purple-300">0</span>
+                </div>
+                <button onclick="logout()" title="로그아웃" class="p-2 text-slate-400 hover:text-rose-400 transition">
+                    <i class="fa-solid fa-power-off"></i>
+                </button>
+            </div>
+        </header>
+
+        <!-- 메인 컨텐츠 영역 (화면 전환: 태초 마을 / 사냥터 / 상점) -->
+        <main class="flex-1 flex flex-col justify-between relative bg-slate-900 overflow-hidden">
+            
+            <!-- [뷰 1] 태초 마을 (화면 전체가 캐릭터 이동 배경 + 건물/포탈 접촉 상호작용) -->
+            <div id="view-village" class="flex-1 relative w-full h-full min-h-[72vh] flex flex-col">
+                <!-- 상단 플로팅 지역 배너 -->
+                <div class="absolute top-3 left-3 z-10 bg-slate-900/85 backdrop-blur-sm border border-emerald-500/40 px-4 py-2 rounded-xl shadow-lg pointer-events-none">
+                    <div class="flex items-center gap-2">
+                        <h2 class="text-lg sm:text-xl font-game text-white">🏡 태초 마을</h2>
+                        <span class="text-[11px] font-bold bg-emerald-500/20 text-emerald-300 px-2 py-0.5 rounded-full">
+                            권장 레벨 : 0
+                        </span>
+                    </div>
+                    <p class="text-[11px] text-slate-300 mt-0.5">
+                        <span class="text-emerald-400 font-bold">A / D</span> 이동 · <span class="text-amber-400 font-bold">Space</span> 점프 · 건물/포탈에 닿아 <span class="text-sky-400 font-bold">E</span> 상호작용
+                    </p>
+                </div>
+
+                <!-- 2D 마을 전체 배경 캔버스 -->
+                <canvas id="village-canvas" class="flex-1 w-full h-full block"></canvas>
+
+                <!-- 모바일/마우스용 하단 오버레이 컨트롤 (좌우 이동, 상호작용, 점프) -->
+                <div class="absolute bottom-3 left-3 right-3 z-10 flex items-center justify-between pointer-events-none">
+                    <div class="flex gap-2 pointer-events-auto">
+                        <button id="btn-move-left" class="game-btn bg-slate-800/90 border border-slate-600 active:bg-slate-700 px-4 py-2.5 rounded-xl font-bold text-base">◀ A</button>
+                        <button id="btn-move-right" class="game-btn bg-slate-800/90 border border-slate-600 active:bg-slate-700 px-4 py-2.5 rounded-xl font-bold text-base">D ▶</button>
+                    </div>
+                    <div class="flex gap-2 pointer-events-auto">
+                        <button id="btn-interact" onclick="triggerInteract()" class="hidden game-btn bg-sky-600 hover:bg-sky-500 border border-sky-300 px-4 py-2.5 rounded-xl font-game text-base animate-pulse">
+                            💬 상호작용 (E)
+                        </button>
+                        <button id="btn-jump" class="game-btn bg-emerald-600/90 border border-emerald-400 active:bg-emerald-500 px-5 py-2.5 rounded-xl font-game text-base">점프 (Space)</button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- [뷰 2] 사냥터 -->
+            <div id="view-hunting" class="hidden flex-1 flex flex-col justify-between p-3 sm:p-5 bg-gradient-to-b from-slate-800 to-slate-900">
+                <div class="flex items-center justify-between mb-2 gap-2">
+                    <button onclick="openHuntSelectModal(false)" class="game-btn bg-indigo-600 hover:bg-indigo-500 px-3 sm:px-4 py-2 rounded-xl text-xs sm:text-sm font-bold flex items-center gap-1.5">
+                        🗺️ 지형 변경 (E)
+                    </button>
+                    <div class="text-center flex-1">
+                        <h2 id="hunt-map-title" class="text-lg sm:text-2xl font-game text-rose-400">🌿 평지 (추천 Lv.0)</h2>
+                        <div class="flex flex-wrap items-center justify-center gap-x-3 gap-y-0.5 text-[11px]">
+                            <span id="boss-kill-tracker" class="text-amber-300">신의 입구 보스: 0 / 20회</span>
+                            <span id="monster-portal-tracker" class="text-purple-300">👾 괴물 포탈: 권장 레벨 달성 시 입장</span>
+                        </div>
+                    </div>
+                    <div class="text-right text-[11px] bg-slate-950/80 border border-slate-700 px-2.5 py-1.5 rounded-xl">
+                        <div class="text-slate-400">공격력 <strong id="hunt-total-atk" class="text-rose-400">1</strong></div>
+                        <div class="text-slate-400">공속 <strong id="hunt-player-aspd" class="text-sky-400">1.00</strong>초</div>
+                    </div>
+                </div>
+
+                <!-- 2D 사냥터 횡스크롤 전투 무대 (앞으로 나아가며 일반 몬스터 -> 마지막 보스 조우) -->
+                <div class="flex-1 bg-slate-900/90 border-2 border-slate-700 rounded-2xl flex flex-col justify-between relative overflow-hidden min-h-[350px] sm:min-h-[410px]">
+                    <div class="relative w-full h-full flex-1">
+                        <canvas id="hunt-canvas" onclick="attackMonster()" class="w-full h-full block cursor-crosshair"></canvas>
+                        <div class="absolute top-2 left-2 bg-slate-950/75 border border-slate-700 px-2.5 py-1 rounded-lg text-[11px] text-slate-300 pointer-events-none">
+                            <span class="text-emerald-400 font-bold">A/D</span> 이동 · <span class="text-amber-400 font-bold">Space</span> 점프 · <span class="text-rose-400 font-bold">J/Z/클릭</span> 공격 · 스폰지점 <span class="text-amber-300 font-bold">E 2초 홀드</span> 귀환
+                        </div>
+                        <div id="hunt-range-indicator" class="absolute top-2 right-2 bg-slate-950/80 border border-slate-700 px-2.5 py-1 rounded-lg text-[11px] font-bold text-slate-400 pointer-events-none">
+                            앞으로 나아가세요 ➡️
+                        </div>
+                        <!-- 스폰 지점 E키 2초 홀드 귀환 게이지 -->
+                        <div id="return-hold-overlay" class="hidden absolute bottom-14 left-1/2 -translate-x-1/2 bg-slate-950/90 border border-amber-400 px-4 py-2 rounded-xl text-center pointer-events-none shadow-xl">
+                            <div class="text-xs font-bold text-amber-300 mb-1">🏡 태초 마을로 귀환 중... (E 키 유지)</div>
+                            <div class="w-44 h-2 bg-slate-800 rounded-full overflow-hidden">
+                                <div id="return-hold-bar" class="h-full bg-amber-400 transition-all duration-75" style="width: 0%;"></div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 모바일/마우스 보조 이동 컨트롤 -->
+                <div class="mt-2.5 flex items-center justify-between gap-2">
+                    <div class="flex gap-2">
+                        <button id="hunt-btn-left" class="game-btn bg-slate-700 hover:bg-slate-600 px-4 py-2.5 rounded-xl font-bold text-sm">◀ A</button>
+                        <button id="hunt-btn-right" class="game-btn bg-slate-700 hover:bg-slate-600 px-4 py-2.5 rounded-xl font-bold text-sm">D ▶</button>
+                    </div>
+                    <div class="flex gap-2">
+                        <button onclick="exitHunting()" class="game-btn bg-amber-700 hover:bg-amber-600 px-3.5 py-2.5 rounded-xl font-game text-sm">🏡 태초 마을 귀환</button>
+                        <button id="hunt-btn-jump" class="game-btn bg-emerald-700 hover:bg-emerald-600 px-4 py-2.5 rounded-xl font-game text-sm">점프 (Space)</button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- [뷰 3] 상점 (무기 & 영구 강화 포션) -->
+            <div id="view-shop" class="hidden flex-1 flex flex-col justify-between p-4 sm:p-6 bg-slate-900 overflow-y-auto">
+                <div>
+                    <div class="flex items-center justify-between border-b border-slate-700 pb-3 mb-4">
+                        <h2 class="text-2xl font-game text-amber-400">🏪 태초 마을 만물상점</h2>
+                        <button onclick="switchView('village')" class="game-btn bg-slate-700 hover:bg-slate-600 px-4 py-2 rounded-xl text-sm font-bold">
+                            🏡 마을로 돌아가기
+                        </button>
+                    </div>
+
+                    <div class="flex gap-2 mb-4">
+                        <button id="tab-weapons" onclick="switchShopTab('weapons')" class="flex-1 py-2.5 rounded-xl font-game text-lg bg-amber-600 text-white">
+                            🗡️ 무기 상점
+                        </button>
+                        <button id="tab-potions" onclick="switchShopTab('potions')" class="flex-1 py-2.5 rounded-xl font-game text-lg bg-slate-700 text-slate-300 hover:bg-slate-600">
+                            🧪 영구 스탯 포션
+                        </button>
+                    </div>
+
+                    <!-- 무기 목록 -->
+                    <div id="shop-weapons-list" class="grid grid-cols-1 sm:grid-cols-2 gap-3 max-h-[55vh] overflow-y-auto pr-1">
+                    </div>
+
+                    <!-- 영구 포션 목록 -->
+                    <div id="shop-potions-list" class="hidden flex-col gap-3">
+                        <div class="grid grid-cols-4 gap-2 bg-slate-800 p-2 rounded-xl border border-slate-700">
+                            <button id="pot-filter-str" onclick="filterPotions('str')" class="py-1.5 rounded-lg text-xs sm:text-sm font-bold bg-emerald-600 text-white">💪 힘</button>
+                            <button id="pot-filter-agi" onclick="filterPotions('agi')" class="py-1.5 rounded-lg text-xs sm:text-sm font-bold bg-slate-700 text-slate-300">⚡ 민첩</button>
+                            <button id="pot-filter-def" onclick="filterPotions('def')" class="py-1.5 rounded-lg text-xs sm:text-sm font-bold bg-slate-700 text-slate-300">🛡️ 방어</button>
+                            <button id="pot-filter-hp" onclick="filterPotions('hp')" class="py-1.5 rounded-lg text-xs sm:text-sm font-bold bg-slate-700 text-slate-300">❤️ 체력</button>
+                        </div>
+                        <div id="potion-items-container" class="space-y-2.5 max-h-[48vh] overflow-y-auto pr-1">
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+        </main>
+    </div>
+
+    <!-- 3. 캐릭터 스탯 및 인벤토리 모달 (왼쪽 맨 위 이름 클릭 시 열림) -->
+    <div id="stats-modal" class="hidden fixed inset-0 bg-black/75 backdrop-blur-sm z-40 flex items-center justify-center p-4">
+        <div class="bg-slate-800 border-2 border-emerald-500/60 rounded-2xl w-full max-w-lg p-5 sm:p-6 shadow-2xl max-h-[90vh] overflow-y-auto">
+            <div class="flex items-center justify-between border-b border-slate-700 pb-3 mb-4">
+                <div class="flex items-center gap-2">
+                    <i class="fa-solid fa-address-card text-2xl text-emerald-400"></i>
+                    <h3 class="text-2xl font-game text-white"><span id="modal-player-name" class="text-emerald-400">모험가</span>님의 정보</h3>
+                </div>
+                <button onclick="toggleModal('stats-modal')" class="text-slate-400 hover:text-white text-xl p-1">
+                    <i class="fa-solid fa-xmark"></i>
+                </button>
+            </div>
+
+            <!-- 영구 능력치 현황 -->
+            <div class="mb-5">
+                <h4 class="text-sm font-bold text-slate-400 mb-2 flex items-center justify-between">
+                    <span>📊 영구 능력치 (포션 강화 반영)</span>
+                    <span class="text-xs text-amber-300">경험치: <strong id="stat-xp">0 / 15</strong> XP</span>
+                </h4>
+                <div class="text-right text-xs text-emerald-400 mb-2">총 공격력: <strong id="stat-total-atk">1</strong></div>
+                <div class="grid grid-cols-2 gap-2.5">
+                    <div class="bg-slate-900 p-3 rounded-xl border border-slate-700">
+                        <div class="text-xs text-rose-400 font-bold">💪 힘 (STR)</div>
+                        <div class="text-lg font-bold mt-0.5"><span id="stat-str">1</span> <span class="text-xs text-slate-500">/ 1,000,000</span></div>
+                    </div>
+                    <div class="bg-slate-900 p-3 rounded-xl border border-slate-700">
+                        <div class="text-xs text-sky-400 font-bold">⚡ 민첩성 / 공속 (AGI)</div>
+                        <div class="text-lg font-bold mt-0.5"><span id="stat-agi">1</span> <span class="text-xs text-slate-500">/ 100</span></div>
+                        <div class="text-[11px] text-amber-300 mt-0.5">공격 속도: <strong id="stat-aspd">1.00</strong>초마다</div>
+                    </div>
+                    <div class="bg-slate-900 p-3 rounded-xl border border-slate-700">
+                        <div class="text-xs text-amber-400 font-bold">🛡️ 방어력 (DEF)</div>
+                        <div class="text-lg font-bold mt-0.5"><span id="stat-def">0</span> <span class="text-xs text-slate-500">/ 10,000,000</span></div>
+                    </div>
+                    <div class="bg-slate-900 p-3 rounded-xl border border-slate-700">
+                        <div class="text-xs text-emerald-400 font-bold">❤️ 최대 체력 (HP)</div>
+                        <div class="text-lg font-bold mt-0.5"><span id="stat-max-hp">20</span> <span class="text-xs text-slate-500">/ 500,000</span></div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 보유 무기 및 장착 관리 -->
+            <div>
+                <h4 class="text-sm font-bold text-slate-400 mb-2">🗡️ 보유 중인 무기 (클릭하여 장착)</h4>
+                <div id="inventory-weapons" class="grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-48 overflow-y-auto pr-1">
+                    <!-- JS로 동적 생성 -->
+                </div>
+            </div>
+
+            <button onclick="toggleModal('stats-modal')" class="game-btn w-full mt-5 bg-slate-700 hover:bg-slate-600 py-2.5 rounded-xl font-game text-lg">
+                닫기
+            </button>
+        </div>
+    </div>
+
+    <!-- 4. 사냥터 지형 선택 모달 (사냥터에서 E 키 누르면 표시) -->
+    <div id="hunt-select-modal" class="hidden fixed inset-0 bg-black/80 backdrop-blur-sm z-40 flex items-center justify-center p-4">
+        <div class="bg-slate-800 border-2 border-indigo-500/70 rounded-2xl w-full max-w-lg p-5 shadow-2xl flex flex-col max-h-[85vh]">
+            <div class="flex items-center justify-between border-b border-slate-700 pb-3 mb-3">
+                <h3 class="text-2xl font-game text-indigo-300">🗺️ 사냥터 지형 선택</h3>
+                <button onclick="toggleModal('hunt-select-modal')" class="text-slate-400 hover:text-white text-xl p-1">
+                    <i class="fa-solid fa-xmark"></i>
+                </button>
+            </div>
+            <p class="text-xs text-slate-400 mb-3">스크롤하여 이동할 지형을 선택하세요. 선택 즉시 해당 지형의 배경과 몬스터로 전환됩니다.</p>
+            <div id="hunt-modal-map-list" class="flex-1 overflow-y-auto space-y-2 pr-1">
+                <!-- JS로 지형 목록 동적 생성 -->
+            </div>
+        </div>
+    </div>
+
+    <!-- 5. 괴물 사냥터(괴물 포탈) 전용 선택 모달 (좌측 스크롤 지형 / 우측 보스·난이도·드롭·START) -->
+    <div id="monster-portal-modal" class="hidden fixed inset-0 bg-black/85 backdrop-blur-sm z-40 flex items-center justify-center p-4">
+        <div class="bg-slate-900 border-2 border-purple-500/70 rounded-2xl w-full max-w-3xl p-4 sm:p-6 shadow-2xl flex flex-col max-h-[88vh]">
+            <div class="flex items-center justify-between border-b border-slate-700 pb-3 mb-4">
+                <div class="flex items-center gap-2">
+                    <span class="text-2xl">👿</span>
+                    <h3 class="text-2xl font-game text-purple-300">괴물 사냥터 차원 포탈</h3>
+                </div>
+                <button onclick="toggleModal('monster-portal-modal')" class="text-slate-400 hover:text-white text-xl p-1">
+                    <i class="fa-solid fa-xmark"></i>
+                </button>
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-12 gap-4 flex-1 overflow-hidden">
+                <!-- 왼쪽: 위아래 스크롤 지형 선택 목록 -->
+                <div class="sm:col-span-5 flex flex-col overflow-hidden border border-slate-700 rounded-xl bg-slate-950/70 p-2">
+                    <div class="text-xs font-bold text-slate-400 px-2 py-1 mb-1">📜 지형 선택 (스크롤)</div>
+                    <div id="mp-left-map-list" class="flex-1 overflow-y-auto space-y-1.5 pr-1 max-h-[52vh]">
+                        <!-- JS로 괴물 지형 목록 생성 -->
+                    </div>
+                </div>
+
+                <!-- 오른쪽: 주요 보스 모습 + 난이도 + 드롭 아이템/확률 + START 버튼 -->
+                <div class="sm:col-span-7 flex flex-col justify-between border border-purple-500/40 rounded-xl bg-slate-800/80 p-4">
+                    <div>
+                        <!-- 상단: 주요 보스 모습 -->
+                        <div class="bg-slate-950/80 border border-slate-700 rounded-xl p-3 text-center mb-3">
+                            <div class="text-[11px] text-purple-300 font-bold mb-1">👑 주요 보스</div>
+                            <div id="mp-boss-icon" class="text-5xl sm:text-6xl my-1 animate-bounce">👹</div>
+                            <div id="mp-boss-name" class="font-game text-lg text-amber-300">보스 고블린</div>
+                        </div>
+
+                        <!-- 중단: 지형 난이도 및 드롭 아이템/확률 -->
+                        <div class="space-y-2 text-xs sm:text-sm">
+                            <div class="bg-slate-900/90 px-3 py-2 rounded-lg border border-slate-700">
+                                <div class="flex items-center justify-between mb-1.5">
+                                    <span class="text-slate-400 font-bold">🔥 난이도 선택</span>
+                                    <span id="mp-difficulty" class="font-bold text-rose-400">보통 (추천 Lv.15)</span>
+                                </div>
+                                <div class="grid grid-cols-2 gap-2">
+                                    <button id="mp-diff-normal" onclick="selectMonsterPortalDifficulty('normal')" class="py-1.5 px-2 rounded-lg font-bold text-xs bg-emerald-600 text-white border border-emerald-300">
+                                        🛡️ 보통 (목숨 무한)
+                                    </button>
+                                    <button id="mp-diff-hard" onclick="selectMonsterPortalDifficulty('hard')" class="py-1.5 px-2 rounded-lg font-bold text-xs bg-slate-800 text-slate-300 border border-slate-600 hover:bg-slate-700">
+                                        💀 어려움 (목숨 1개 · 보상 1.5x)
+                                    </button>
+                                </div>
+                            </div>
+                            <div class="bg-slate-900/90 px-3 py-2.5 rounded-lg border border-slate-700">
+                                <div class="text-slate-400 font-bold mb-1">🎁 드롭 아이템 및 확률</div>
+                                <ul id="mp-drops-list" class="space-y-1 text-xs text-emerald-300">
+                                    <!-- JS 동적 생성 -->
+                                </ul>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- 하단: START 버튼 -->
+                    <button id="mp-start-btn" onclick="startSelectedMonsterPortal()" class="game-btn w-full mt-4 bg-gradient-to-r from-purple-600 via-fuchsia-600 to-rose-600 hover:brightness-110 py-3 rounded-xl font-game text-xl tracking-wider text-white shadow-lg">
+                        ⚔️ START
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // ==========================================
+        // 0. 효과음 합성기 (Web Audio API - 외부 파일 없이 검 휘두르기 효과음)
+        // ==========================================
+        let audioCtx = null;
+        function playSwordSwingSound(isHit = false) {
+            try {
+                if (!audioCtx) {
+                    const AudioContext = window.AudioContext || window.webkitAudioContext;
+                    audioCtx = new AudioContext();
+                }
+                if (audioCtx.state === 'suspended') {
+                    audioCtx.resume();
+                }
+                const now = audioCtx.currentTime;
+
+                // 1) 칼 휘두르는 바람 소리 (화이트 노이즈 밴드패스 스윕)
+                const bufferSize = Math.floor(audioCtx.sampleRate * 0.14);
+                const noiseBuffer = audioCtx.createBuffer(1, bufferSize, audioCtx.sampleRate);
+                const output = noiseBuffer.getChannelData(0);
+                for (let i = 0; i < bufferSize; i++) {
+                    output[i] = Math.random() * 2 - 1;
+                }
+                const whiteNoise = audioCtx.createBufferSource();
+                whiteNoise.buffer = noiseBuffer;
+
+                const filter = audioCtx.createBiquadFilter();
+                filter.type = 'bandpass';
+                filter.frequency.setValueAtTime(950, now);
+                filter.frequency.exponentialRampToValueAtTime(220, now + 0.13);
+                filter.Q.value = 2.2;
+
+                const gain = audioCtx.createGain();
+                gain.gain.setValueAtTime(0.22, now);
+                gain.gain.exponentialRampToValueAtTime(0.005, now + 0.13);
+
+                whiteNoise.connect(filter);
+                filter.connect(gain);
+                gain.connect(audioCtx.destination);
+                whiteNoise.start(now);
+                whiteNoise.stop(now + 0.14);
+
+                // 2) 적중 시 금속성 타격음 추가
+                if (isHit) {
+                    const osc = audioCtx.createOscillator();
+                    const hitGain = audioCtx.createGain();
+                    osc.type = 'triangle';
+                    osc.frequency.setValueAtTime(320, now);
+                    osc.frequency.exponentialRampToValueAtTime(85, now + 0.09);
+                    hitGain.gain.setValueAtTime(0.25, now);
+                    hitGain.gain.exponentialRampToValueAtTime(0.005, now + 0.09);
+                    osc.connect(hitGain);
+                    hitGain.connect(audioCtx.destination);
+                    osc.start(now);
+                    osc.stop(now + 0.095);
+                }
+            } catch (e) {
+                // 오디오 차단 환경 무시
+            }
+        }
+
+        // ==========================================
+        // 1. 게임 데이터, 상수 & 전역 상태
+        // ==========================================
+        const DEV_ACCOUNT_ID = 'admin.exe';
+        const DEV_ACCOUNT_PW = 'ghg131012ttyyTTYY!!';
+        const TESTER_ACCOUNTS = {
+            '우유': { password: 'coffee', displayName: '우유 (테스터)' },
+            '지도': { password: 'Jido_Kim', displayName: '지도자 (테스터)' }
+        };
+
+        const STAT_CAPS = {
+            str: 1000000,
+            agi: 100,
+            def: 10000000,
+            hp: 500000
+        };
+
+        const POTION_TIERS = [
+            { tier: 'small',   name: '소형',   amount: 1,    basePrice: 25,     styleClass: 'grade-small' },
+            { tier: 'medium',  name: '중형',   amount: 50,   basePrice: 900,    styleClass: 'grade-medium' },
+            { tier: 'large',   name: '대형',   amount: 500,  basePrice: 7500,   styleClass: 'grade-large' },
+            { tier: 'rainbow', name: '무지게', amount: 5000, basePrice: 60000,  styleClass: 'grade-rainbow' },
+            { tier: 'legend',  name: '전설',   amount: 50000,basePrice: 450000, styleClass: 'grade-legend' }
+        ];
+
+        const SHOP_WEAPONS = [
+            { id: 'basic_sword',     name: '기본검',         damage: 1,       price: 0,       icon: '🗡️', desc: '모험가에게 무료로 지급되는 튼튼한 기본 검입니다.' },
+            { id: 'iron_sword',      name: '강철 장검',      damage: 8,       price: 120,     icon: '⚔️', desc: '단단한 강철로 벼려낸 실전용 장검입니다.' },
+            { id: 'knight_blade',    name: '기사의 대검',    damage: 45,      price: 850,     icon: '🛡️', desc: '왕국 기사단이 사용하는 묵직한 양손 대검입니다.' },
+            { id: 'flame_saber',     name: '화염의 세이버',  damage: 260,     price: 5200,    icon: '🔥', desc: '검신에 뜨거운 불꽃이 깃든 마법 검입니다.' },
+            { id: 'dragon_slayer',   name: '드래곤 슬레이어',damage: 1800,    price: 38000,   icon: '🐉', desc: '거대한 용의 비늘도 꿰뚫는 전설의 대검입니다.' },
+            { id: 'divine_excalibur',name: '성검 엑스칼리버',damage: 15000,   price: 280000,  icon: '✨', desc: '신성한 빛으로 어둠을 베어내는 성검입니다.' },
+            { id: 'cosmos_edge',     name: '우주 파쇄검',    damage: 180000,  price: 2500000, icon: '🌌', desc: '별빛의 힘을 응축해 공간을 가르는 초월 무기입니다.' }
+        ];
+
+        const DROP_WEAPONS = [
+            { id: 'slime_jelly_blade',    name: '슬라임 젤리검',      damage: 4,       icon: '🟢', desc: '평지의 슬라임에서 얻은 탄력 있는 검입니다.' },
+            { id: 'goblin_chief_club',    name: '족장의 몽둥이검',    damage: 16,      icon: '👹', desc: '보스 고블린이 휘두르던 육중한 무기입니다.' },
+            { id: 'jungle_sting_dagger',  name: '정글 독침 단검',     damage: 65,      icon: '🐍', desc: '정글 독사의 맹독이 스며든 날카로운 단검입니다.' },
+            { id: 'jungle_ancient_blade', name: '정글 고목 대검',     damage: 180,     icon: '🌳', desc: '고대 수호목의 단단한 심재로 만든 대검입니다.' },
+            { id: 'frost_crystal_sword',  name: '서리 결정검',        damage: 450,     icon: '🧊', desc: '얼음 왕국의 만년설 결정으로 빚은 검입니다.' },
+            { id: 'glacier_breaker',      name: '빙하 파쇄 대검',     damage: 1200,    icon: '❄️', desc: '거대한 빙산도 일격에 가르는 냉기의 대검입니다.' },
+            { id: 'desert_scorpion_edge', name: '사막 전갈 곡도',     damage: 3200,    icon: '🦂', desc: '거대 전갈의 집게를 가공해 만든 곡도입니다.' },
+            { id: 'sandstorm_greatsword', name: '모래 폭풍 대검',     damage: 8500,    icon: '🏜️', desc: '휘두를 때마다 거센 모래바람이 일어납니다.' },
+            { id: 'meadow_wind_blade',    name: '질풍의 초원검',      damage: 22000,   icon: '🍃', desc: '초원의 바람처럼 가볍고 예리한 명검입니다.' },
+            { id: 'meadow_spirit_sword',  name: '정령왕의 신목검',    damage: 55000,   icon: '🦌', desc: '초원 정령왕의 축복이 담긴 신비한 검입니다.' },
+            { id: 'shadow_reaper_blade',  name: '그림자 수확검',      damage: 130000,  icon: '👻', desc: '어둠 속 망령의 기운을 머금은 칠흑의 검입니다.' },
+            { id: 'abyss_overlord_sword', name: '심연 패왕의 마검',   damage: 320000,  icon: '👿', desc: '심연의 패왕이 지배하던 파괴의 마검입니다.' },
+            { id: 'celestial_rapier',     name: '성광의 세검',        damage: 720000,  icon: '🕊️', desc: '천상의 빛이 깃든 우아하고 강력한 세검입니다.' },
+            { id: 'celestial_judgment',   name: '천상 심판 대검',     damage: 1600000, icon: '🌟', desc: '대천사장의 심판의 불꽃이 타오르는 대검입니다.' },
+            { id: 'sky_island_gale',      name: '천공 질풍검',        damage: 3200000, icon: '🦅', desc: '하늘 섬의 폭풍을 가두어 만든 검입니다.' },
+            { id: 'sky_dragon_slayer',    name: '비룡왕의 창공검',    damage: 6500000, icon: '🐉', desc: '하늘 섬 비룡왕의 비늘로 벼려낸 검입니다.' },
+            { id: 'god_tower_relic',      name: '신탑의 성유물검',    damage: 9000000, icon: '🗼', desc: '신의 탑 꼭대기에 봉인되어 있던 성검입니다.' },
+            { id: 'god_corridor_lance',   name: '신성 회랑의 창검',   damage: 12000000,icon: '🏛️', desc: '신의 통로를 수호하던 고대 병기의 검입니다.' },
+            { id: 'god_gate_guardian',    name: '신전 수호자의 검',   damage: 15000000,icon: '⛩️', desc: '신의 입구 파수병이 지니던 신성한 검입니다.' },
+            { id: 'god_slayer_greatsword',name: '신살자의 대검',      damage: 20000000,icon: '🔱', desc: '신들의 영역에 도전하는 자를 위한 대검입니다.' },
+            { id: 'mystery_void_edge',    name: '미지의 공허검',      damage: 5500000, icon: '❔', desc: '정체불명의 차원에서 흘러나온 공허의 검입니다.' },
+            { id: 'mystery_genesis_blade',name: '태초 창세의 신검',   damage: 9999999, icon: '🌌', desc: '모든 차원을 초월한 궁극의 신검입니다.' },
+            { id: 'absolute_god_sword',   name: '절대신의 창세검',    damage: 25000000,icon: '👑', desc: '신 지형의 보스인 창세의 절대신에게서 얻는 궁극의 신검입니다.' }
+        ];
+
+        const ALL_WEAPONS_MAP = {};
+        [...SHOP_WEAPONS, ...DROP_WEAPONS].forEach(w => { ALL_WEAPONS_MAP[w.id] = w; });
+
+        let currentUser = null;
+        let player = null;
+        let currentMapIndex = 0;
+        let currentMonsterIndex = 0;
+        let currentShopTab = 'weapons';
+        let currentPotionStat = 'str';
+        let isMonsterPortalMode = false;
+        let currentMonsterPortalIndex = 0;
+        let monsterPortalDifficulty = 'normal'; // 'normal' (목숨 무한) | 'hard' (목숨 1개)
+        let remainingLives = Infinity;
+
+        // 사냥터 횡스크롤 월드 & 물리/전투 상태
+        const HUNT_WORLD_WIDTH = 2200;
+        let huntCameraX = 0;
+        let huntAnimId = null;
+        let lastHuntTime = 0;
+        let activeMonsters = [];
+        let droppedSouls = [];
+        let bossHazards = [];
+        let bossShield = null;
+        let slowDebuffTimer = 0;
+        let playerDeadTimer = 0;
+        const huntKeys = { left: false, right: false };
+        const huntActor = {
+            x: 75,
+            y: 0,
+            vy: 0,
+            facing: 1,
+            onGround: true,
+            walkFrame: 0,
+            lastAtkTime: 0,
+            swingTimer: 0,
+            hurtTimer: 0
+        };
+
+        // 사냥터 맵 데이터 (지형별 배경 팔레트 포함)
+        window.HUNTING_MAPS = [
+            {
+                id: 'plains', name: '평지', recLevel: 0, icon: '🌿',
+                bgTop: '#1e3a8a', bgBottom: '#38bdf8', groundTop: '#22c55e', groundSub: '#15803d',
+                mobDropWeaponId: 'slime_jelly_blade', bossDropWeaponId: 'goblin_chief_club',
+                potionDrop: { tier: 'small', chance: 0.12 },
+                bossSkill: { type: 'earth_lift', name: '대지 융기', cooldown: 5000 },
+                monsters: [
+                    { id: 'slime', name: '슬라임', icon: '🟢', maxHp: 12, atk: 3, atkInterval: 1400, scale: 1, xp: 8, goldMin: 4, goldMax: 9 },
+                    { id: 'goblin', name: '고블린', icon: '👺', maxHp: 28, atk: 6, atkInterval: 1700, scale: 1.15, xp: 14, goldMin: 9, goldMax: 18 },
+                    { id: 'boss_goblin', name: '보스 고블린', icon: '👹', maxHp: 140, atk: 18, atkInterval: 2800, scale: 3, isBoss: true, xp: 75, goldMin: 55, goldMax: 100 }
+                ]
+            },
+            {
+                id: 'jungle', name: '정글', recLevel: 15, icon: '🌴',
+                bgTop: '#064e3b', bgBottom: '#10b981', groundTop: '#166534', groundSub: '#14532d',
+                mobDropWeaponId: 'jungle_sting_dagger', bossDropWeaponId: 'jungle_ancient_blade',
+                potionDrop: { tier: 'small', chance: 0.16 },
+                bossSkill: { type: 'wood_shield', name: '고목 방어막 소환', cooldown: 8500 },
+                monsters: [
+                    { id: 'jungle_snake', name: '맹독 살무사', icon: '🐍', maxHp: 220, atk: 24, atkInterval: 1300, scale: 1, xp: 45, goldMin: 35, goldMax: 60 },
+                    { id: 'jungle_panther', name: '흑표범', icon: '🐆', maxHp: 380, atk: 36, atkInterval: 1500, scale: 1.2, xp: 72, goldMin: 55, goldMax: 90 },
+                    { id: 'jungle_boss', name: '고대 수호목', icon: '🌳', maxHp: 1800, atk: 85, atkInterval: 3000, scale: 3, isBoss: true, xp: 340, goldMin: 260, goldMax: 420 }
+                ]
+            },
+            {
+                id: 'ice_kingdom', name: '얼음 왕국', recLevel: 35, icon: '❄️',
+                bgTop: '#0c4a6e', bgBottom: '#7dd3fc', groundTop: '#e0f2fe', groundSub: '#38bdf8',
+                mobDropWeaponId: 'frost_crystal_sword', bossDropWeaponId: 'glacier_breaker',
+                potionDrop: { tier: 'medium', chance: 0.08 },
+                bossSkill: { type: 'ice_spike', name: '빙하 가시 폭발', cooldown: 5500 },
+                monsters: [
+                    { id: 'ice_spirit', name: '서리 정령', icon: '🧊', maxHp: 950, atk: 75, atkInterval: 1400, scale: 1, xp: 145, goldMin: 120, goldMax: 190 },
+                    { id: 'ice_wolf', name: '설원 늑대', icon: '🐺', maxHp: 1550, atk: 110, atkInterval: 1600, scale: 1.2, xp: 220, goldMin: 180, goldMax: 280 },
+                    { id: 'ice_boss', name: '빙결의 여왕', icon: '👑', maxHp: 7200, atk: 240, atkInterval: 2900, scale: 3, isBoss: true, xp: 1050, goldMin: 850, goldMax: 1350 }
+                ]
+            },
+            {
+                id: 'desert', name: '사막', recLevel: 65, icon: '🏜️',
+                bgTop: '#78350f', bgBottom: '#f59e0b', groundTop: '#fbbf24', groundSub: '#b45309',
+                mobDropWeaponId: 'desert_scorpion_edge', bossDropWeaponId: 'sandstorm_greatsword',
+                potionDrop: { tier: 'medium', chance: 0.12 },
+                bossSkill: { type: 'sand_storm', name: '모래 폭풍 돌풍', cooldown: 5200 },
+                monsters: [
+                    { id: 'desert_scorpion', name: '거대 전갈', icon: '🦂', maxHp: 3800, atk: 220, atkInterval: 1350, scale: 1, xp: 410, goldMin: 360, goldMax: 540 },
+                    { id: 'desert_mummy', name: '고대 미라', icon: '🧟', maxHp: 6200, atk: 310, atkInterval: 1650, scale: 1.15, xp: 640, goldMin: 520, goldMax: 780 },
+                    { id: 'desert_boss', name: '모래 제왕 스핑크스', icon: '🦁', maxHp: 28000, atk: 680, atkInterval: 3000, scale: 3, isBoss: true, xp: 2900, goldMin: 2400, goldMax: 3600 }
+                ]
+            },
+            {
+                id: 'meadow', name: '초원', recLevel: 100, icon: '🌾',
+                bgTop: '#14532d', bgBottom: '#86efac', groundTop: '#4ade80', groundSub: '#166534',
+                mobDropWeaponId: 'meadow_wind_blade', bossDropWeaponId: 'meadow_spirit_sword',
+                potionDrop: { tier: 'medium', chance: 0.16 },
+                bossSkill: { type: 'vine_bind', name: '가시 덩굴 속박', cooldown: 5400 },
+                monsters: [
+                    { id: 'meadow_boar', name: '질풍 멧돼지', icon: '🐗', maxHp: 14000, atk: 620, atkInterval: 1300, scale: 1, xp: 1100, goldMin: 950, goldMax: 1400 },
+                    { id: 'meadow_centaur', name: '초원 켄타우로스', icon: '🐎', maxHp: 22000, atk: 880, atkInterval: 1600, scale: 1.2, xp: 1700, goldMin: 1400, goldMax: 2100 },
+                    { id: 'meadow_boss', name: '초원 정령왕', icon: '🦌', maxHp: 98000, atk: 1950, atkInterval: 2800, scale: 3, isBoss: true, xp: 7800, goldMin: 6500, goldMax: 9500 }
+                ]
+            },
+            {
+                id: 'darkness', name: '어둠', recLevel: 160, icon: '🌑',
+                bgTop: '#090d16', bgBottom: '#312e81', groundTop: '#3730a3', groundSub: '#1e1b4b',
+                mobDropWeaponId: 'shadow_reaper_blade', bossDropWeaponId: 'abyss_overlord_sword',
+                potionDrop: { tier: 'large', chance: 0.09 },
+                bossSkill: { type: 'thunder_strike', name: '암흑 파동 낙뢰', cooldown: 4800 },
+                monsters: [
+                    { id: 'dark_wraith', name: '그림자 망령', icon: '👻', maxHp: 48000, atk: 1850, atkInterval: 1300, scale: 1, xp: 3100, goldMin: 2600, goldMax: 3900 },
+                    { id: 'dark_knight', name: '타락한 흑기사', icon: '🖤', maxHp: 76000, atk: 2600, atkInterval: 1600, scale: 1.2, xp: 4800, goldMin: 4000, goldMax: 5800 },
+                    { id: 'dark_boss', name: '심연의 패왕', icon: '👿', maxHp: 350000, atk: 5800, atkInterval: 2900, scale: 3, isBoss: true, xp: 22000, goldMin: 18000, goldMax: 26000 }
+                ]
+            },
+            {
+                id: 'celestial', name: '천상', recLevel: 250, icon: '☁️',
+                bgTop: '#1d4ed8', bgBottom: '#bae6fd', groundTop: '#fef08a', groundSub: '#ca8a04',
+                mobDropWeaponId: 'celestial_rapier', bossDropWeaponId: 'celestial_judgment',
+                potionDrop: { tier: 'large', chance: 0.14 },
+                bossSkill: { type: 'thunder_strike', name: '천벌 낙뢰', cooldown: 4600 },
+                monsters: [
+                    { id: 'celestial_angel', name: '천상 수호천사', icon: '👼', maxHp: 160000, atk: 5200, atkInterval: 1300, scale: 1, xp: 8500, goldMin: 7200, goldMax: 10500 },
+                    { id: 'celestial_griffin', name: '황금 그리핀', icon: '🦅', maxHp: 260000, atk: 7400, atkInterval: 1550, scale: 1.2, xp: 13000, goldMin: 11000, goldMax: 16000 },
+                    { id: 'celestial_boss', name: '대천사장 미카엘', icon: '🌟', maxHp: 1200000, atk: 16500, atkInterval: 2800, scale: 3, isBoss: true, xp: 60000, goldMin: 48000, goldMax: 72000 }
+                ]
+            },
+            {
+                id: 'sky_island', name: '하늘 섬', recLevel: 380, icon: '🏝️',
+                bgTop: '#0284c7', bgBottom: '#e0f2fe', groundTop: '#34d399', groundSub: '#059669',
+                mobDropWeaponId: 'sky_island_gale', bossDropWeaponId: 'sky_dragon_slayer',
+                potionDrop: { tier: 'rainbow', chance: 0.08 },
+                bossSkill: { type: 'sand_storm', name: '천공 폭풍우', cooldown: 4500 },
+                monsters: [
+                    { id: 'sky_wyvern', name: '하늘 와이번', icon: '🐲', maxHp: 520000, atk: 14500, atkInterval: 1300, scale: 1, xp: 24000, goldMin: 20000, goldMax: 29000 },
+                    { id: 'sky_golem', name: '부유석 골렘', icon: '🗿', maxHp: 850000, atk: 21000, atkInterval: 1650, scale: 1.2, xp: 37000, goldMin: 31000, goldMax: 45000 },
+                    { id: 'sky_boss', name: '창공의 비룡왕', icon: '🐉', maxHp: 3900000, atk: 46000, atkInterval: 2800, scale: 3, isBoss: true, xp: 170000, goldMin: 140000, goldMax: 210000 }
+                ]
+            },
+            {
+                id: 'god_tower', name: '신의 탑 꼭대기', recLevel: 550, icon: '🗼',
+                bgTop: '#311042', bgBottom: '#c084fc', groundTop: '#f3e8ff', groundSub: '#7e22ce',
+                mobDropWeaponId: 'god_tower_relic', bossDropWeaponId: 'god_tower_relic',
+                potionDrop: { tier: 'rainbow', chance: 0.12 },
+                bossSkill: { type: 'thunder_strike', name: '성탑의 심판광', cooldown: 4400 },
+                monsters: []
+            },
+            {
+                id: 'god_corridor', name: '신의 통로', recLevel: 750, icon: '🏛️',
+                bgTop: '#1e1b4b', bgBottom: '#818cf8', groundTop: '#e0e7ff', groundSub: '#4338ca',
+                mobDropWeaponId: 'god_corridor_lance', bossDropWeaponId: 'god_corridor_lance',
+                potionDrop: { tier: 'rainbow', chance: 0.16 },
+                bossSkill: { type: 'earth_lift', name: '신성 석주 융기', cooldown: 4400 },
+                monsters: []
+            },
+            {
+                id: 'god_entrance', name: '신의 입구', recLevel: 1000, icon: '⛩️',
+                bgTop: '#450a0a', bgBottom: '#f87171', groundTop: '#fef2f2', groundSub: '#b91c1c',
+                mobDropWeaponId: 'god_gate_guardian', bossDropWeaponId: 'god_slayer_greatsword',
+                potionDrop: { tier: 'legend', chance: 0.08 },
+                bossSkill: { type: 'thunder_strike', name: '신전 수호자의 천벌', cooldown: 4200 },
+                monsters: [
+                    { id: 'god_entrance_mob1', name: '신전 파수병', icon: '⚔️', maxHp: 3800000, atk: 95000, atkInterval: 1300, scale: 1, xp: 125000, goldMin: 110000, goldMax: 160000 },
+                    { id: 'god_entrance_mob2', name: '신성 근위기사', icon: '🛡️', maxHp: 6200000, atk: 140000, atkInterval: 1550, scale: 1.2, xp: 195000, goldMin: 170000, goldMax: 240000 },
+                    { id: 'god_entrance_boss', name: '신의 입구 수호신장', icon: '🔱', maxHp: 29000000, atk: 320000, atkInterval: 2700, scale: 3, isBoss: true, xp: 920000, goldMin: 780000, goldMax: 1150000 }
+                ]
+            },
+            {
+                id: 'god_realm', name: '신', recLevel: 1500, icon: '👑',
+                bgTop: '#422006', bgBottom: '#fde047', groundTop: '#fef9c3', groundSub: '#ca8a04',
+                mobDropWeaponId: 'absolute_god_sword', bossDropWeaponId: 'absolute_god_sword',
+                potionDrop: { tier: 'legend', chance: 0.25 },
+                unlockByGodBoss20: true,
+                bossSkill: { type: 'thunder_strike', name: '창세의 절대 심판', cooldown: 3800 },
+                monsters: [
+                    { id: 'absolute_god_boss', name: '창세의 절대신', icon: '👑', maxHp: 120000000, atk: 850000, atkInterval: 2400, scale: 3.4, isBoss: true, xp: 4500000, goldMin: 3500000, goldMax: 5500000 }
+                ]
+            },
+            {
+                id: 'mystery_1', name: '?????', recLevel: 2000, icon: '❓',
+                bgTop: '#09090b', bgBottom: '#581c87', groundTop: '#a855f7', groundSub: '#3b0764',
+                mobDropWeaponId: 'mystery_void_edge', bossDropWeaponId: 'mystery_genesis_blade',
+                potionDrop: { tier: 'legend', chance: 0.14 },
+                unlockByGodBoss: true,
+                bossSkill: { type: 'thunder_strike', name: '차원 붕괴', cooldown: 4000 },
+                monsters: []
+            },
+            {
+                id: 'mystery_2', name: '??????', recLevel: 3000, icon: '❔',
+                bgTop: '#020617', bgBottom: '#be123c', groundTop: '#fb7185', groundSub: '#881337',
+                mobDropWeaponId: 'mystery_genesis_blade', bossDropWeaponId: 'mystery_genesis_blade',
+                potionDrop: { tier: 'legend', chance: 0.20 },
+                unlockByGodBoss: true,
+                bossSkill: { type: 'thunder_strike', name: '미지의 종말 파동', cooldown: 3800 },
+                monsters: []
+            }
+        ];
+
+        function isMonsterPortalUnlocked(baseMap) {
+            if (!player || !baseMap) return false;
+            const reqLv = Math.round((baseMap.recLevel || 10) * 1.5);
+            return (player.level || 1) >= reqLv;
+        }
+
+        function getMonsterPortalStages() {
+            return HUNTING_MAPS.map(baseMap => {
+                const baseMons = getMapMonsters(baseMap);
+                const reqLv = Math.round((baseMap.recLevel || 10) * 1.5);
+                const diffMult = monsterPortalDifficulty === 'hard' ? 1.5 : 1.0;
+                const scaledMons = baseMons.map(m => ({
+                    ...m,
+                    id: `mp_${m.id}`,
+                    name: `[괴물] ${m.name}`,
+                    maxHp: Math.round(m.maxHp * 2.5 * (monsterPortalDifficulty === 'hard' ? 1.3 : 1)),
+                    atk: Math.round(m.atk * 1.8 * (monsterPortalDifficulty === 'hard' ? 1.3 : 1)),
+                    xp: Math.round(m.xp * 2.4 * diffMult),
+                    goldMin: Math.round(m.goldMin * 2.4 * diffMult),
+                    goldMax: Math.round(m.goldMax * 2.4 * diffMult)
+                }));
+                const mainBoss = scaledMons.find(m => m.isBoss || m.scale >= 2) || scaledMons[scaledMons.length - 1];
+                return {
+                    ...baseMap,
+                    id: `mp_${baseMap.id}`,
+                    baseMapId: baseMap.id,
+                    name: `[괴물] ${baseMap.name}`,
+                    recLevel: reqLv,
+                    unlocked: (player ? (player.level || 1) >= reqLv : false),
+                    mainBoss: mainBoss,
+                    monsters: scaledMons
+                };
+            });
+        }
+
+        function getMapMonsters(mapObj) {
+            if (mapObj.monsters && mapObj.monsters.length > 0) return mapObj.monsters;
+            const lv = typeof mapObj.recLevel === 'number' ? mapObj.recLevel : 900;
+            const baseHp = Math.round(Math.pow(lv, 1.85) * 4.5);
+            const baseAtk = Math.round(Math.pow(lv, 1.55) * 2.2);
+            const baseXp = Math.round(Math.pow(lv, 1.5) * 3.5);
+            const baseGold = Math.round(Math.pow(lv, 1.45) * 3.0);
+            return [
+                { id: `${mapObj.id}_mob1`, name: `${mapObj.name} 정찰병`, icon: '👾', maxHp: baseHp, atk: baseAtk, atkInterval: 1350, scale: 1, xp: baseXp, goldMin: Math.round(baseGold * 0.8), goldMax: Math.round(baseGold * 1.2) },
+                { id: `${mapObj.id}_mob2`, name: `${mapObj.name} 수호병`, icon: '🛡️', maxHp: Math.round(baseHp * 1.6), atk: Math.round(baseAtk * 1.45), atkInterval: 1650, scale: 1.15, xp: Math.round(baseXp * 1.55), goldMin: Math.round(baseGold * 1.2), goldMax: Math.round(baseGold * 1.8) },
+                { id: `${mapObj.id}_boss`, name: `${mapObj.name} 지배자`, icon: mapObj.icon || '👑', maxHp: Math.round(baseHp * 8.5), atk: Math.round(baseAtk * 3.2), atkInterval: 2900, scale: 3, isBoss: true, xp: Math.round(baseXp * 7.5), goldMin: Math.round(baseGold * 6), goldMax: Math.round(baseGold * 9) }
+            ];
+        }
+
+        // ==========================================
+        // 2. 계정 생성 / 로그인 / 비밀 네모 상자
+        // ==========================================
+        function createDefaultPlayerData(username) {
+            return {
+                username: username,
+                level: 1,
+                xp: 0,
+                gold: 0,
+                souls: 0,
+                costume: 'default',
+                stats: {
+                    str: 1,
+                    agi: 1,
+                    def: 0,
+                    hp: 20,
+                    maxHp: 20
+                },
+                ownedWeapons: [],
+                equippedWeapon: null,
+                monsterKills: {},
+                godEntranceBossKills: 0
+            };
+        }
+
+        function createDevPlayerData() {
+            return {
+                username: 'Longsmile_JB (DEV)',
+                level: 9999,
+                xp: 0,
+                gold: 999999999,
+                souls: 99999,
+                costume: 'default',
+                stats: {
+                    str: STAT_CAPS.str,
+                    agi: STAT_CAPS.agi,
+                    def: STAT_CAPS.def,
+                    hp: STAT_CAPS.hp,
+                    maxHp: STAT_CAPS.hp
+                },
+                ownedWeapons: Object.keys(ALL_WEAPONS_MAP),
+                equippedWeapon: 'absolute_god_sword',
+                monsterKills: {},
+                godEntranceBossKills: 999
+            };
+        }
+
+        function createTesterPlayerData(testerId) {
+            const info = TESTER_ACCOUNTS[testerId] || { displayName: `${testerId} (테스터)` };
+            return {
+                username: info.displayName,
+                level: 9999,
+                xp: 0,
+                gold: 999999999,
+                souls: 9999,
+                costume: 'engineer',
+                stats: {
+                    str: STAT_CAPS.str,
+                    agi: STAT_CAPS.agi,
+                    def: STAT_CAPS.def,
+                    hp: STAT_CAPS.hp,
+                    maxHp: STAT_CAPS.hp
+                },
+                ownedWeapons: Object.keys(ALL_WEAPONS_MAP),
+                equippedWeapon: 'absolute_god_sword',
+                monsterKills: {},
+                godEntranceBossKills: 999
+            };
+        }
+
+        let pendingTesterId = null;
+
+        function handleSecretBoxClick() {
+            const u = document.getElementById('auth-username').value.trim();
+            const p = document.getElementById('auth-password').value.trim();
+            const iconEl = document.getElementById('secret-box-icon');
+            const devPanel = document.getElementById('dev-login-panel');
+            const testerPanel = document.getElementById('tester-login-panel');
+
+            devPanel.classList.add('hidden');
+            testerPanel.classList.add('hidden');
+            pendingTesterId = null;
+
+            if (u === DEV_ACCOUNT_ID && p === DEV_ACCOUNT_PW) {
+                iconEl.textContent = '❓';
+                devPanel.classList.remove('hidden');
+                showToast('??? 관리자 권한이 활성화되었습니다!', 'legend');
+            } else if (TESTER_ACCOUNTS[u] && TESTER_ACCOUNTS[u].password === p) {
+                pendingTesterId = u;
+                iconEl.textContent = '👷';
+                testerPanel.classList.remove('hidden');
+                showToast(`👷 ${TESTER_ACCOUNTS[u].displayName} 계정이 준비되었습니다!`, 'info');
+            } else {
+                iconEl.textContent = '👺';
+                toggleModal('credits-modal');
+            }
+        }
+
+        function handleDevLogin() {
+            currentUser = DEV_ACCOUNT_ID;
+            player = createDevPlayerData();
+            enterGameAfterAuth('👑 만렙 개발자 계정(admin.exe)으로 접속했습니다!');
+        }
+
+        function handleTesterLogin(explicitId) {
+            const u = explicitId || pendingTesterId || document.getElementById('auth-username').value.trim();
+            const testerInfo = TESTER_ACCOUNTS[u];
+            if (!testerInfo) return;
+
+            currentUser = u;
+            player = createTesterPlayerData(u);
+            enterGameAfterAuth(`👷 만렙 엔지니어 테스터 계정(${testerInfo.displayName})으로 접속했습니다!`);
+        }
+
+        function enterGameAfterAuth(welcomeMsg) {
+            document.getElementById('auth-screen').classList.add('hidden');
+            document.getElementById('game-screen').classList.remove('hidden');
+            switchView('village');
+            updateAllUI();
+            showToast(welcomeMsg, 'success');
+        }
+
+        function handleRegister() {
+            const username = document.getElementById('auth-username').value.trim();
+            const password = document.getElementById('auth-password').value.trim();
+
+            if (!username || !password) {
+                showToast('모험가 이름과 비밀번호를 모두 입력해 주세요!', 'error');
+                return;
+            }
+            if (username === DEV_ACCOUNT_ID || TESTER_ACCOUNTS[username]) {
+                showToast('해당 이름은 시스템 예약 계정입니다.', 'error');
+                return;
+            }
+            if (localStorage.getItem('rpg_user_' + username)) {
+                showToast('이미 존재하는 모험가 이름입니다. 로그인을 진행해 주세요!', 'error');
+                return;
+            }
+
+            const accountData = {
+                password: password,
+                data: createDefaultPlayerData(username)
+            };
+            localStorage.setItem('rpg_user_' + username, JSON.stringify(accountData));
+            showToast(`'${username}'님 회원가입 완료! 이제 [로그인 하기]를 눌러주세요.`, 'success');
+        }
+
+        function handleLogin() {
+            const username = document.getElementById('auth-username').value.trim();
+            const password = document.getElementById('auth-password').value.trim();
+
+            if (!username || !password) {
+                showToast('모험가 이름과 비밀번호를 입력해 주세요!', 'error');
+                return;
+            }
+
+            if (TESTER_ACCOUNTS[username] && TESTER_ACCOUNTS[username].password === password) {
+                handleTesterLogin(username);
+                return;
+            }
+
+            const savedRaw = localStorage.getItem('rpg_user_' + username);
+            if (!savedRaw) {
+                showToast('등록되지 않은 계정입니다. 먼저 회원가입을 해주세요!', 'error');
+                return;
+            }
+
+            const accountData = JSON.parse(savedRaw);
+            if (accountData.password !== password) {
+                showToast('비밀번호가 일치하지 않습니다!', 'error');
+                return;
+            }
+
+            currentUser = username;
+            player = accountData.data;
+            if (!player.monsterKills) player.monsterKills = {};
+            if (typeof player.godEntranceBossKills !== 'number') player.godEntranceBossKills = 0;
+            if (typeof player.souls !== 'number') player.souls = 0;
+            enterGameAfterAuth(`환영합니다, ${player.username}님!`);
+        }
+
+        function saveGame() {
+            if (!currentUser || !player || currentUser === DEV_ACCOUNT_ID || TESTER_ACCOUNTS[currentUser]) return;
+            const savedRaw = localStorage.getItem('rpg_user_' + currentUser);
+            const password = savedRaw ? JSON.parse(savedRaw).password : '';
+            localStorage.setItem('rpg_user_' + currentUser, JSON.stringify({
+                password: password,
+                data: player
+            }));
+        }
+
+        function logout() {
+            saveGame();
+            stopVillageLoop();
+            stopHuntLoop();
+            currentUser = null;
+            player = null;
+            document.getElementById('game-screen').classList.add('hidden');
+            document.getElementById('auth-screen').classList.remove('hidden');
+            showToast('로그아웃 되었습니다.', 'info');
+        }
+
+        // ==========================================
+        // 3. 성장 곡선, 공격력 & 공격 속도 계산
+        // ==========================================
+        function getRequiredXp(level) {
+            if (level < 10) {
+                return Math.round(15 + (level - 1) * 10.6);
+            } else if (level < 100) {
+                return Math.round(115 + Math.pow(level - 10, 1.65) * 4.5);
+            } else {
+                return Math.round(7800 + Math.pow(level - 100, 2.05) * 18);
+            }
+        }
+
+        function gainXp(amount) {
+            if (!player) return;
+            player.xp = (player.xp || 0) + amount;
+            let leveledUp = false;
+            while (player.xp >= getRequiredXp(player.level)) {
+                player.xp -= getRequiredXp(player.level);
+                player.level += 1;
+                player.stats.maxHp = Math.min(STAT_CAPS.hp, player.stats.maxHp + 20);
+                player.stats.hp = player.stats.maxHp;
+                player.stats.str = Math.min(STAT_CAPS.str, player.stats.str + 1);
+                player.stats.def = Math.min(STAT_CAPS.def, player.stats.def + 1);
+                player.stats.agi = Math.min(STAT_CAPS.agi, player.stats.agi + 1);
+                leveledUp = true;
+            }
+            if (leveledUp) {
+                showToast(`🎊 LEVEL UP! Lv.${player.level} 달성! (모든 능력치 상승 & 체력 완전 회복)`, 'success');
+            }
+        }
+
+        function getEquippedWeaponObj() {
+            if (!player || !player.equippedWeapon) return null;
+            return ALL_WEAPONS_MAP[player.equippedWeapon] || null;
+        }
+
+        function getTotalAttack() {
+            if (!player) return 1;
+            const wep = getEquippedWeaponObj();
+            const wepDmg = wep ? wep.damage : 0;
+            return player.stats.str + wepDmg;
+        }
+
+        // 민첩(1~100)에 따른 공격 쿨타임(ms): 기본 1000ms -> 민첩 100일 때 최대 200ms (0.20초)
+        function getPlayerAttackCooldownMs() {
+            if (!player) return 1000;
+            const agi = Math.min(STAT_CAPS.agi, Math.max(1, player.stats.agi));
+            const ratio = (agi - 1) / (STAT_CAPS.agi - 1);
+            return Math.round(1000 - ratio * 800);
+        }
+
+        // ==========================================
+        // 4. 사냥터 맵 & 몬스터 선택 / 스폰 / AI / 2D 전투
+        // ==========================================
+        let selectedMonsterPortalPreviewIdx = 0;
+        let isHoldingReturnKey = false;
+        let returnHoldTimer = 0;
+        let enterHuntingAfterMapSelect = false;
+
+        function getCurrentActiveMap() {
+            if (isMonsterPortalMode) {
+                const stages = getMonsterPortalStages();
+                return stages[currentMonsterPortalIndex] || stages[0];
+            }
+            return HUNTING_MAPS[currentMapIndex] || HUNTING_MAPS[0];
+        }
+
+        function isMapLocked(map) {
+            if (!map) return true;
+            if (map.unlockByGodBoss && (player.godEntranceBossKills || 0) < 10) return true;
+            if (map.unlockByGodBoss20 && (player.godEntranceBossKills || 0) < 20) return true;
+            return false;
+        }
+
+        function openHuntSelectModal(enterAfterSelect = false) {
+            enterHuntingAfterMapSelect = enterAfterSelect;
+            const listEl = document.getElementById('hunt-modal-map-list');
+            if (!listEl) return;
+            listEl.innerHTML = '';
+
+            if (isMonsterPortalMode && !enterAfterSelect) {
+                openMonsterPortal();
+                return;
+            }
+
+            HUNTING_MAPS.forEach((map, idx) => {
+                const locked = isMapLocked(map);
+                const isSelected = !enterAfterSelect && idx === currentMapIndex;
+                let lockText = '';
+                if (map.unlockByGodBoss20 && (player.godEntranceBossKills || 0) < 20) {
+                    lockText = `🔒 신의 입구 보스 20회 처치 필요 (${player.godEntranceBossKills || 0}/20)`;
+                } else if (map.unlockByGodBoss && (player.godEntranceBossKills || 0) < 10) {
+                    lockText = `🔒 신의 입구 보스 10회 처치 필요 (${player.godEntranceBossKills || 0}/10)`;
+                }
+
+                const btn = document.createElement('button');
+                btn.className = `game-btn w-full p-3 rounded-xl border text-left flex items-center justify-between transition ${
+                    locked
+                        ? 'bg-slate-900/70 border-slate-800 text-slate-500 cursor-not-allowed'
+                        : isSelected
+                            ? 'bg-indigo-900/80 border-indigo-400 text-white'
+                            : 'bg-slate-900 border-slate-700 text-slate-200 hover:bg-slate-700'
+                }`;
+                btn.innerHTML = `
+                    <div>
+                        <div class="font-game text-base">${map.icon} ${map.name} <span class="text-xs text-slate-400">(추천 Lv.${map.recLevel})</span></div>
+                        <div class="text-[11px] ${locked ? 'text-rose-400' : 'text-emerald-300'} mt-0.5">
+                            ${locked ? lockText : (map.id === 'god_realm' ? '👑 오로지 보스 「창세의 절대신」 1마리만 출현' : '앞으로 나아가며 몬스터를 처치하고 마지막 보스에게 도전하세요!')}
+                        </div>
+                    </div>
+                    <span class="text-xs font-bold px-2.5 py-1 rounded-lg ${locked ? 'bg-slate-800' : 'bg-indigo-600 text-white'}">
+                        ${locked ? '잠김' : enterAfterSelect ? '입장' : isSelected ? '현재 지형' : '이동'}
+                    </span>
+                `;
+                btn.onclick = () => {
+                    if (locked) {
+                        showToast(lockText, 'error');
+                        return;
+                    }
+                    isMonsterPortalMode = false;
+                    remainingLives = Infinity;
+                    currentMapIndex = idx;
+                    toggleModal('hunt-select-modal');
+                    if (enterHuntingAfterMapSelect) {
+                        enterHuntingAfterMapSelect = false;
+                        switchView('hunting');
+                    } else {
+                        initHuntingStage();
+                    }
+                    showToast(`${map.icon} [${map.name}] 지형에 입장했습니다!`, 'info');
+                };
+                listEl.appendChild(btn);
+            });
+
+            toggleModal('hunt-select-modal');
+        }
+
+        function openMonsterPortal() {
+            const stages = getMonsterPortalStages();
+            let lastUnlockedIdx = 0;
+            stages.forEach((s, idx) => { if (s.unlocked) lastUnlockedIdx = idx; });
+            selectedMonsterPortalPreviewIdx = lastUnlockedIdx;
+            renderMonsterPortalModal();
+            toggleModal('monster-portal-modal');
+        }
+
+        function selectMonsterPortalDifficulty(diff) {
+            monsterPortalDifficulty = diff;
+            renderMonsterPortalModal();
+        }
+
+        function renderMonsterPortalModal() {
+            const stages = getMonsterPortalStages();
+            const leftList = document.getElementById('mp-left-map-list');
+            if (!leftList) return;
+            leftList.innerHTML = '';
+
+            // 난이도 버튼 스타일 갱신
+            const normalBtn = document.getElementById('mp-diff-normal');
+            const hardBtn = document.getElementById('mp-diff-hard');
+            if (normalBtn && hardBtn) {
+                if (monsterPortalDifficulty === 'normal') {
+                    normalBtn.className = 'py-1.5 px-2 rounded-lg font-bold text-xs bg-emerald-600 text-white border border-emerald-300';
+                    hardBtn.className = 'py-1.5 px-2 rounded-lg font-bold text-xs bg-slate-800 text-slate-300 border border-slate-600 hover:bg-slate-700';
+                } else {
+                    normalBtn.className = 'py-1.5 px-2 rounded-lg font-bold text-xs bg-slate-800 text-slate-300 border border-slate-600 hover:bg-slate-700';
+                    hardBtn.className = 'py-1.5 px-2 rounded-lg font-bold text-xs bg-rose-600 text-white border border-rose-300';
+                }
+            }
+
+            stages.forEach((st, idx) => {
+                const isSel = idx === selectedMonsterPortalPreviewIdx;
+                const btn = document.createElement('button');
+                btn.className = `w-full p-2.5 rounded-lg border text-left transition flex items-center justify-between ${
+                    isSel
+                        ? 'bg-purple-800/80 border-purple-400 text-white'
+                        : st.unlocked
+                            ? 'bg-slate-900 border-slate-700 text-slate-200 hover:bg-slate-800'
+                            : 'bg-slate-950/70 border-slate-800 text-slate-500'
+                }`;
+                btn.innerHTML = `
+                    <span class="font-game text-sm truncate">${st.icon} ${st.name}</span>
+                    <span class="text-[11px] font-bold ${st.unlocked ? 'text-emerald-400' : 'text-rose-400'}">${st.unlocked ? `Lv.${st.recLevel}+` : `🔒 Lv.${st.recLevel}`}</span>
+                `;
+                btn.onclick = () => {
+                    selectedMonsterPortalPreviewIdx = idx;
+                    renderMonsterPortalModal();
+                };
+                leftList.appendChild(btn);
+            });
+
+            const cur = stages[selectedMonsterPortalPreviewIdx] || stages[0];
+            if (!cur) return;
+
+            document.getElementById('mp-boss-icon').textContent = cur.mainBoss ? cur.mainBoss.icon : '👾';
+            document.getElementById('mp-boss-name').textContent = cur.mainBoss ? cur.mainBoss.name : cur.name;
+
+            const modeText = monsterPortalDifficulty === 'hard' ? '💀 어려움 (목숨 1개)' : '🛡️ 보통 (목숨 무한)';
+            document.getElementById('mp-difficulty').textContent = `${modeText} · 입장 Lv.${cur.recLevel}`;
+
+            const dropsUl = document.getElementById('mp-drops-list');
+            dropsUl.innerHTML = '';
+            const mobWep = cur.mobDropWeaponId ? ALL_WEAPONS_MAP[cur.mobDropWeaponId] : null;
+            const bossWep = cur.bossDropWeaponId ? ALL_WEAPONS_MAP[cur.bossDropWeaponId] : null;
+            const potObj = cur.potionDrop ? POTION_TIERS.find(p => p.tier === cur.potionDrop.tier) : null;
+
+            if (mobWep) {
+                dropsUl.innerHTML += `<li>• ${mobWep.icon} <strong>${mobWep.name}</strong> (공격력 +${mobWep.damage.toLocaleString()}) — <span class="text-amber-300">12%</span></li>`;
+            }
+            if (bossWep && (!mobWep || bossWep.id !== mobWep.id)) {
+                dropsUl.innerHTML += `<li>• ${bossWep.icon} <strong>${bossWep.name}</strong> (공격력 +${bossWep.damage.toLocaleString()}) — <span class="text-amber-300">25%</span></li>`;
+            }
+            if (potObj && cur.potionDrop) {
+                dropsUl.innerHTML += `<li>• 🧪 <strong>${potObj.name} 영구 강화 포션</strong> — <span class="text-amber-300">${Math.round(cur.potionDrop.chance * 100)}%</span></li>`;
+            }
+            if (dropsUl.innerHTML === '') {
+                dropsUl.innerHTML = '<li>• 💰 대량 골드 및 경험치 보상 (100%)</li>';
+            }
+
+            const startBtn = document.getElementById('mp-start-btn');
+            if (cur.unlocked) {
+                startBtn.disabled = false;
+                startBtn.className = 'game-btn w-full mt-4 bg-gradient-to-r from-purple-600 via-fuchsia-600 to-rose-600 hover:brightness-110 py-3 rounded-xl font-game text-xl tracking-wider text-white shadow-lg';
+                startBtn.textContent = '⚔️ START';
+            } else {
+                startBtn.disabled = true;
+                startBtn.className = 'w-full mt-4 bg-slate-800 border border-slate-700 py-3 rounded-xl font-game text-base text-slate-500 cursor-not-allowed';
+                startBtn.textContent = `🔒 캐릭터 레벨 Lv.${cur.recLevel} 달성 시 입장 가능`;
+            }
+        }
+
+        function startSelectedMonsterPortal() {
+            const stages = getMonsterPortalStages();
+            const cur = stages[selectedMonsterPortalPreviewIdx];
+            if (!cur || !cur.unlocked) {
+                showToast(`레벨 Lv.${cur ? cur.recLevel : '?'} 이상 달성 시 입장할 수 있습니다!`, 'error');
+                return;
+            }
+            isMonsterPortalMode = true;
+            currentMonsterPortalIndex = selectedMonsterPortalPreviewIdx;
+            remainingLives = monsterPortalDifficulty === 'hard' ? 1 : Infinity;
+            currentMonsterIndex = 0;
+            toggleModal('monster-portal-modal');
+            switchView('hunting');
+        }
+
+        function renderHuntingMaps() {
+            // 지형 바는 E 키 모달로 통합됨
+        }
+
+        function selectMonster(mIdx) {
+            initHuntingStage();
+        }
+
+        function initHuntingStage() {
+            const mapObj = getCurrentActiveMap();
+            const monsters = getMapMonsters(mapObj);
+
+            // 상단 타이틀 및 추적기 갱신
+            const diffBadge = isMonsterPortalMode
+                ? (monsterPortalDifficulty === 'hard' ? ' [💀 어려움 · 목숨 1개]' : ' [🛡️ 보통 · 목숨 무한]')
+                : '';
+            document.getElementById('hunt-map-title').textContent = `${mapObj.icon} ${mapObj.name}${diffBadge} (추천 Lv.${mapObj.recLevel})`;
+            document.getElementById('boss-kill-tracker').textContent = `신의 입구 보스: ${player.godEntranceBossKills || 0} / 20회`;
+            updateHuntTrackerUI();
+
+            // 사냥터 액터 및 횡스크롤 스테이지 초기화
+            huntActor.x = 75;
+            huntActor.y = 0;
+            huntActor.vy = 0;
+            huntActor.onGround = true;
+            huntCameraX = 0;
+            playerDeadTimer = 0;
+            isHoldingReturnKey = false;
+            returnHoldTimer = 0;
+            droppedSouls = [];
+            bossHazards = [];
+            bossShield = null;
+            slowDebuffTimer = 0;
+
+            spawnStageMonsters(monsters, mapObj);
+            updateAllUI();
+        }
+
+        function spawnStageMonsters(monsters, mapObj) {
+            activeMonsters = [];
+            if (monsters.length === 1) {
+                // 단일 보스 지형 (예: 신 지형)
+                const bossTpl = monsters[0];
+                activeMonsters.push(createMonsterEntity(bossTpl, mapObj, 920, 0));
+                return;
+            }
+
+            // 횡스크롤 스테이지: 앞쪽 구간(일반 몬스터 1) -> 중간 구간(일반 몬스터 2) -> 맨 끝(보스)
+            const mob1 = monsters[0];
+            const mob2 = monsters[1] || monsters[0];
+            const boss = monsters[2] || monsters[monsters.length - 1];
+
+            const mob1Positions = [360, 540, 720, 900];
+            mob1Positions.forEach((sx, i) => {
+                activeMonsters.push(createMonsterEntity(mob1, mapObj, sx, i));
+            });
+
+            const mob2Positions = [1150, 1340, 1530, 1720];
+            mob2Positions.forEach((sx, i) => {
+                activeMonsters.push(createMonsterEntity(mob2, mapObj, sx, i + 10));
+            });
+
+            // 맨 마지막 구간의 보스
+            activeMonsters.push(createMonsterEntity(boss, mapObj, 2020, 99));
+        }
+
+        function createMonsterEntity(template, mapObj, spawnX, idx) {
+            const isBoss = !!(template.isBoss || template.scale >= 2);
+            return {
+                uid: `${template.id}_${idx}_${Date.now()}`,
+                template: template,
+                mapObj: mapObj,
+                isBoss: isBoss,
+                spawnX: spawnX,
+                x: spawnX,
+                hp: template.maxHp,
+                maxHp: template.maxHp,
+                dead: false,
+                respawnTimer: 0,
+                aggro: false,
+                firstEngagePending: false,
+                firstEngageTimer: 0,
+                atkCooldownTimer: 0,
+                recovering: false,
+                hurtTimer: 0,
+                skillTimer: isBoss && mapObj.bossSkill ? mapObj.bossSkill.cooldown * 0.7 : 0,
+                bobPhase: idx * 1.1,
+                patrolDir: idx % 2 === 0 ? 1 : -1,
+                patrolTimer: 800 + (idx % 4) * 500
+            };
+        }
+
+        function spawnMonstersForSelection(template, mapObj) {
+            activeMonsters = [];
+            const isBoss = template.isBoss || template.scale >= 2;
+            const count = isBoss ? 1 : 4;
+            const spawnPositions = isBoss ? [520] : [250, 360, 470, 580];
+
+            for (let i = 0; i < count; i++) {
+                activeMonsters.push({
+                    uid: `${template.id}_${i}_${Date.now()}`,
+                    template: template,
+                    mapObj: mapObj,
+                    isBoss: isBoss,
+                    spawnX: spawnPositions[i],
+                    x: spawnPositions[i],
+                    hp: template.maxHp,
+                    maxHp: template.maxHp,
+                    dead: false,
+                    respawnTimer: 0,
+                    aggro: false,
+                    firstEngagePending: false,
+                    firstEngageTimer: 0,
+                    atkCooldownTimer: 0,
+                    recovering: false,
+                    recoverTimer: 0,
+                    hurtTimer: 0,
+                    skillTimer: isBoss && mapObj.bossSkill ? mapObj.bossSkill.cooldown * 0.7 : 0,
+                    bobPhase: i * 1.3
+                });
+            }
+        }
+
+        function startHuntLoop() {
+            stopHuntLoop();
+            resizeHuntCanvas();
+            lastHuntTime = performance.now();
+            function loop(now) {
+                const dt = Math.min(100, now - lastHuntTime);
+                lastHuntTime = now;
+                updateHuntPhysics(dt);
+                updateHuntMonsterAI(dt);
+                drawHuntScene(now);
+                huntAnimId = requestAnimationFrame(loop);
+            }
+            huntAnimId = requestAnimationFrame(loop);
+        }
+
+        function stopHuntLoop() {
+            if (huntAnimId) {
+                cancelAnimationFrame(huntAnimId);
+                huntAnimId = null;
+            }
+        }
+
+        function resizeHuntCanvas() {
+            const canvas = document.getElementById('hunt-canvas');
+            if (!canvas) return;
+            const rect = canvas.parentElement.getBoundingClientRect();
+            canvas.width = Math.max(320, Math.floor(rect.width));
+            canvas.height = Math.max(180, Math.floor(rect.height));
+        }
+
+        function jumpHuntActor() {
+            if (!player || playerDeadTimer > 0) return;
+            if (huntActor.onGround) {
+                huntActor.vy = -10.5;
+                huntActor.onGround = false;
+            }
+        }
+
+        function updateHuntPhysics(dt) {
+            const canvas = document.getElementById('hunt-canvas');
+            if (!canvas || !player) return;
+
+            const isSingleBossMap = getMapMonsters(getCurrentActiveMap()).length === 1;
+            const worldWidth = isSingleBossMap ? Math.max(canvas.width, 1200) : HUNT_WORLD_WIDTH;
+
+            // 플레이어 사망 후 1초 부활 대기
+            if (playerDeadTimer > 0) {
+                playerDeadTimer -= dt;
+                if (playerDeadTimer <= 0) {
+                    playerDeadTimer = 0;
+                    player.stats.hp = player.stats.maxHp;
+                    huntActor.x = 75;
+                    huntActor.y = 0;
+                    huntActor.vy = 0;
+                    huntActor.onGround = true;
+                    slowDebuffTimer = 0;
+                    updateAllUI();
+                }
+                return;
+            }
+
+            if (slowDebuffTimer > 0) slowDebuffTimer = Math.max(0, slowDebuffTimer - dt);
+            if (huntActor.swingTimer > 0) huntActor.swingTimer = Math.max(0, huntActor.swingTimer - dt);
+            if (huntActor.hurtTimer > 0) huntActor.hurtTimer = Math.max(0, huntActor.hurtTimer - dt);
+
+            const speedMult = slowDebuffTimer > 0 ? 0.55 : 1.0;
+            const moveSpeed = 3.8 * speedMult * (dt / 16.67);
+            if (huntKeys.left) {
+                huntActor.x -= moveSpeed;
+                huntActor.facing = -1;
+                huntActor.walkFrame += 0.25;
+            }
+            if (huntKeys.right) {
+                huntActor.x += moveSpeed;
+                huntActor.facing = 1;
+                huntActor.walkFrame += 0.25;
+            }
+
+            const maxX = worldWidth - 55;
+            huntActor.x = Math.max(30, Math.min(maxX, huntActor.x));
+
+            // 카메라 부드러운 추적
+            const targetCamX = Math.max(0, Math.min(worldWidth - canvas.width, huntActor.x - canvas.width * 0.35));
+            huntCameraX += (targetCamX - huntCameraX) * 0.16;
+
+            // 떨어진 유령(👻) 둥실둥실 애니메이션 & 플레이어 흡수 판정
+            for (let i = droppedSouls.length - 1; i >= 0; i--) {
+                const s = droppedSouls[i];
+                s.bobPhase += 0.09 * (dt / 16.67);
+                if (Math.abs(s.x - huntActor.x) <= 46) {
+                    player.souls = (player.souls || 0) + s.amount;
+                    droppedSouls.splice(i, 1);
+                    showToast(`👻 유령 +${s.amount} 획득! (보유: ${player.souls.toLocaleString()}개)`, 'legend');
+                    saveGame();
+                    updateAllUI();
+                }
+            }
+
+            // 스폰 지점(x <= 120)에서 E키 2초 홀드 귀환 체크
+            const returnOverlay = document.getElementById('return-hold-overlay');
+            const returnBar = document.getElementById('return-hold-bar');
+            if (isHoldingReturnKey && huntActor.x <= 120) {
+                returnHoldTimer += dt;
+                if (returnOverlay) returnOverlay.classList.remove('hidden');
+                if (returnBar) returnBar.style.width = `${Math.min(100, (returnHoldTimer / 2000) * 100)}%`;
+                if (returnHoldTimer >= 2000) {
+                    isHoldingReturnKey = false;
+                    returnHoldTimer = 0;
+                    if (returnOverlay) returnOverlay.classList.add('hidden');
+                    showToast('🏡 스폰 지점에서 태초 마을로 귀환했습니다!', 'info');
+                    exitHunting();
+                    return;
+                }
+            } else {
+                returnHoldTimer = 0;
+                if (returnOverlay) returnOverlay.classList.add('hidden');
+                if (returnBar) returnBar.style.width = '0%';
+            }
+
+            // 점프 및 중력
+            if (!huntActor.onGround || huntActor.y < 0) {
+                huntActor.vy += 0.58 * (dt / 16.67);
+                huntActor.y += huntActor.vy * (dt / 16.67);
+                if (huntActor.y >= 0) {
+                    huntActor.y = 0;
+                    huntActor.vy = 0;
+                    huntActor.onGround = true;
+                }
+            }
+
+            // 사거리 및 진행도 표시
+            const inRange = getMonstersInAttackRange().length > 0 || (bossShield && Math.abs(bossShield.x - huntActor.x) <= 85);
+            const ind = document.getElementById('hunt-range-indicator');
+            if (ind) {
+                const progressPct = Math.min(100, Math.round((huntActor.x / maxX) * 100));
+                if (inRange) {
+                    ind.textContent = `⚔️ 사거리 내! (진행도 ${progressPct}%)`;
+                    ind.className = 'absolute top-2 right-2 bg-rose-950/90 border border-rose-500 px-2.5 py-1 rounded-lg text-[11px] font-bold text-rose-300 pointer-events-none';
+                } else {
+                    ind.textContent = huntActor.x <= 120
+                        ? `🏡 스폰 지점 (E 2초 홀드 귀환)`
+                        : `➡️ 탐험 진행도 ${progressPct}% (보스: 끝 지점)`;
+                    ind.className = 'absolute top-2 right-2 bg-slate-950/80 border border-slate-700 px-2.5 py-1 rounded-lg text-[11px] font-bold text-slate-400 pointer-events-none';
+                }
+            }
+        }
+
+        function getMonstersInAttackRange() {
+            const baseRange = 72;
+            return activeMonsters.filter(m => {
+                if (m.dead) return false;
+                const extraRange = m.isBoss ? 38 : 0;
+                return Math.abs(m.x - huntActor.x) <= baseRange + extraRange;
+            });
+        }
+
+        function updateHuntMonsterAI(dt) {
+            if (!player) return;
+
+            // 보스 스킬 위험 지대 업데이트
+            for (let i = bossHazards.length - 1; i >= 0; i--) {
+                const hz = bossHazards[i];
+                hz.timer -= dt;
+                if (!hz.triggered && hz.timer <= hz.activeDuration) {
+                    hz.triggered = true;
+                    if (playerDeadTimer <= 0 && Math.abs(huntActor.x - hz.x) <= hz.radius && huntActor.y > -45) {
+                        const rawDmg = Math.max(1, Math.round(hz.damage - player.stats.def * 0.25));
+                        player.stats.hp = Math.max(0, player.stats.hp - rawDmg);
+                        huntActor.hurtTimer = 260;
+                        if (hz.effect === 'knockup') {
+                            huntActor.vy = -11;
+                            huntActor.onGround = false;
+                        } else if (hz.effect === 'slow') {
+                            slowDebuffTimer = 2500;
+                        } else if (hz.effect === 'push') {
+                            huntActor.x = Math.max(25, huntActor.x - 75);
+                        }
+                        addBattleLog(`💥 보스 스킬 [${hz.name}] 피격! -${rawDmg} HP`, 'text-rose-400 font-bold');
+                        checkPlayerDeath();
+                        updateAllUI();
+                    }
+                }
+                if (hz.timer <= 0) {
+                    bossHazards.splice(i, 1);
+                }
+            }
+
+            activeMonsters.forEach(m => {
+                if (m.hurtTimer > 0) m.hurtTimer = Math.max(0, m.hurtTimer - dt);
+                m.bobPhase += 0.08 * (dt / 16.67);
+
+                // 1. 사망 후 리스폰 대기 (일반 2초, 보스 5초)
+                if (m.dead) {
+                    m.respawnTimer -= dt;
+                    if (m.respawnTimer <= 0) {
+                        m.dead = false;
+                        m.x = m.spawnX;
+                        m.hp = m.maxHp;
+                        m.aggro = false;
+                        m.recovering = false;
+                        m.firstEngagePending = false;
+                        m.atkCooldownTimer = 0;
+                    }
+                    return;
+                }
+
+                const distToPlayer = Math.abs(huntActor.x - m.x);
+                const aggroRange = m.isBoss ? 330 : 260;
+                const meleeRange = m.isBoss ? 88 : 54;
+
+                // 2. 플레이어가 살아있고 어그로 범위 내에 있을 때 추격
+                if (playerDeadTimer <= 0 && distToPlayer <= aggroRange) {
+                    if (!m.aggro) {
+                        m.aggro = true;
+                        m.recovering = false;
+                        m.firstEngagePending = true;
+                        m.firstEngageTimer = 250; // 피격 범위 진입 시 0.25초 후 첫 공격
+                    }
+
+                    // 보스 고유 스킬 쿨타임 처리
+                    if (m.isBoss && m.mapObj && m.mapObj.bossSkill) {
+                        m.skillTimer -= dt;
+                        if (m.skillTimer <= 0) {
+                            m.skillTimer = m.mapObj.bossSkill.cooldown;
+                            triggerBossUniqueSkill(m);
+                        }
+                    }
+
+                    if (distToPlayer > meleeRange) {
+                        const dir = huntActor.x > m.x ? 1 : -1;
+                        const chaseSpeed = (m.isBoss ? 0.95 : 1.75) * (dt / 16.67);
+                        m.x += dir * chaseSpeed;
+                    } else {
+                        // 사거리 내 공격 처리 (첫 진입 시 0.25초 후 즉시 공격, 이후 고유 쿨타임 적용)
+                        if (m.firstEngagePending) {
+                            m.firstEngageTimer -= dt;
+                            if (m.firstEngageTimer <= 0) {
+                                m.firstEngagePending = false;
+                                performMonsterAttack(m);
+                                m.atkCooldownTimer = m.template.atkInterval || 1500;
+                            }
+                        } else {
+                            m.atkCooldownTimer -= dt;
+                            if (m.atkCooldownTimer <= 0) {
+                                performMonsterAttack(m);
+                                m.atkCooldownTimer = m.template.atkInterval || 1500;
+                            }
+                        }
+                    }
+                } else {
+                    // 3. 어그로 범위 밖: 원래 스폰 구역으로 복귀 후 체력 회복 & 주변 배회(순찰)
+                    m.aggro = false;
+                    m.firstEngagePending = false;
+                    const distToSpawn = m.spawnX - m.x;
+                    const patrolRange = m.isBoss ? 55 : 70;
+
+                    if (Math.abs(distToSpawn) > patrolRange + 6) {
+                        m.recovering = false;
+                        const returnDir = distToSpawn > 0 ? 1 : -1;
+                        m.x += returnDir * 2.0 * (dt / 16.67);
+                    } else {
+                        // 스폰 구역 내에서 체력 회복 (3초 완충)
+                        if (m.hp < m.maxHp) {
+                            m.recovering = true;
+                            const healPerMs = m.maxHp / 3000;
+                            m.hp = Math.min(m.maxHp, m.hp + healPerMs * dt);
+                        } else {
+                            m.recovering = false;
+                        }
+
+                        // 가만히 있지 않고 스폰 구역 주변을 조금씩 돌아다님
+                        m.patrolTimer -= dt;
+                        if (m.patrolTimer <= 0) {
+                            m.patrolTimer = 1100 + Math.random() * 1400;
+                            const choices = [-1, 0, 1];
+                            m.patrolDir = choices[Math.floor(Math.random() * choices.length)];
+                        }
+                        if (m.patrolDir !== 0) {
+                            const patrolSpeed = (m.isBoss ? 0.45 : 0.75) * (dt / 16.67);
+                            m.x += m.patrolDir * patrolSpeed;
+                            if (m.x > m.spawnX + patrolRange) {
+                                m.x = m.spawnX + patrolRange;
+                                m.patrolDir = -1;
+                            } else if (m.x < m.spawnX - patrolRange) {
+                                m.x = m.spawnX - patrolRange;
+                                m.patrolDir = 1;
+                            }
+                        }
+                    }
+                }
+            });
+        }
+
+        function drawCharacterSprite(ctx, px, py, facing, walkFrame, isSwinging, isHurt) {
+            ctx.save();
+            ctx.translate(px, py);
+            if (isHurt) {
+                ctx.filter = 'brightness(1.8) sepia(1) hue-rotate(-50deg) saturate(5)';
+            }
+
+            const isEngineer = player && player.costume === 'engineer';
+            const legSwing = Math.sin(walkFrame) * 5;
+
+            // 다리
+            ctx.fillStyle = isEngineer ? '#1e3a8a' : '#334155';
+            ctx.fillRect(-8, -16 + legSwing, 6, 16 - legSwing);
+            ctx.fillRect(2, -16 - legSwing, 6, 16 + legSwing);
+
+            // 몸통
+            ctx.fillStyle = isEngineer ? '#ea580c' : '#10b981';
+            ctx.beginPath();
+            ctx.roundRect(-11, -36, 22, 22, 5);
+            ctx.fill();
+
+            if (isEngineer) {
+                // 엔지니어 작업복 멜빵/반사띠
+                ctx.fillStyle = '#fde047';
+                ctx.fillRect(-10, -28, 20, 4);
+            }
+
+            // 머리
+            ctx.fillStyle = '#fde68a';
+            ctx.beginPath();
+            ctx.arc(0, -44, 10, 0, Math.PI * 2);
+            ctx.fill();
+
+            // 눈
+            ctx.fillStyle = '#0f172a';
+            ctx.fillRect(facing === 1 ? 3 : -6, -46, 3, 3);
+
+            if (isEngineer) {
+                // 노란 안전모 & 고글
+                ctx.fillStyle = '#facc15';
+                ctx.beginPath();
+                ctx.arc(0, -47, 11, Math.PI, 0);
+                ctx.fill();
+                ctx.fillRect(-13, -48, 26, 3);
+            }
+
+            // 장착 무기 렌더링 & 휘두르기 모션
+            const wep = getEquippedWeaponObj();
+            if (wep) {
+                ctx.save();
+                ctx.translate(facing * 10, -26);
+                const swingAngle = isSwinging ? facing * 1.15 : facing * -0.25;
+                ctx.rotate(swingAngle);
+                ctx.font = '20px serif';
+                ctx.textAlign = 'center';
+                ctx.fillText(wep.icon, facing * 8, -4);
+                ctx.restore();
+            }
+
+            ctx.restore();
+        }
+
+        function triggerBossUniqueSkill(boss) {
+            const skill = boss.mapObj.bossSkill;
+            if (!skill) return;
+
+            if (skill.type === 'wood_shield') {
+                if (!bossShield || bossShield.hp <= 0) {
+                    const shieldHp = Math.max(30, Math.round(boss.maxHp * 0.45));
+                    bossShield = {
+                        x: boss.x - 48,
+                        hp: shieldHp,
+                        maxHp: shieldHp
+                    };
+                    addBattleLog(`🌳 [${boss.template.name}]가 거대 나무 방어막(HP ${shieldHp})을 소환했습니다! 먼저 부수세요!`, 'text-emerald-300 font-bold');
+                }
+                return;
+            }
+
+            let effect = 'none';
+            let radius = 65;
+            if (skill.type === 'earth_lift') effect = 'knockup';
+            else if (skill.type === 'ice_spike') effect = 'slow';
+            else if (skill.type === 'sand_storm') { effect = 'push'; radius = 85; }
+            else if (skill.type === 'vine_bind') effect = 'slow';
+
+            bossHazards.push({
+                type: skill.type,
+                name: skill.name,
+                x: huntActor.x,
+                radius: radius,
+                damage: Math.round(boss.template.atk * 1.4),
+                timer: 1350, // 0.7초 예고 후 0.65초 발동
+                activeDuration: 650,
+                triggered: false,
+                effect: effect
+            });
+            addBattleLog(`⚠️ [${boss.template.name}] 스킬 시전: ${skill.name}!`, 'text-amber-300 font-bold');
+        }
+
+        function performMonsterAttack(m) {
+            if (!player || playerDeadTimer > 0) return;
+            const rawDmg = Math.max(1, Math.round(m.template.atk - player.stats.def * 0.25));
+            player.stats.hp = Math.max(0, player.stats.hp - rawDmg);
+            huntActor.hurtTimer = 220;
+            addBattleLog(`🩸 ${m.template.name}의 공격! -${rawDmg} HP`, 'text-rose-400');
+            checkPlayerDeath();
+            updateAllUI();
+        }
+
+        function checkPlayerDeath() {
+            if (!player || player.stats.hp > 0) return;
+            player.stats.hp = 0;
+
+            if (isMonsterPortalMode && monsterPortalDifficulty === 'hard') {
+                remainingLives = 0;
+                player.stats.hp = player.stats.maxHp;
+                showToast('💀 [어려움] 유일한 목숨을 잃어 태초 마을로 강제 귀환합니다!', 'error');
+                exitHunting();
+                return;
+            }
+
+            playerDeadTimer = 1000; // 1초 뒤 처음 스폰 위치에서 부활
+        }
+
+        function attackMonster() {
+            if (!player || playerDeadTimer > 0) return;
+            const now = performance.now();
+            const cd = getPlayerAttackCooldownMs();
+            if (now - huntActor.lastAtkTime < cd) return;
+
+            huntActor.lastAtkTime = now;
+            huntActor.swingTimer = 180;
+            const dmg = getTotalAttack();
+
+            // 정글 보스 나무 방어막 우선 타격
+            if (bossShield && bossShield.hp > 0) {
+                if (Math.abs(bossShield.x - huntActor.x) <= 85) {
+                    playSwordSwingSound(true);
+                    bossShield.hp = Math.max(0, bossShield.hp - dmg);
+                    if (bossShield.hp <= 0) {
+                        bossShield = null;
+                        showToast('💥 나무 방어막을 파괴했습니다!', 'info');
+                    }
+                    return;
+                }
+            }
+
+            const targets = getMonstersInAttackRange();
+            if (targets.length === 0) {
+                playSwordSwingSound(false);
+                return;
+            }
+
+            // 나무 방어막이 살아있으면 보스 본체 피해 차단
+            const target = targets[0];
+            if (target.isBoss && bossShield && bossShield.hp > 0) {
+                playSwordSwingSound(true);
+                showToast('🌳 나무 방어막부터 부수세요!', 'error');
+                return;
+            }
+
+            playSwordSwingSound(true);
+            target.hp = Math.max(0, target.hp - dmg);
+            target.hurtTimer = 180;
+
+            if (target.hp <= 0) {
+                handleMonsterDefeated(target);
+            }
+        }
+
+        function handleMonsterDefeated(m) {
+            m.dead = true;
+            m.respawnTimer = m.isBoss ? 5000 : 2000; // 일반 2초, 보스 5초 리스폰
+            m.aggro = false;
+            m.recovering = false;
+
+            // 몬스터가 죽은 자리에 유령(👻) 드롭
+            droppedSouls.push({
+                id: `soul_${Date.now()}_${Math.random()}`,
+                x: m.x,
+                amount: m.isBoss ? 3 : 1,
+                bobPhase: 0
+            });
+
+            const tpl = m.template;
+            const mapObj = m.mapObj;
+            const goldGain = Math.floor(Math.random() * (tpl.goldMax - tpl.goldMin + 1)) + tpl.goldMin;
+            player.gold += goldGain;
+            gainXp(tpl.xp);
+
+            // 처치 수 기록 (괴물 포탈 및 신의 입구 보스 해금용)
+            const baseMonId = tpl.id.replace(/^mp_/, '');
+            if (!player.monsterKills) player.monsterKills = {};
+            player.monsterKills[baseMonId] = (player.monsterKills[baseMonId] || 0) + 1;
+
+            if (baseMonId === 'god_entrance_boss') {
+                player.godEntranceBossKills = (player.godEntranceBossKills || 0) + 1;
+                if (player.godEntranceBossKills === 10) {
+                    showToast('❓ 미지의 지역(?????)이 해금되었습니다!', 'legend');
+                } else if (player.godEntranceBossKills === 20) {
+                    showToast('👑 [신] 지형이 해금되었습니다! 절대신에게 도전하세요!', 'legend');
+                }
+            }
+
+            // 드롭 무기 판정
+            const dropWepId = m.isBoss ? mapObj.bossDropWeaponId : mapObj.mobDropWeaponId;
+            const dropChance = m.isBoss ? 0.25 : 0.12;
+            if (dropWepId && ALL_WEAPONS_MAP[dropWepId] && Math.random() < dropChance) {
+                const wep = ALL_WEAPONS_MAP[dropWepId];
+                if (!player.ownedWeapons.includes(wep.id)) {
+                    player.ownedWeapons.push(wep.id);
+                    if (!player.equippedWeapon || (getEquippedWeaponObj()?.damage || 0) < wep.damage) {
+                        player.equippedWeapon = wep.id;
+                    }
+                    showToast(`🎉 희귀 무기 획득: [${wep.name}] (데미지 +${wep.damage.toLocaleString()})!`, 'legend');
+                }
+            }
+
+            // 드롭 포션 판정
+            if (mapObj.potionDrop && Math.random() < mapObj.potionDrop.chance) {
+                const statKeys = ['str', 'agi', 'def', 'hp'];
+                const randStat = statKeys[Math.floor(Math.random() * statKeys.length)];
+                const tierObj = POTION_TIERS.find(p => p.tier === mapObj.potionDrop.tier) || POTION_TIERS[0];
+                const gainVal = randStat === 'agi' ? Math.min(10, tierObj.amount) : tierObj.amount;
+                if (randStat === 'hp') {
+                    player.stats.maxHp = Math.min(STAT_CAPS.hp, player.stats.maxHp + gainVal);
+                    player.stats.hp = Math.min(player.stats.maxHp, player.stats.hp + gainVal);
+                } else {
+                    player.stats[randStat] = Math.min(STAT_CAPS[randStat], player.stats[randStat] + gainVal);
+                }
+            }
+
+            // 괴물 포탈 해금 알림 체크
+            const newlyUnlocked = HUNTING_MAPS.find(hm => {
+                const reqLv = Math.round((hm.recLevel || 10) * 1.5);
+                return player.level === reqLv;
+            });
+            if (newlyUnlocked) {
+                showToast(`👾 Lv.${player.level} 달성! [${newlyUnlocked.name}] 괴물 포탈이 해금되었습니다!`, 'legend');
+            }
+
+            // 현재 위치와 진행 중인 스폰을 유지하면서 UI만 갱신 (레벨업 시 맨처음 위치로 이동하지 않음)
+            updateHuntTrackerUI();
+            saveGame();
+            updateAllUI();
+        }
+
+        function updateHuntTrackerUI() {
+            const mapObj = getCurrentActiveMap();
+            document.getElementById('boss-kill-tracker').textContent = `신의 입구 보스: ${player.godEntranceBossKills || 0} / 20회`;
+            const trackerEl = document.getElementById('monster-portal-tracker');
+            if (!trackerEl) return;
+
+            if (isMonsterPortalMode) {
+                trackerEl.textContent = monsterPortalDifficulty === 'hard'
+                    ? `💀 남은 목숨: ${remainingLives}개 (사망 시 즉시 귀환)`
+                    : `🛡️ 난이도: 보통 (목숨 무한)`;
+            } else {
+                const nextLocked = getMonsterPortalStages().find(s => !s.unlocked);
+                trackerEl.textContent = nextLocked
+                    ? `👾 다음 괴물 포탈 해금: Lv.${nextLocked.recLevel} (${nextLocked.name})`
+                    : `👾 모든 괴물 포탈 해금 완료!`;
+            }
+        }
+
+        function drawHuntScene(now) {
+            const canvas = document.getElementById('hunt-canvas');
+            if (!canvas || !player) return;
+            const ctx = canvas.getContext('2d');
+            const w = canvas.width;
+            const h = canvas.height;
+            const groundY = h - 42;
+            const mapObj = getCurrentActiveMap();
+
+            ctx.clearRect(0, 0, w, h);
+
+            // 지형별 고유 배경 그라데이션
+            const skyGrad = ctx.createLinearGradient(0, 0, 0, groundY);
+            if (isMonsterPortalMode) {
+                skyGrad.addColorStop(0, '#1e1035');
+                skyGrad.addColorStop(1, mapObj.bgBottom || '#3b1d66');
+            } else {
+                skyGrad.addColorStop(0, mapObj.bgTop || '#0f172a');
+                skyGrad.addColorStop(1, mapObj.bgBottom || '#1e293b');
+            }
+            ctx.fillStyle = skyGrad;
+            ctx.fillRect(0, 0, w, groundY);
+
+            // 원경 실루엣
+            ctx.fillStyle = 'rgba(0, 0, 0, 0.22)';
+            ctx.beginPath();
+            ctx.moveTo(0, groundY);
+            ctx.quadraticCurveTo(w * 0.28, groundY - 70, w * 0.55, groundY - 15);
+            ctx.quadraticCurveTo(w * 0.82, groundY - 85, w, groundY - 20);
+            ctx.lineTo(w, groundY);
+            ctx.fill();
+
+            // 지형별 바닥
+            ctx.fillStyle = mapObj.groundTop || '#14532d';
+            ctx.fillRect(0, groundY, w, 10);
+            ctx.fillStyle = mapObj.groundSub || '#0f172a';
+            ctx.fillRect(0, groundY + 10, w, h - groundY - 10);
+
+            // 월드 카메라 변환 시작
+            ctx.save();
+            ctx.translate(-huntCameraX, 0);
+
+            // 스폰 귀환 구역 표시
+            ctx.save();
+            ctx.strokeStyle = 'rgba(250, 204, 21, 0.45)';
+            ctx.setLineDash([4, 4]);
+            ctx.strokeRect(22, groundY - 62, 92, 62);
+            ctx.fillStyle = 'rgba(254, 240, 138, 0.8)';
+            ctx.font = '10px "Noto Sans KR"';
+            ctx.textAlign = 'center';
+            ctx.fillText('🏡 스폰지점 (E 2초)', 68, groundY - 67);
+            ctx.restore();
+
+            // 구간 안내 표지판
+            const isSingleBossMap = getMapMonsters(mapObj).length === 1;
+            if (!isSingleBossMap) {
+                ctx.save();
+                ctx.fillStyle = 'rgba(148, 163, 184, 0.65)';
+                ctx.font = 'bold 11px "Noto Sans KR"';
+                ctx.textAlign = 'center';
+                ctx.fillText('🚩 1구역', 340, groundY - 82);
+                ctx.fillText('🚩 2구역', 1130, groundY - 82);
+                ctx.fillStyle = 'rgba(251, 191, 36, 0.85)';
+                ctx.fillText('👑 보스 구역', 2020, groundY - 115);
+                ctx.restore();
+            }
+
+            // 몬스터 사망 시 떨어진 유령(👻) 그리기
+            droppedSouls.forEach(s => {
+                const floatY = groundY - 22 - Math.sin(s.bobPhase) * 6;
+                ctx.save();
+                ctx.shadowColor = '#c084fc';
+                ctx.shadowBlur = 12;
+                ctx.font = '24px serif';
+                ctx.textAlign = 'center';
+                ctx.fillText('👻', s.x, floatY);
+                ctx.font = 'bold 10px "Noto Sans KR"';
+                ctx.fillStyle = '#e9d5ff';
+                ctx.fillText(`+${s.amount}`, s.x, floatY - 22);
+                ctx.restore();
+            });
+
+            // 보스 고유 스킬 위험 지대 및 발동 이펙트 그리기
+            bossHazards.forEach(hz => {
+                ctx.save();
+                if (!hz.triggered) {
+                    ctx.fillStyle = 'rgba(244, 63, 94, 0.25)';
+                    ctx.strokeStyle = '#fb7185';
+                    ctx.lineWidth = 2;
+                    ctx.beginPath();
+                    ctx.ellipse(hz.x, groundY, hz.radius, 12, 0, 0, Math.PI * 2);
+                    ctx.fill();
+                    ctx.stroke();
+                    ctx.fillStyle = '#fecdd3';
+                    ctx.font = 'bold 11px "Noto Sans KR"';
+                    ctx.textAlign = 'center';
+                    ctx.fillText(`⚠️ ${hz.name}`, hz.x, groundY - 18);
+                } else {
+                    if (hz.type === 'earth_lift') {
+                        ctx.fillStyle = '#92400e';
+                        ctx.fillRect(hz.x - hz.radius * 0.6, groundY - 75, hz.radius * 1.2, 75);
+                    } else if (hz.type === 'ice_spike') {
+                        ctx.fillStyle = '#38bdf8';
+                        ctx.beginPath();
+                        ctx.moveTo(hz.x - 30, groundY);
+                        ctx.lineTo(hz.x, groundY - 80);
+                        ctx.lineTo(hz.x + 30, groundY);
+                        ctx.fill();
+                    } else if (hz.type === 'thunder_strike') {
+                        ctx.strokeStyle = '#fde047';
+                        ctx.lineWidth = 6;
+                        ctx.beginPath();
+                        ctx.moveTo(hz.x, 0);
+                        ctx.lineTo(hz.x - 12, groundY * 0.5);
+                        ctx.lineTo(hz.x + 12, groundY * 0.7);
+                        ctx.lineTo(hz.x, groundY);
+                        ctx.stroke();
+                    } else {
+                        ctx.fillStyle = 'rgba(168, 85, 247, 0.45)';
+                        ctx.beginPath();
+                        ctx.arc(hz.x, groundY - 25, hz.radius, 0, Math.PI * 2);
+                        ctx.fill();
+                    }
+                }
+                ctx.restore();
+            });
+
+            // 정글 보스 나무 방어막 그리기
+            if (bossShield && bossShield.hp > 0) {
+                ctx.save();
+                ctx.fillStyle = '#78350f';
+                ctx.fillRect(bossShield.x - 12, groundY - 68, 24, 68);
+                ctx.fillStyle = '#15803d';
+                ctx.beginPath();
+                ctx.arc(bossShield.x, groundY - 68, 26, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.fillStyle = '#dcfce7';
+                ctx.font = 'bold 11px "Noto Sans KR"';
+                ctx.textAlign = 'center';
+                ctx.fillText(`🌳 방어막 ${bossShield.hp}/${bossShield.maxHp}`, bossShield.x, groundY - 98);
+                ctx.restore();
+            }
+
+            // 몬스터 그리기
+            activeMonsters.forEach(m => {
+                if (m.dead) {
+                    const sec = Math.max(0.1, m.respawnTimer / 1000).toFixed(1);
+                    ctx.fillStyle = '#94a3b8';
+                    ctx.font = '11px "Noto Sans KR"';
+                    ctx.textAlign = 'center';
+                    ctx.fillText(`⏳ ${sec}초 후 부활`, m.spawnX, groundY - 14);
+                    return;
+                }
+
+                const scale = m.template.scale || 1;
+                const boxW = 34 * scale;
+                const boxH = 34 * scale;
+                const bob = Math.abs(Math.sin(m.bobPhase)) * 4;
+                const drawY = groundY - boxH - bob;
+
+                // 어그로 범위 은은한 표시 (보스 또는 근접 시)
+                ctx.save();
+                if (m.hurtTimer > 0) {
+                    ctx.filter = 'brightness(2)';
+                }
+                ctx.font = `${Math.round(30 * scale)}px serif`;
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'bottom';
+                ctx.fillText(m.template.icon, m.x, groundY - bob + 2);
+                ctx.restore();
+
+                // 몬스터 상태 텍스트 (추격 중 / 회복 중)
+                ctx.textAlign = 'center';
+                ctx.font = 'bold 11px "Noto Sans KR"';
+                if (m.recovering) {
+                    ctx.fillStyle = '#4ade80';
+                    ctx.fillText('💚 회복중...', m.x, drawY - 22);
+                } else if (m.aggro) {
+                    ctx.fillStyle = '#fb7185';
+                    ctx.fillText('💢 추격중!', m.x, drawY - 22);
+                }
+
+                // 몬스터 체력바
+                const barW = Math.max(44, 38 * scale);
+                const hpRatio = Math.max(0, Math.min(1, m.hp / m.maxHp));
+                ctx.fillStyle = '#0f172a';
+                ctx.fillRect(m.x - barW / 2, drawY - 16, barW, 6);
+                ctx.fillStyle = m.recovering ? '#4ade80' : '#ef4444';
+                ctx.fillRect(m.x - barW / 2, drawY - 16, barW * hpRatio, 6);
+
+                ctx.fillStyle = '#e2e8f0';
+                ctx.font = '10px "Noto Sans KR"';
+                ctx.fillText(`${m.template.name}`, m.x, drawY - 20 - (m.aggro || m.recovering ? 12 : 0));
+            });
+
+            // 플레이어 캐릭터 그리기
+            const px = huntActor.x;
+            const py = groundY + huntActor.y;
+
+            if (playerDeadTimer > 0) {
+                const sec = Math.max(0.1, playerDeadTimer / 1000).toFixed(1);
+                ctx.fillStyle = '#fda4af';
+                ctx.font = 'bold 13px "Noto Sans KR"';
+                ctx.textAlign = 'center';
+                ctx.fillText(`💀 ${sec}초 후 부활...`, px, groundY - 24);
+                return;
+            }
+
+            drawCharacterSprite(ctx, px, py, huntActor.facing, huntActor.walkFrame, huntActor.swingTimer > 0, huntActor.hurtTimer > 0);
+
+            // 플레이어 머리 위 이름 표시
+            ctx.textAlign = 'center';
+            ctx.font = 'bold 12px "Noto Sans KR"';
+            ctx.fillStyle = '#6ee7b7';
+            ctx.fillText(player.username, px, py - 68);
+
+            // 플레이어 청록색 체력바 & 공속 게이지
+            const hpRatio = Math.max(0, Math.min(1, player.stats.hp / player.stats.maxHp));
+            ctx.fillStyle = '#0f172a';
+            ctx.fillRect(px - 24, py - 62, 48, 6);
+            ctx.fillStyle = '#06b6d4'; // 청록색
+            ctx.fillRect(px - 24, py - 62, 48 * hpRatio, 6);
+
+            const cdTotal = getPlayerAttackCooldownMs();
+            const readyRatio = Math.max(0, Math.min(1, (now - huntActor.lastAtkTime) / cdTotal));
+            ctx.fillStyle = '#0f172a';
+            ctx.fillRect(px - 24, py - 54, 48, 3);
+            ctx.fillStyle = '#38bdf8';
+            ctx.fillRect(px - 24, py - 54, 48 * readyRatio, 3);
+
+            // 월드 카메라 변환 종료
+            ctx.restore();
+        }
+
+        function addBattleLog(text, colorClass = 'text-slate-300') {
+            // 데미지/전투 로그 UI 제거됨
+        }
+
+        // ==========================================
+        // 5. 상점 (무기 & 영구 스탯 포션)
+        // ==========================================
+        function switchShopTab(tab) {
+            currentShopTab = tab;
+            const wepTab = document.getElementById('tab-weapons');
+            const potTab = document.getElementById('tab-potions');
+            const wepList = document.getElementById('shop-weapons-list');
+            const potList = document.getElementById('shop-potions-list');
+
+            if (tab === 'weapons') {
+                wepTab.className = 'flex-1 py-2.5 rounded-xl font-game text-lg bg-amber-600 text-white';
+                potTab.className = 'flex-1 py-2.5 rounded-xl font-game text-lg bg-slate-700 text-slate-300 hover:bg-slate-600';
+                wepList.classList.remove('hidden');
+                potList.classList.add('hidden');
+                potList.classList.remove('flex');
+                renderWeaponShop();
+            } else {
+                potTab.className = 'flex-1 py-2.5 rounded-xl font-game text-lg bg-emerald-600 text-white';
+                wepTab.className = 'flex-1 py-2.5 rounded-xl font-game text-lg bg-slate-700 text-slate-300 hover:bg-slate-600';
+                wepList.classList.add('hidden');
+                potList.classList.remove('hidden');
+                potList.classList.add('flex');
+                renderPotionShop();
+            }
+        }
+
+        function renderWeaponShop() {
+            const container = document.getElementById('shop-weapons-list');
+            if (!container || !player) return;
+            container.innerHTML = '';
+
+            SHOP_WEAPONS.forEach(w => {
+                const owned = player.ownedWeapons.includes(w.id);
+                const equipped = player.equippedWeapon === w.id;
+                const card = document.createElement('div');
+                card.className = 'bg-slate-900 border border-slate-700 rounded-xl p-3.5 flex flex-col justify-between gap-2';
+                card.innerHTML = `
+                    <div>
+                        <div class="flex items-center justify-between">
+                            <span class="font-game text-lg text-white">${w.icon} ${w.name}</span>
+                            <span class="text-xs font-bold bg-rose-500/20 text-rose-300 px-2 py-0.5 rounded">데미지 +${w.damage.toLocaleString()}</span>
+                        </div>
+                        <p class="text-xs text-slate-400 mt-1">${w.desc}</p>
+                    </div>
+                    <div class="flex items-center justify-between pt-2 border-t border-slate-800">
+                        <span class="text-sm font-bold text-amber-400">${w.price === 0 ? '무료 (0 G)' : w.price.toLocaleString() + ' G'}</span>
+                        <button class="game-btn px-3.5 py-1.5 rounded-lg text-xs font-bold ${
+                            equipped
+                                ? 'bg-emerald-700 text-emerald-200 cursor-default'
+                                : owned
+                                    ? 'bg-sky-600 hover:bg-sky-500 text-white'
+                                    : 'bg-amber-600 hover:bg-amber-500 text-white'
+                        }">
+                            ${equipped ? '장착중' : owned ? '장착하기' : '구매하기'}
+                        </button>
+                    </div>
+                `;
+                const btn = card.querySelector('button');
+                btn.onclick = () => {
+                    if (equipped) return;
+                    if (owned) {
+                        player.equippedWeapon = w.id;
+                        showToast(`${w.icon} ${w.name}을(를) 장착했습니다!`, 'info');
+                    } else {
+                        if (player.gold < w.price) {
+                            showToast('골드가 부족합니다!', 'error');
+                            return;
+                        }
+                        player.gold -= w.price;
+                        player.ownedWeapons.push(w.id);
+                        player.equippedWeapon = w.id;
+                        showToast(`${w.icon} ${w.name} 구매 및 장착 완료!`, 'success');
+                    }
+                    saveGame();
+                    renderWeaponShop();
+                    updateAllUI();
+                };
+                container.appendChild(card);
+            });
+        }
+
+        function filterPotions(statKey) {
+            currentPotionStat = statKey;
+            ['str', 'agi', 'def', 'hp'].forEach(k => {
+                const btn = document.getElementById(`pot-filter-${k}`);
+                if (!btn) return;
+                btn.className = k === statKey
+                    ? 'py-1.5 rounded-lg text-xs sm:text-sm font-bold bg-emerald-600 text-white'
+                    : 'py-1.5 rounded-lg text-xs sm:text-sm font-bold bg-slate-700 text-slate-300';
+            });
+            renderPotionShop();
+        }
+
+        function renderPotionShop() {
+            const container = document.getElementById('potion-items-container');
+            if (!container || !player) return;
+            container.innerHTML = '';
+
+            const statMeta = {
+                str: { label: '힘', icon: '💪', cap: STAT_CAPS.str, cur: player.stats.str },
+                agi: { label: '민첩성', icon: '⚡', cap: STAT_CAPS.agi, cur: player.stats.agi },
+                def: { label: '방어력', icon: '🛡️', cap: STAT_CAPS.def, cur: player.stats.def },
+                hp:  { label: '최대 체력', icon: '❤️', cap: STAT_CAPS.hp, cur: player.stats.maxHp }
+            }[currentPotionStat];
+
+            // 민첩성은 소형(+1)과 중형(+10)까지만 구매 가능
+            const availableTiers = currentPotionStat === 'agi'
+                ? POTION_TIERS.filter(t => t.tier === 'small' || t.tier === 'medium')
+                : POTION_TIERS;
+
+            availableTiers.forEach(tier => {
+                const incAmount = (currentPotionStat === 'agi' && tier.tier === 'medium') ? 10 : tier.amount;
+                const price = (currentPotionStat === 'agi' && tier.tier === 'medium') ? 180 : tier.basePrice;
+                const isMaxed = statMeta.cur >= statMeta.cap;
+
+                const card = document.createElement('div');
+                card.className = 'bg-slate-900 border border-slate-700 rounded-xl p-3 flex items-center justify-between gap-2';
+                card.innerHTML = `
+                    <div>
+                        <div class="font-game text-base ${tier.styleClass}">${statMeta.icon} ${tier.name} ${statMeta.label} 포션</div>
+                        <div class="text-xs text-slate-400">영구 ${statMeta.label} <span class="text-emerald-300 font-bold">+${incAmount.toLocaleString()}</span> (현재: ${statMeta.cur.toLocaleString()} / ${statMeta.cap.toLocaleString()})</div>
+                    </div>
+                    <button class="game-btn shrink-0 px-3 py-2 rounded-lg text-xs font-bold ${
+                        isMaxed ? 'bg-slate-700 text-slate-500 cursor-not-allowed' : 'bg-emerald-600 hover:bg-emerald-500 text-white'
+                    }">
+                        ${isMaxed ? '최대치 달성' : `${price.toLocaleString()} G`}
+                    </button>
+                `;
+                const btn = card.querySelector('button');
+                btn.onclick = () => {
+                    if (isMaxed) {
+                        showToast('이미 해당 능력치의 최대치에 도달했습니다!', 'info');
+                        return;
+                    }
+                    if (player.gold < price) {
+                        showToast('골드가 부족합니다!', 'error');
+                        return;
+                    }
+                    player.gold -= price;
+                    if (currentPotionStat === 'hp') {
+                        player.stats.maxHp = Math.min(STAT_CAPS.hp, player.stats.maxHp + incAmount);
+                        player.stats.hp = Math.min(player.stats.maxHp, player.stats.hp + incAmount);
+                    } else {
+                        player.stats[currentPotionStat] = Math.min(STAT_CAPS[currentPotionStat], player.stats[currentPotionStat] + incAmount);
+                    }
+                    showToast(`🧪 ${tier.name} ${statMeta.label} 포션 사용! (+${incAmount.toLocaleString()})`, 'success');
+                    saveGame();
+                    renderPotionShop();
+                    updateAllUI();
+                };
+                container.appendChild(card);
+            });
+        }
+
+        // ==========================================
+        // 6. 태초 마을 2D 월드 & 오브젝트 상호작용
+        // ==========================================
+        let villageAnimId = null;
+        let lastVillageTime = 0;
+        let nearbyVillageObj = null;
+        const villageKeys = { left: false, right: false };
+        const villageActor = {
+            x: 130,
+            y: 0,
+            vy: 0,
+            facing: 1,
+            onGround: true,
+            walkFrame: 0
+        };
+
+        const VILLAGE_OBJECTS = [
+            { id: 'shop', name: '상점', icon: '🏪', relX: 0.22, color: '#f59e0b', desc: '무기 & 영구 강화 포션' },
+            { id: 'forge', name: '제작소', icon: '⚒️', relX: 0.48, color: '#94a3b8', desc: '추후 업데이트 예정' },
+            { id: 'hunt', name: '사냥터 포탈', icon: '🌀', relX: 0.72, color: '#f43f5e', desc: '15개 사냥터 입장' },
+            { id: 'monster_portal', name: '괴물 포탈', icon: '👿', relX: 0.90, color: '#a855f7', desc: '레벨 달성 시 입장 (보통/어려움)' }
+        ];
+
+        function startVillageLoop() {
+            stopVillageLoop();
+            resizeVillageCanvas();
+            lastVillageTime = performance.now();
+            function loop(now) {
+                const dt = Math.min(100, now - lastVillageTime);
+                lastVillageTime = now;
+                updateVillagePhysics(dt);
+                drawVillageScene(now);
+                villageAnimId = requestAnimationFrame(loop);
+            }
+            villageAnimId = requestAnimationFrame(loop);
+        }
+
+        function stopVillageLoop() {
+            if (villageAnimId) {
+                cancelAnimationFrame(villageAnimId);
+                villageAnimId = null;
+            }
+        }
+
+        function resizeVillageCanvas() {
+            const canvas = document.getElementById('village-canvas');
+            if (!canvas) return;
+            const rect = canvas.parentElement.getBoundingClientRect();
+            canvas.width = Math.max(320, Math.floor(rect.width));
+            canvas.height = Math.max(260, Math.floor(rect.height));
+        }
+
+        function jumpVillageActor() {
+            if (villageActor.onGround) {
+                villageActor.vy = -11;
+                villageActor.onGround = false;
+            }
+        }
+
+        function updateVillagePhysics(dt) {
+            const canvas = document.getElementById('village-canvas');
+            if (!canvas) return;
+
+            const speed = 4.2 * (dt / 16.67);
+            if (villageKeys.left) {
+                villageActor.x -= speed;
+                villageActor.facing = -1;
+                villageActor.walkFrame += 0.25;
+            }
+            if (villageKeys.right) {
+                villageActor.x += speed;
+                villageActor.facing = 1;
+                villageActor.walkFrame += 0.25;
+            }
+
+            villageActor.x = Math.max(30, Math.min(canvas.width - 30, villageActor.x));
+
+            if (!villageActor.onGround || villageActor.y < 0) {
+                villageActor.vy += 0.58 * (dt / 16.67);
+                villageActor.y += villageActor.vy * (dt / 16.67);
+                if (villageActor.y >= 0) {
+                    villageActor.y = 0;
+                    villageActor.vy = 0;
+                    villageActor.onGround = true;
+                }
+            }
+
+            // 건물/포탈 접촉 판정
+            let found = null;
+            VILLAGE_OBJECTS.forEach(obj => {
+                const objX = canvas.width * obj.relX;
+                if (Math.abs(villageActor.x - objX) <= 46) {
+                    found = obj;
+                }
+            });
+            nearbyVillageObj = found;
+
+            const interactBtn = document.getElementById('btn-interact');
+            if (interactBtn) {
+                if (nearbyVillageObj) {
+                    interactBtn.classList.remove('hidden');
+                    interactBtn.textContent = `💬 ${nearbyVillageObj.name} 입장 (E)`;
+                } else {
+                    interactBtn.classList.add('hidden');
+                }
+            }
+        }
+
+        function triggerInteract() {
+            if (!nearbyVillageObj) return;
+            if (nearbyVillageObj.id === 'shop') {
+                switchView('shop');
+            } else if (nearbyVillageObj.id === 'forge') {
+                showToast('⚒️ 제작소는 아직 공사 중입니다! 다음 업데이트를 기대해 주세요.', 'info');
+            } else if (nearbyVillageObj.id === 'hunt') {
+                isMonsterPortalMode = false;
+                remainingLives = Infinity;
+                openHuntSelectModal(true);
+            } else if (nearbyVillageObj.id === 'monster_portal') {
+                openMonsterPortal();
+            }
+        }
+
+        function drawVillageScene(now) {
+            const canvas = document.getElementById('village-canvas');
+            if (!canvas || !player) return;
+            const ctx = canvas.getContext('2d');
+            const w = canvas.width;
+            const h = canvas.height;
+            const groundY = h - 68;
+
+            ctx.clearRect(0, 0, w, h);
+
+            // 하늘 & 원경 산맥
+            const sky = ctx.createLinearGradient(0, 0, 0, groundY);
+            sky.addColorStop(0, '#0f172a');
+            sky.addColorStop(0.6, '#1e3a5f');
+            sky.addColorStop(1, '#2d6a4f');
+            ctx.fillStyle = sky;
+            ctx.fillRect(0, 0, w, groundY);
+
+            // 언덕 실루엣
+            ctx.fillStyle = '#1b4332';
+            ctx.beginPath();
+            ctx.moveTo(0, groundY);
+            ctx.quadraticCurveTo(w * 0.25, groundY - 75, w * 0.5, groundY - 20);
+            ctx.quadraticCurveTo(w * 0.78, groundY - 90, w, groundY - 15);
+            ctx.lineTo(w, groundY);
+            ctx.fill();
+
+            // 잔디 바닥 & 흙길
+            ctx.fillStyle = '#22c55e';
+            ctx.fillRect(0, groundY, w, 10);
+            ctx.fillStyle = '#451a03';
+            ctx.fillRect(0, groundY + 10, w, h - groundY - 10);
+
+            // 마을 건물 & 포탈 그리기
+            VILLAGE_OBJECTS.forEach(obj => {
+                const ox = w * obj.relX;
+                const isNear = nearbyVillageObj && nearbyVillageObj.id === obj.id;
+
+                ctx.save();
+                if (isNear) {
+                    ctx.shadowColor = obj.color;
+                    ctx.shadowBlur = 18;
+                }
+
+                // 건물/포탈 베이스
+                ctx.fillStyle = 'rgba(15, 23, 42, 0.85)';
+                ctx.strokeStyle = isNear ? obj.color : '#475569';
+                ctx.lineWidth = isNear ? 3 : 2;
+                ctx.beginPath();
+                ctx.roundRect(ox - 34, groundY - 74, 68, 74, 12);
+                ctx.fill();
+                ctx.stroke();
+
+                ctx.font = '32px serif';
+                ctx.textAlign = 'center';
+                ctx.fillText(obj.icon, ox, groundY - 30);
+
+                ctx.fillStyle = '#f8fafc';
+                ctx.font = 'bold 12px "Noto Sans KR"';
+                ctx.fillText(obj.name, ox, groundY - 10);
+
+                if (isNear) {
+                    const pulse = Math.sin(now / 180) * 3;
+                    ctx.fillStyle = '#0284c7';
+                    ctx.beginPath();
+                    ctx.roundRect(ox - 54, groundY - 108 + pulse, 108, 24, 8);
+                    ctx.fill();
+                    ctx.fillStyle = '#ffffff';
+                    ctx.font = 'bold 11px "Noto Sans KR"';
+                    ctx.fillText(`[E] ${obj.name} 열기`, ox, groundY - 92 + pulse);
+                }
+                ctx.restore();
+            });
+
+            // 플레이어 캐릭터 그리기
+            const px = villageActor.x;
+            const py = groundY + villageActor.y;
+            drawCharacterSprite(ctx, px, py, villageActor.facing, villageActor.walkFrame, false, false);
+
+            // 머리 위 이름 & 장착 무기 표시
+            const wep = getEquippedWeaponObj();
+            ctx.textAlign = 'center';
+            ctx.font = 'bold 12px "Noto Sans KR"';
+            ctx.fillStyle = '#6ee7b7';
+            ctx.fillText(player.username, px, py - 66);
+            if (wep) {
+                ctx.font = '10px "Noto Sans KR"';
+                ctx.fillStyle = '#fcd34d';
+                ctx.fillText(`${wep.icon} ${wep.name}`, px, py - 53);
+            }
+        }
+
+        // ==========================================
+        // 7. 화면 전환, 모달, HUD 업데이트 & 토스트
+        // ==========================================
+        function switchView(viewName) {
+            ['village', 'hunting', 'shop'].forEach(v => {
+                const el = document.getElementById(`view-${v}`);
+                if (el) el.classList.add('hidden');
+            });
+            stopVillageLoop();
+            stopHuntLoop();
+
+            const target = document.getElementById(`view-${viewName}`);
+            if (target) target.classList.remove('hidden');
+
+            if (viewName === 'village') {
+                startVillageLoop();
+            } else if (viewName === 'hunting') {
+                initHuntingStage();
+                startHuntLoop();
+            } else if (viewName === 'shop') {
+                switchShopTab(currentShopTab);
+            }
+            updateAllUI();
+        }
+
+        function exitHunting() {
+            isMonsterPortalMode = false;
+            switchView('village');
+        }
+
+        function toggleModal(modalId) {
+            const modal = document.getElementById(modalId);
+            if (!modal) return;
+            modal.classList.toggle('hidden');
+            if (!modal.classList.contains('hidden') && modalId === 'stats-modal') {
+                updateAllUI();
+            }
+        }
+
+        function updateAllUI() {
+            if (!player) return;
+
+            document.getElementById('hud-name').textContent = player.username;
+            document.getElementById('hud-level').textContent = player.level;
+            const reqXp = getRequiredXp(player.level);
+            document.getElementById('hud-xp').textContent = (player.xp || 0).toLocaleString();
+            document.getElementById('hud-req-xp').textContent = reqXp.toLocaleString();
+            document.getElementById('hud-xp-bar').style.width = `${Math.min(100, ((player.xp || 0) / reqXp) * 100)}%`;
+
+            document.getElementById('hud-hp').textContent = Math.floor(player.stats.hp).toLocaleString();
+            document.getElementById('hud-max-hp').textContent = player.stats.maxHp.toLocaleString();
+            document.getElementById('hud-hp-bar').style.width = `${Math.max(0, Math.min(100, (player.stats.hp / player.stats.maxHp) * 100))}%`;
+            document.getElementById('hud-gold').textContent = player.gold.toLocaleString();
+            const hudSoulsEl = document.getElementById('hud-souls');
+            if (hudSoulsEl) hudSoulsEl.textContent = (player.souls || 0).toLocaleString();
+            const totalAtk = getTotalAttack();
+            const aspdSec = (getPlayerAttackCooldownMs() / 1000).toFixed(2);
+            const huntAtkEl = document.getElementById('hunt-total-atk');
+            const huntAspdEl = document.getElementById('hunt-player-aspd');
+            if (huntAtkEl) huntAtkEl.textContent = totalAtk.toLocaleString();
+            if (huntAspdEl) huntAspdEl.textContent = aspdSec;
+
+            // 스탯 모달 업데이트
+            document.getElementById('modal-player-name').textContent = player.username;
+            document.getElementById('stat-xp').textContent = `${(player.xp || 0).toLocaleString()} / ${reqXp.toLocaleString()}`;
+            document.getElementById('stat-total-atk').textContent = totalAtk.toLocaleString();
+            document.getElementById('stat-str').textContent = player.stats.str.toLocaleString();
+            document.getElementById('stat-agi').textContent = player.stats.agi.toLocaleString();
+            document.getElementById('stat-aspd').textContent = aspdSec;
+            document.getElementById('stat-def').textContent = player.stats.def.toLocaleString();
+            document.getElementById('stat-max-hp').textContent = player.stats.maxHp.toLocaleString();
+
+            // 인벤토리 무기 목록 렌더링
+            const invContainer = document.getElementById('inventory-weapons');
+            if (invContainer) {
+                invContainer.innerHTML = '';
+                if (!player.ownedWeapons || player.ownedWeapons.length === 0) {
+                    invContainer.innerHTML = '<div class="col-span-2 text-xs text-slate-500 text-center py-4">보유한 무기가 없습니다. 상점에서 기본검(0골드)을 구매해 보세요!</div>';
+                } else {
+                    player.ownedWeapons.forEach(wId => {
+                        const w = ALL_WEAPONS_MAP[wId];
+                        if (!w) return;
+                        const isEq = player.equippedWeapon === w.id;
+                        const item = document.createElement('button');
+                        item.className = `p-2.5 rounded-xl border text-left transition ${
+                            isEq ? 'bg-emerald-900/60 border-emerald-400' : 'bg-slate-900 border-slate-700 hover:bg-slate-800'
+                        }`;
+                        item.innerHTML = `
+                            <div class="flex items-center justify-between">
+                                <span class="font-game text-sm text-white">${w.icon} ${w.name}</span>
+                                <span class="text-[10px] font-bold ${isEq ? 'text-emerald-300' : 'text-slate-400'}">${isEq ? '장착중' : '장착'}</span>
+                            </div>
+                            <div class="text-xs text-rose-300 mt-0.5">공격력 +${w.damage.toLocaleString()}</div>
+                        `;
+                        item.onclick = () => {
+                            player.equippedWeapon = w.id;
+                            saveGame();
+                            updateAllUI();
+                            showToast(`${w.icon} ${w.name}을(를) 장착했습니다!`, 'info');
+                        };
+                        invContainer.appendChild(item);
+                    });
+                }
+            }
+        }
+
+        function showToast(message, type = 'info') {
+            const container = document.getElementById('toast-container');
+            if (!container) return;
+            const toast = document.createElement('div');
+            const colors = {
+                success: 'bg-emerald-900/95 border-emerald-400 text-emerald-100',
+                error: 'bg-rose-900/95 border-rose-400 text-rose-100',
+                legend: 'bg-purple-900/95 border-amber-400 text-amber-100',
+                info: 'bg-slate-800/95 border-sky-400 text-sky-100'
+            };
+            toast.className = `px-4 py-2.5 rounded-xl border shadow-xl text-xs sm:text-sm font-bold transition-all duration-300 ${colors[type] || colors.info}`;
+            toast.textContent = message;
+            container.appendChild(toast);
+            setTimeout(() => {
+                toast.style.opacity = '0';
+                toast.style.transform = 'translateY(-8px)';
+                setTimeout(() => toast.remove(), 300);
+            }, 2600);
+        }
+
+        // ==========================================
+        // 8. 키보드 & 터치 컨트롤 바인딩
+        // ==========================================
+        function bindHoldButton(btnId, onDown, onUp) {
+            const btn = document.getElementById(btnId);
+            if (!btn) return;
+            btn.addEventListener('mousedown', e => { e.preventDefault(); onDown(); });
+            btn.addEventListener('mouseup', e => { e.preventDefault(); onUp(); });
+            btn.addEventListener('mouseleave', () => onUp());
+            btn.addEventListener('touchstart', e => { e.preventDefault(); onDown(); }, { passive: false });
+            btn.addEventListener('touchend', e => { e.preventDefault(); onUp(); }, { passive: false });
+        }
+
+        window.addEventListener('keydown', e => {
+            if (!player) return;
+            if (['INPUT', 'TEXTAREA'].includes(document.activeElement?.tagName)) return;
+
+            const key = e.key.toLowerCase();
+            if (key === 'a' || e.key === 'ArrowLeft') {
+                villageKeys.left = true;
+                huntKeys.left = true;
+            } else if (key === 'd' || e.key === 'ArrowRight') {
+                villageKeys.right = true;
+                huntKeys.right = true;
+            } else if (e.code === 'Space') {
+                e.preventDefault();
+                if (!document.getElementById('view-village').classList.contains('hidden')) {
+                    jumpVillageActor();
+                } else if (!document.getElementById('view-hunting').classList.contains('hidden')) {
+                    jumpHuntActor();
+                }
+            } else if (key === 'e') {
+                if (!document.getElementById('view-village').classList.contains('hidden')) {
+                    triggerInteract();
+                } else if (!document.getElementById('view-hunting').classList.contains('hidden')) {
+                    if (!e.repeat) {
+                        if (huntActor.x <= 120) {
+                            isHoldingReturnKey = true;
+                        } else {
+                            openHuntSelectModal(false);
+                        }
+                    }
+                }
+            } else if (key === 'j' || key === 'z' || e.key === 'Enter') {
+                if (!document.getElementById('view-hunting').classList.contains('hidden')) {
+                    attackMonster();
+                }
+            }
+        });
+
+        window.addEventListener('keyup', e => {
+            const key = e.key.toLowerCase();
+            if (key === 'a' || e.key === 'ArrowLeft') {
+                villageKeys.left = false;
+                huntKeys.left = false;
+            } else if (key === 'd' || e.key === 'ArrowRight') {
+                villageKeys.right = false;
+                huntKeys.right = false;
+            } else if (key === 'e') {
+                isHoldingReturnKey = false;
+                returnHoldTimer = 0;
+            }
+        });
+
+        window.addEventListener('resize', () => {
+            resizeVillageCanvas();
+            resizeHuntCanvas();
+        });
+
+        window.onload = function () {
+            bindHoldButton('btn-move-left', () => { villageKeys.left = true; }, () => { villageKeys.left = false; });
+            bindHoldButton('btn-move-right', () => { villageKeys.right = true; }, () => { villageKeys.right = false; });
+            const btnJump = document.getElementById('btn-jump');
+            if (btnJump) btnJump.addEventListener('click', jumpVillageActor);
+
+            bindHoldButton('hunt-btn-left', () => { huntKeys.left = true; }, () => { huntKeys.left = false; });
+            bindHoldButton('hunt-btn-right', () => { huntKeys.right = true; }, () => { huntKeys.right = false; });
+            const huntBtnJump = document.getElementById('hunt-btn-jump');
+            if (huntBtnJump) huntBtnJump.addEventListener('click', jumpHuntActor);
+        };
+    </script>
+</body>
+</html>
