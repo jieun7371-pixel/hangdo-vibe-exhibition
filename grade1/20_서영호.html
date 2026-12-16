@@ -1,0 +1,1383 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>사이버 모션 닌자 - 오른손 검지 액션 게임</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts: Inter & Noto Sans KR -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;800;900&family=Noto+Sans+KR:wght@400;700;900&display=swap" rel="stylesheet">
+    <!-- Tone.js (효과음 합성용) -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/tone/14.8.49/Tone.js"></script>
+    <!-- MediaPipe Hands (명시적 안정 버전) -->
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands@0.4.1646424915/hands.js" crossorigin="anonymous"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/drawing_utils@0.3.1620248257/drawing_utils.js" crossorigin="anonymous"></script>
+
+    <style>
+        body {
+            font-family: 'Inter', 'Noto Sans KR', sans-serif;
+            background-color: #090d16;
+            color: #f8fafc;
+            overflow-x: hidden;
+            user-select: none;
+        }
+        /* 거울 모드 적용 */
+        .mirror-canvas {
+            transform: scaleX(-1);
+        }
+        @keyframes pulseGlow {
+            0%, 100% { box-shadow: 0 0 20px rgba(34, 211, 238, 0.35); }
+            50% { box-shadow: 0 0 40px rgba(244, 63, 94, 0.65); }
+        }
+        .glow-card {
+            animation: pulseGlow 3s infinite;
+        }
+        @keyframes feverBorder {
+            0% { box-shadow: 0 0 25px #f59e0b, inset 0 0 20px rgba(245, 158, 11, 0.4); border-color: #fbbf24; }
+            50% { box-shadow: 0 0 45px #ec4899, inset 0 0 30px rgba(236, 72, 153, 0.5); border-color: #f472b6; }
+            100% { box-shadow: 0 0 25px #f59e0b, inset 0 0 20px rgba(245, 158, 11, 0.4); border-color: #fbbf24; }
+        }
+        .fever-active {
+            animation: feverBorder 0.8s infinite !important;
+        }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col items-center justify-between p-3 sm:p-5 bg-gradient-to-br from-slate-950 via-indigo-950 to-slate-950">
+
+    <!-- 상단 헤더 & 대시보드 -->
+    <header class="w-full max-w-5xl flex flex-wrap items-center justify-between gap-2 bg-slate-900/90 backdrop-blur-md border border-cyan-500/30 rounded-2xl p-3 sm:p-4 shadow-xl">
+        <div class="flex items-center gap-3">
+            <div class="w-10 h-10 sm:w-11 sm:h-11 rounded-xl bg-gradient-to-tr from-cyan-500 via-blue-600 to-rose-500 flex items-center justify-center text-xl sm:text-2xl shadow-lg">
+                🥷
+            </div>
+            <div>
+                <h1 class="text-base sm:text-xl font-black tracking-tight bg-clip-text text-transparent bg-gradient-to-r from-cyan-400 via-sky-300 to-rose-400">
+                    CYBER NINJA <span class="text-xs font-bold text-amber-400 ml-1">RIGHT INDEX</span>
+                </h1>
+                <p class="text-[11px] sm:text-xs text-slate-400">오른손 검지를 빠르게 휘둘러 과일을 베세요!</p>
+            </div>
+        </div>
+
+        <!-- 점수, 라이프, 콤보, 타이머 -->
+        <div class="flex items-center gap-2 sm:gap-4">
+            <div class="bg-slate-800/95 px-2.5 sm:px-3.5 py-1.5 rounded-xl border border-rose-500/30 text-center">
+                <span class="block text-[9px] sm:text-[10px] uppercase tracking-wider text-slate-400 font-bold">LIFE</span>
+                <span id="lifeDisplay" class="text-sm sm:text-lg tracking-tighter">❤️❤️❤️</span>
+            </div>
+
+            <div class="bg-slate-800/95 px-3 sm:px-4 py-1.5 rounded-xl border border-slate-700/80 text-center">
+                <span class="block text-[9px] sm:text-[10px] uppercase tracking-wider text-slate-400 font-bold">SCORE</span>
+                <span id="scoreDisplay" class="text-lg sm:text-2xl font-black text-cyan-400">0</span>
+            </div>
+
+            <div id="comboBadge" class="hidden bg-gradient-to-r from-amber-500/20 to-rose-500/20 px-2.5 sm:px-3.5 py-1.5 rounded-xl border border-amber-400/50 text-center">
+                <span class="block text-[9px] sm:text-[10px] uppercase tracking-wider text-amber-300 font-bold">COMBO</span>
+                <span id="comboDisplay" class="text-base sm:text-xl font-black text-amber-400">0x</span>
+            </div>
+
+            <div class="bg-slate-800/95 px-3 sm:px-4 py-1.5 rounded-xl border border-slate-700/80 text-center">
+                <span class="block text-[9px] sm:text-[10px] uppercase tracking-wider text-slate-400 font-bold">TIME</span>
+                <span id="timeDisplay" class="text-lg sm:text-2xl font-black text-emerald-400">45</span>
+            </div>
+
+            <button id="quickRestartBtn" title="처음부터 다시 시작" class="hidden bg-slate-800 hover:bg-slate-700 text-slate-200 p-2 sm:p-2.5 rounded-xl border border-slate-600 transition-all active:scale-95 cursor-pointer text-sm sm:text-base">
+                🔄
+            </button>
+        </div>
+    </header>
+
+    <!-- 메인 게임 캔버스 영역 -->
+    <main class="relative w-full max-w-5xl flex-1 my-3 flex items-center justify-center">
+        <div id="canvasContainer" class="relative w-full aspect-[4/3] sm:aspect-[16/10] max-h-[68vh] bg-slate-950 rounded-3xl overflow-hidden border-2 border-slate-700/80 shadow-2xl flex items-center justify-center transition-all">
+            
+            <!-- 웹캠 비디오 입력 (숨김 처리) -->
+            <video id="inputVideo" class="hidden" playsinline autoplay muted></video>
+            
+            <!-- 게임 렌더링 캔버스 (거울 모드 반전) -->
+            <canvas id="outputCanvas" class="w-full h-full object-cover mirror-canvas"></canvas>
+
+            <!-- 상단 상태 표시 뱃지 -->
+            <div id="trackingBadge" class="absolute top-3 left-3 flex items-center gap-2 bg-slate-950/80 backdrop-blur-md px-3 py-1.5 rounded-full border border-slate-700/80 text-xs font-semibold z-10">
+                <span id="statusDot" class="w-2.5 h-2.5 rounded-full bg-amber-400 animate-pulse"></span>
+                <span id="statusText" class="text-slate-200">오른손 검지 대기 중...</span>
+            </div>
+
+            <!-- 피버 타임 알림 배너 -->
+            <div id="feverBanner" class="hidden absolute top-3 right-3 bg-gradient-to-r from-amber-500 to-rose-500 text-slate-950 font-black text-xs sm:text-sm px-3.5 py-1.5 rounded-full shadow-lg animate-bounce z-10">
+                🔥 FEVER 2X SCORE!
+            </div>
+
+            <!-- 시작 / 로딩 / 게임 오버 오버레이 화면 -->
+            <div id="overlayScreen" class="absolute inset-0 bg-slate-950/85 backdrop-blur-md flex flex-col items-center justify-center p-5 text-center z-20 transition-opacity duration-300">
+                <div id="overlayContent" class="max-w-md w-full bg-slate-900/95 border border-cyan-500/40 rounded-3xl p-6 sm:p-7 shadow-2xl glow-card">
+                    <div id="overlayIcon" class="text-5xl mb-3">🥷</div>
+                    <h2 id="overlayTitle" class="text-2xl sm:text-3xl font-black text-white mb-2">오른손 검지 닌자</h2>
+                    <p id="overlayDesc" class="text-slate-300 text-xs sm:text-sm mb-5 leading-relaxed">
+                        안쪽 카메라에 <span class="text-cyan-400 font-bold">오른손 검지</span>를 비추면 미니 닌자가 따라다닙니다!<br>
+                        검지를 <span class="text-amber-400 font-bold">빠르게 휘둘러</span> 과일을 베고, <span class="text-rose-400 font-bold">폭탄(💣, 🧨)</span>을 피하세요!
+                    </p>
+
+                    <!-- 게임 규칙 요약 -->
+                    <div id="rulesGrid" class="grid grid-cols-3 gap-2 mb-5 text-xs">
+                        <div class="bg-slate-800/90 p-2 rounded-xl border border-slate-700">
+                            <div class="text-lg mb-0.5">🍎🍉</div>
+                            <div class="font-bold text-emerald-400">빠른 스윙</div>
+                            <div class="text-[10px] text-slate-400">느리면 안 베어짐</div>
+                        </div>
+                        <div class="bg-slate-800/90 p-2 rounded-xl border border-slate-700">
+                            <div class="text-lg mb-0.5">⭐🔥</div>
+                            <div class="font-bold text-amber-400">연속 피버</div>
+                            <div class="text-[10px] text-slate-400">놓치면 콤보 리셋</div>
+                        </div>
+                        <div class="bg-slate-800/90 p-2 rounded-xl border border-slate-700">
+                            <div class="text-lg mb-0.5">💣🧨</div>
+                            <div class="font-bold text-rose-400">폭탄 주의</div>
+                            <div class="text-[10px] text-slate-400">라이프 ❤️ 1개 감소</div>
+                        </div>
+                    </div>
+
+                    <!-- 결과 요약 (게임 종료 시 표시) -->
+                    <div id="resultSummary" class="hidden mb-5 bg-slate-800/90 rounded-2xl p-4 border border-slate-700">
+                        <div id="gameOverReason" class="text-xs font-bold text-rose-400 mb-1">TIME UP!</div>
+                        <div class="text-xs text-slate-400 mb-1">최종 획득 점수</div>
+                        <div id="finalScore" class="text-4xl font-black text-cyan-400 mb-2">0</div>
+                        <div class="flex justify-center gap-4 text-xs text-slate-300">
+                            <span>최대 콤보: <strong id="maxComboResult" class="text-amber-400">0x</strong></span>
+                            <span>최고 기록: <strong id="bestScoreDisplay" class="text-emerald-400">0</strong></span>
+                        </div>
+                    </div>
+
+                    <!-- 로딩 스피너 -->
+                    <div id="loadingBox" class="hidden flex flex-col items-center justify-center py-3">
+                        <div class="w-9 h-9 border-4 border-cyan-400 border-t-transparent rounded-full animate-spin mb-2"></div>
+                        <p class="text-cyan-300 font-semibold text-xs">안쪽 카메라와 오른손 인식 엔진 준비 중...</p>
+                    </div>
+
+                    <!-- 버튼 그룹 -->
+                    <div class="flex flex-col gap-2.5">
+                        <button id="startBtn" class="w-full py-3.5 px-6 rounded-2xl bg-gradient-to-r from-cyan-500 via-blue-600 to-indigo-600 hover:from-cyan-400 hover:to-indigo-500 text-white font-black text-base sm:text-lg shadow-lg shadow-cyan-500/30 active:scale-95 transition-all cursor-pointer">
+                            📷 안쪽 카메라로 시작하기
+                        </button>
+                        <button id="fallbackMouseBtn" class="w-full py-2.5 px-5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold text-xs sm:text-sm border border-slate-600 active:scale-95 transition-all cursor-pointer">
+                            🖱️ 마우스 / 터치 모드로 바로 플레이
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </main>
+
+    <!-- 하단 컨트롤 바 -->
+    <footer class="w-full max-w-5xl flex flex-wrap items-center justify-between gap-2 bg-slate-900/90 border border-slate-800 rounded-2xl px-4 py-2.5 text-xs text-slate-400">
+        <div class="flex items-center gap-3">
+            <label class="inline-flex items-center gap-1.5 cursor-pointer hover:text-slate-200">
+                <input type="checkbox" id="toggleSkeleton" checked class="rounded accent-cyan-500 w-3.5 h-3.5">
+                <span>오른손 뼈대 표시</span>
+            </label>
+            <label class="inline-flex items-center gap-1.5 cursor-pointer hover:text-slate-200">
+                <input type="checkbox" id="toggleSound" checked class="rounded accent-cyan-500 w-3.5 h-3.5">
+                <span>효과음 (SFX)</span>
+            </label>
+            <span class="hidden sm:inline-block text-slate-600">|</span>
+            <span class="text-amber-400/90 font-bold">🏆 BEST: <span id="headerBestScore">0</span></span>
+        </div>
+        <div class="text-slate-400">
+            💡 팁: <span class="text-cyan-300 font-semibold">오른손 검지</span>를 빠르게 휘둘러 과일을 가르세요!
+        </div>
+    </footer>
+
+    <script>
+        window.onload = function () {
+            // DOM 요소 참조
+            const videoElement = document.getElementById('inputVideo');
+            const canvasElement = document.getElementById('outputCanvas');
+            const canvasCtx = canvasElement.getContext('2d');
+            const canvasContainer = document.getElementById('canvasContainer');
+
+            const startBtn = document.getElementById('startBtn');
+            const fallbackMouseBtn = document.getElementById('fallbackMouseBtn');
+            const quickRestartBtn = document.getElementById('quickRestartBtn');
+            const overlayScreen = document.getElementById('overlayScreen');
+            const overlayIcon = document.getElementById('overlayIcon');
+            const overlayTitle = document.getElementById('overlayTitle');
+            const overlayDesc = document.getElementById('overlayDesc');
+            const rulesGrid = document.getElementById('rulesGrid');
+            const resultSummary = document.getElementById('resultSummary');
+            const gameOverReason = document.getElementById('gameOverReason');
+            const loadingBox = document.getElementById('loadingBox');
+
+            const scoreDisplay = document.getElementById('scoreDisplay');
+            const lifeDisplay = document.getElementById('lifeDisplay');
+            const timeDisplay = document.getElementById('timeDisplay');
+            const comboBadge = document.getElementById('comboBadge');
+            const comboDisplay = document.getElementById('comboDisplay');
+            const feverBanner = document.getElementById('feverBanner');
+            const finalScore = document.getElementById('finalScore');
+            const maxComboResult = document.getElementById('maxComboResult');
+            const bestScoreDisplay = document.getElementById('bestScoreDisplay');
+            const headerBestScore = document.getElementById('headerBestScore');
+
+            const statusDot = document.getElementById('statusDot');
+            const statusText = document.getElementById('statusText');
+            const toggleSkeleton = document.getElementById('toggleSkeleton');
+            const toggleSound = document.getElementById('toggleSound');
+
+            // 게임 상태 변수
+            const GAME_DURATION = 45;
+            const MAX_LIVES = 3;
+            const MIN_SLASH_SPEED = 3.8; // 유효 스윙 최소 속도
+
+            let score = 0;
+            let bestScore = parseInt(localStorage.getItem('cyber_ninja_index_best') || '0', 10);
+            headerBestScore.textContent = bestScore;
+            let lives = MAX_LIVES;
+            let timeLeft = GAME_DURATION;
+            let combo = 0;
+            let maxCombo = 0;
+            let isFever = false;
+            let feverTimer = null;
+
+            let isPlaying = false;
+            let isCalibrating = false; // 검지 인식 대기(준비) 단계
+            let calibrationProgress = 0; // 0 ~ 100
+            let isCountingDown = false;
+            let countdownValue = 0;
+            let countdownInterval = null;
+            let isCameraReady = false;
+            let isMouseMode = false;
+            let currentStream = null;
+            let isSendingFrame = false;
+
+            let gameTimerInterval = null;
+            let spawnInterval = null;
+            let shakeFrames = 0;
+
+            // 게임 오브젝트 배열
+            let targets = [];
+            let slicedHalves = [];
+            let particles = [];
+            let floatingTexts = [];
+            let slashLines = [];
+
+            // 오른손 검지 포인트 및 잔상 (좌표 스무딩 및 이전 위치 저장)
+            let handPoints = [];
+            let handTrails = [[]];
+            let smoothX = null;
+            let smoothY = null;
+            let prevSmoothX = null;
+            let prevSmoothY = null;
+            let missedFrames = 0;
+
+            // 점과 선분 사이의 최단 거리 계산 (빠른 스윙 터널링 방지)
+            function distToSegment(px, py, x1, y1, x2, y2) {
+                const l2 = (x2 - x1) * (x2 - x1) + (y2 - y1) * (y2 - y1);
+                if (l2 === 0) return Math.hypot(px - x1, py - y1);
+                let t = ((px - x1) * (x2 - x1) + (py - y1) * (y2 - y1)) / l2;
+                t = Math.max(0, Math.min(1, t));
+                const projX = x1 + t * (x2 - x1);
+                const projY = y1 + t * (y2 - y1);
+                return Math.hypot(px - projX, py - projY);
+            }
+
+            // 캔버스 해상도 반응형 동기화
+            function resizeCanvas() {
+                const rect = canvasContainer.getBoundingClientRect();
+                if (rect.width > 0 && rect.height > 0) {
+                    canvasElement.width = rect.width;
+                    canvasElement.height = rect.height;
+                }
+            }
+            window.addEventListener('resize', resizeCanvas);
+            resizeCanvas();
+
+            // Tone.js 사운드 엔진
+            let synth = null;
+            let noiseSynth = null;
+            function initAudio() {
+                try {
+                    if (typeof Tone !== 'undefined' && !synth) {
+                        Tone.start();
+                        synth = new Tone.PolySynth(Tone.Synth, {
+                            oscillator: { type: 'triangle' },
+                            envelope: { attack: 0.005, decay: 0.12, sustain: 0.02, release: 0.15 }
+                        }).toDestination();
+                        synth.volume.value = -6;
+
+                        noiseSynth = new Tone.NoiseSynth({
+                            noise: { type: 'brown' },
+                            envelope: { attack: 0.005, decay: 0.25, sustain: 0 }
+                        }).toDestination();
+                        noiseSynth.volume.value = -4;
+                    }
+                } catch (e) {
+                    // 오디오 초기화 실패 시 조용히 무시
+                }
+            }
+
+            function playSound(type, currentCombo = 1) {
+                if (!toggleSound.checked || !synth) return;
+                try {
+                    const now = Tone.now();
+                    if (type === 'slash') {
+                        const notes = ['C5', 'D5', 'E5', 'G5', 'A5', 'C6', 'D6', 'E6', 'G6'];
+                        const note = notes[Math.min(currentCombo - 1, notes.length - 1)];
+                        synth.triggerAttackRelease(note, '32n', now);
+                    } else if (type === 'bonus') {
+                        synth.triggerAttackRelease(['E5', 'G#5', 'B5', 'E6'], '16n', now);
+                    } else if (type === 'fever') {
+                        synth.triggerAttackRelease(['C5', 'E5', 'G5', 'B5', 'D6'], '8n', now);
+                    } else if (type === 'bomb') {
+                        if (noiseSynth) noiseSynth.triggerAttackRelease('8n', now);
+                        synth.triggerAttackRelease(['C2', 'F#2'], '8n', now);
+                    } else if (type === 'miss') {
+                        synth.triggerAttackRelease('A2', '16n', now);
+                    } else if (type === 'gameover') {
+                        synth.triggerAttackRelease(['G4', 'E4', 'C4', 'G3'], '8n', now);
+                    }
+                } catch (e) {}
+            }
+
+            // 파티클, 절단면, 텍스트 효과 생성 함수
+            function createBurst(x, y, color, count = 10) {
+                for (let i = 0; i < count; i++) {
+                    const angle = (Math.PI * 2 * i) / count + (Math.random() - 0.5) * 0.4;
+                    const speed = Math.random() * 5 + 2.5;
+                    particles.push({
+                        x: x,
+                        y: y,
+                        vx: Math.cos(angle) * speed,
+                        vy: Math.sin(angle) * speed,
+                        radius: Math.random() * 3.5 + 2,
+                        color: color,
+                        alpha: 1,
+                        decay: Math.random() * 0.04 + 0.035
+                    });
+                }
+            }
+
+            function createSlicedFruit(target, slashAngle) {
+                const perpAngle = slashAngle + Math.PI / 2;
+                const splitSpeed = 2.5;
+                for (let side of [-1, 1]) {
+                    slicedHalves.push({
+                        emoji: target.emoji,
+                        x: target.x + Math.cos(perpAngle) * side * 8,
+                        y: target.y + Math.sin(perpAngle) * side * 8,
+                        vx: target.vx + Math.cos(perpAngle) * side * splitSpeed,
+                        vy: target.vy - 1.5,
+                        radius: target.radius,
+                        rotation: target.rotation,
+                        vRot: side * 0.12,
+                        side: side,
+                        alpha: 1
+                    });
+                }
+                slashLines.push({
+                    x: target.x,
+                    y: target.y,
+                    angle: slashAngle,
+                    length: target.radius * 3.2,
+                    alpha: 1
+                });
+            }
+
+            function createFloatingText(x, y, text, color) {
+                floatingTexts.push({
+                    x: x,
+                    y: y,
+                    text: text,
+                    color: color,
+                    alpha: 1,
+                    vy: -1.8
+                });
+            }
+
+            function triggerFever() {
+                if (isFever) return;
+                isFever = true;
+                feverBanner.classList.remove('hidden');
+                canvasContainer.classList.add('fever-active');
+                playSound('fever');
+                createFloatingText(canvasElement.width / 2, canvasElement.height * 0.35, '🔥 FEVER TIME! 2X 🔥', '#fbbf24');
+
+                clearTimeout(feverTimer);
+                feverTimer = setTimeout(() => {
+                    isFever = false;
+                    feverBanner.classList.add('hidden');
+                    canvasContainer.classList.remove('fever-active');
+                }, 6000);
+            }
+
+            // 라이프 및 웨이브 스폰 로직
+            const TARGET_TYPES = [
+                { type: 'fruit', emoji: '🍎', points: 10, color: '#ef4444' },
+                { type: 'fruit', emoji: '🍌', points: 10, color: '#eab308' },
+                { type: 'fruit', emoji: '🍉', points: 15, color: '#22c55e' },
+                { type: 'fruit', emoji: '🍇', points: 15, color: '#a855f7' },
+                { type: 'bonus', emoji: '⭐', points: 30, color: '#fbbf24' },
+                { type: 'bomb', emoji: '💣', points: -20, color: '#475569' },
+                { type: 'bomb', emoji: '🧨', points: -30, color: '#dc2626' }
+            ];
+
+            function updateLifeUI() {
+                const hearts = '❤️'.repeat(Math.max(0, lives)) + '🖤'.repeat(Math.max(0, MAX_LIVES - lives));
+                lifeDisplay.textContent = hearts;
+            }
+
+            function spawnWave() {
+                if (!isPlaying) return;
+                const w = canvasElement.width;
+                const h = canvasElement.height;
+                const elapsed = GAME_DURATION - timeLeft;
+                const speedScale = 1 + (elapsed / GAME_DURATION) * 0.25;
+
+                // 한 번에 1개(75%) 또는 2개(25%), 피버 타임에는 2개 생성
+                const count = isFever ? 2 : (Math.random() < 0.75 ? 1 : 2);
+
+                for (let i = 0; i < count; i++) {
+                    const rand = Math.random();
+                    let template;
+                    if (isFever) {
+                        template = rand < 0.25 ? TARGET_TYPES[4] : TARGET_TYPES[Math.floor(Math.random() * 4)];
+                    } else {
+                        if (rand < 0.62) template = TARGET_TYPES[Math.floor(Math.random() * 4)];
+                        else if (rand < 0.72) template = TARGET_TYPES[4];
+                        else if (rand < 0.88) template = TARGET_TYPES[5];
+                        else template = TARGET_TYPES[6];
+                    }
+
+                    const radius = (Math.random() * 7 + 21); // 아담한 크기 (21~28px)
+                    const startX = w * (0.2 + Math.random() * 0.6);
+                    const startY = h + radius + 10;
+                    const dirToCenter = startX < w / 2 ? 1 : -1;
+
+                    targets.push({
+                        ...template,
+                        x: startX,
+                        y: startY,
+                        vx: dirToCenter * (Math.random() * 1.4 + 0.5) * speedScale,
+                        vy: -(Math.random() * 2.5 + 8.5) * Math.sqrt(speedScale),
+                        gravity: 0.14 * speedScale,
+                        radius: radius,
+                        rotation: Math.random() * Math.PI * 2,
+                        vRot: (Math.random() - 0.5) * 0.08,
+                        isWobbling: template.emoji === '🧨' || template.emoji === '⭐',
+                        wobblePhase: Math.random() * Math.PI * 2
+                    });
+                }
+            }
+
+            // 검지 끝을 따라다니는 미니 닌자 캐릭터 렌더링
+            function drawNinjaCharacter(ctx, x, y, vx, isFastSwing, isFeverMode) {
+                ctx.save();
+                ctx.translate(x, y);
+
+                // 거울 캔버스 보정
+                ctx.scale(-1, 1);
+
+                // 1. 카타나 검
+                ctx.save();
+                const swordAngle = isFastSwing
+                    ? Math.sin(Date.now() * 0.03) * 0.9 - 0.5
+                    : -0.45 + Math.sin(Date.now() * 0.008) * 0.08;
+                ctx.rotate(swordAngle);
+
+                ctx.fillStyle = '#334155';
+                ctx.fillRect(10, -2.5, 9, 5);
+                ctx.fillStyle = '#f59e0b';
+                ctx.fillRect(18, -5.5, 3, 11);
+
+                const bladeGrad = ctx.createLinearGradient(21, 0, 52, 0);
+                bladeGrad.addColorStop(0, '#e2e8f0');
+                bladeGrad.addColorStop(1, isFastSwing ? (isFeverMode ? '#fbbf24' : '#22d3ee') : '#ffffff');
+                ctx.fillStyle = bladeGrad;
+                ctx.beginPath();
+                ctx.moveTo(21, -3);
+                ctx.lineTo(48, -2);
+                ctx.lineTo(54, 0);
+                ctx.lineTo(48, 2);
+                ctx.lineTo(21, 3);
+                ctx.closePath();
+                ctx.fill();
+
+                if (isFastSwing) {
+                    ctx.strokeStyle = isFeverMode ? 'rgba(251, 191, 36, 0.8)' : 'rgba(34, 211, 238, 0.8)';
+                    ctx.lineWidth = 3;
+                    ctx.beginPath();
+                    ctx.arc(16, 0, 38, -0.7, 0.5);
+                    ctx.stroke();
+                }
+                ctx.restore();
+
+                // 2. 휘날리는 붉은 머리띠 리본
+                const wave = Math.sin(Date.now() * 0.02) * 5;
+                ctx.strokeStyle = isFeverMode ? '#fbbf24' : '#f43f5e';
+                ctx.lineWidth = 4;
+                ctx.lineCap = 'round';
+                ctx.beginPath();
+                ctx.moveTo(-12, -8);
+                ctx.quadraticCurveTo(-24, -12 + wave, -32, -5 - wave);
+                ctx.moveTo(-12, -6);
+                ctx.quadraticCurveTo(-22, -2 - wave, -30, 4 + wave);
+                ctx.stroke();
+
+                // 3. 닌자 몸통
+                ctx.fillStyle = '#1e293b';
+                ctx.beginPath();
+                ctx.roundRect(-12, 8, 24, 18, 7);
+                ctx.fill();
+                ctx.strokeStyle = isFastSwing ? '#22d3ee' : '#475569';
+                ctx.lineWidth = 1.5;
+                ctx.stroke();
+
+                // 4. 닌자 머리
+                ctx.fillStyle = '#0f172a';
+                ctx.beginPath();
+                ctx.arc(0, -4, 16, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.strokeStyle = isFastSwing ? (isFeverMode ? '#fbbf24' : '#22d3ee') : '#64748b';
+                ctx.lineWidth = 2;
+                ctx.stroke();
+
+                // 5. 이마 밴드
+                ctx.fillStyle = isFeverMode ? '#fbbf24' : '#f43f5e';
+                ctx.fillRect(-15, -11, 30, 5);
+
+                // 6. 눈매
+                ctx.fillStyle = '#fde68a';
+                ctx.beginPath();
+                ctx.roundRect(-11, -6, 22, 8, 4);
+                ctx.fill();
+
+                ctx.fillStyle = isFastSwing ? '#ef4444' : '#0f172a';
+                ctx.beginPath();
+                ctx.arc(-5, -2, 2.2, 0, Math.PI * 2);
+                ctx.arc(5, -2, 2.2, 0, Math.PI * 2);
+                ctx.fill();
+
+                ctx.restore();
+            }
+
+            // 메인 화면 렌더링 루프
+            function renderFrame(videoImage, rightHandLandmarks) {
+                const w = canvasElement.width;
+                const h = canvasElement.height;
+
+                canvasCtx.save();
+
+                // 폭발 시 화면 흔들림
+                if (shakeFrames > 0) {
+                    const dx = (Math.random() - 0.5) * 14;
+                    const dy = (Math.random() - 0.5) * 14;
+                    canvasCtx.translate(dx, dy);
+                    shakeFrames--;
+                }
+
+                canvasCtx.clearRect(0, 0, w, h);
+
+                // 배경 카메라 영상 또는 그리드 배경
+                if (videoImage && videoImage.readyState >= 2) {
+                    canvasCtx.drawImage(videoImage, 0, 0, w, h);
+                    canvasCtx.fillStyle = isFever ? 'rgba(30, 15, 5, 0.42)' : 'rgba(9, 13, 22, 0.48)';
+                    canvasCtx.fillRect(0, 0, w, h);
+                } else {
+                    const grad = canvasCtx.createRadialGradient(w / 2, h / 2, 40, w / 2, h / 2, w * 0.7);
+                    grad.addColorStop(0, '#1e293b');
+                    grad.addColorStop(1, '#090d16');
+                    canvasCtx.fillStyle = grad;
+                    canvasCtx.fillRect(0, 0, w, h);
+
+                    canvasCtx.strokeStyle = 'rgba(34, 211, 238, 0.08)';
+                    canvasCtx.lineWidth = 1;
+                    for (let x = 0; x < w; x += 48) {
+                        canvasCtx.beginPath(); canvasCtx.moveTo(x, 0); canvasCtx.lineTo(x, h); canvasCtx.stroke();
+                    }
+                    for (let y = 0; y < h; y += 48) {
+                        canvasCtx.beginPath(); canvasCtx.moveTo(0, y); canvasCtx.lineTo(w, y); canvasCtx.stroke();
+                    }
+                }
+
+                // 오른손 뼈대 그리기
+                if (rightHandLandmarks && toggleSkeleton.checked && typeof drawConnectors !== 'undefined' && typeof HAND_CONNECTIONS !== 'undefined') {
+                    drawConnectors(canvasCtx, rightHandLandmarks, HAND_CONNECTIONS, {
+                        color: 'rgba(34, 211, 238, 0.35)',
+                        lineWidth: 2
+                    });
+                }
+
+                // 0. 검지 인식 대기(캘리브레이션) & 카운트다운 UI 렌더링
+                if (isCalibrating) {
+                    const gateX = w / 2;
+                    const gateY = h / 2;
+                    const gateRadius = Math.min(w, h) * 0.18;
+
+                    // 검지가 게이트 원 안에 들어왔는지 판정
+                    let insideGate = false;
+                    if (handPoints.length > 0) {
+                        const hp = handPoints[0];
+                        const dist = Math.hypot(hp.x - gateX, hp.y - gateY);
+                        if (dist <= gateRadius + 30) {
+                            insideGate = true;
+                        }
+                    }
+
+                    if (insideGate) {
+                        calibrationProgress = Math.min(100, calibrationProgress + 2.6);
+                    } else if (handPoints.length > 0) {
+                        // 손이 화면에 보이면 게이지가 천천히 유지/증가해 답답함 해소
+                        calibrationProgress = Math.min(100, calibrationProgress + 0.4);
+                    } else {
+                        calibrationProgress = Math.max(0, calibrationProgress - 0.6);
+                    }
+
+                    // 외곽 점선 링
+                    canvasCtx.save();
+                    canvasCtx.translate(gateX, gateY);
+                    canvasCtx.beginPath();
+                    canvasCtx.arc(0, 0, gateRadius, 0, Math.PI * 2);
+                    canvasCtx.fillStyle = insideGate ? 'rgba(34, 211, 238, 0.18)' : 'rgba(15, 23, 42, 0.55)';
+                    canvasCtx.fill();
+                    canvasCtx.lineWidth = 4;
+                    canvasCtx.setLineDash([10, 8]);
+                    canvasCtx.strokeStyle = insideGate ? '#22d3ee' : 'rgba(148, 163, 184, 0.6)';
+                    canvasCtx.stroke();
+                    canvasCtx.setLineDash([]);
+
+                    // 진행도 게이지 아크
+                    if (calibrationProgress > 0) {
+                        canvasCtx.beginPath();
+                        canvasCtx.arc(0, 0, gateRadius, -Math.PI / 2, -Math.PI / 2 + (Math.PI * 2 * (calibrationProgress / 100)));
+                        canvasCtx.lineWidth = 8;
+                        canvasCtx.lineCap = 'round';
+                        canvasCtx.strokeStyle = '#34d399';
+                        canvasCtx.stroke();
+                    }
+
+                    // 중앙 안내 문구 (거울 캔버스 재반전)
+                    canvasCtx.scale(-1, 1);
+                    canvasCtx.textAlign = 'center';
+                    canvasCtx.textBaseline = 'middle';
+                    canvasCtx.font = '900 28px serif';
+                    canvasCtx.fillText(handPoints.length > 0 ? '🥷' : '☝️', 0, -22);
+
+                    canvasCtx.font = '800 15px Inter, "Noto Sans KR", sans-serif';
+                    canvasCtx.fillStyle = '#ffffff';
+                    canvasCtx.fillText(
+                        handPoints.length > 0
+                            ? (insideGate ? `인식 중... ${Math.round(calibrationProgress)}%` : '검지(닌자)를 원 안으로 이동하세요!')
+                            : '화면에 오른손 검지를 보여주세요!',
+                        0,
+                        14
+                    );
+
+                    canvasCtx.font = '600 12px Inter, "Noto Sans KR", sans-serif';
+                    canvasCtx.fillStyle = '#94a3b8';
+                    canvasCtx.fillText('게이지가 100%가 되면 시작합니다', 0, 36);
+                    canvasCtx.restore();
+
+                    if (calibrationProgress >= 100) {
+                        isCalibrating = false;
+                        beginCountdownAndStart();
+                    }
+                } else if (isCountingDown) {
+                    canvasCtx.save();
+                    canvasCtx.translate(w / 2, h / 2);
+                    canvasCtx.scale(-1, 1);
+                    canvasCtx.textAlign = 'center';
+                    canvasCtx.textBaseline = 'middle';
+                    canvasCtx.font = '900 72px Inter, "Noto Sans KR", sans-serif';
+                    canvasCtx.fillStyle = '#22d3ee';
+                    canvasCtx.shadowColor = 'rgba(34, 211, 238, 0.8)';
+                    canvasCtx.shadowBlur = 24;
+                    canvasCtx.fillText(countdownValue > 0 ? countdownValue.toString() : 'START!', 0, 0);
+                    canvasCtx.restore();
+                }
+
+                // 1. 과일 및 폭탄 업데이트 & 렌더링
+                if (isPlaying) {
+                    for (let i = targets.length - 1; i >= 0; i--) {
+                        const t = targets[i];
+                        t.x += t.vx;
+                        t.y += t.vy;
+                        t.vy += t.gravity;
+                        t.rotation += t.vRot;
+
+                        if (t.isWobbling) {
+                            t.wobblePhase += 0.12;
+                            t.x += Math.sin(t.wobblePhase) * 1.4;
+                        }
+
+                        // 화면 밖으로 놓쳤을 때
+                        if (t.y - t.radius > h + 30) {
+                            if (t.type === 'fruit' && combo > 0) {
+                                combo = 0;
+                                comboBadge.classList.add('hidden');
+                                createFloatingText(Math.min(Math.max(t.x, 60), w - 60), h - 40, 'MISS! 콤보 초기화', '#94a3b8');
+                                playSound('miss');
+                            }
+                            targets.splice(i, 1);
+                            continue;
+                        }
+
+                        // 오른손 검지 궤적(선분)과 충돌 체크
+                        let hitHand = null;
+                        for (const hp of handPoints) {
+                            const startX = hp.prevX !== undefined ? hp.prevX : hp.x;
+                            const startY = hp.prevY !== undefined ? hp.prevY : hp.y;
+                            const dist = distToSegment(t.x, t.y, startX, startY, hp.x, hp.y);
+                            if (dist <= t.radius + 24) {
+                                hitHand = hp;
+                                break;
+                            }
+                        }
+
+                        if (hitHand) {
+                            if (t.type === 'bomb') {
+                                lives--;
+                                updateLifeUI();
+                                combo = 0;
+                                isFever = false;
+                                feverBanner.classList.add('hidden');
+                                canvasContainer.classList.remove('fever-active');
+                                comboBadge.classList.add('hidden');
+                                shakeFrames = 16;
+
+                                score = Math.max(0, score + t.points);
+                                scoreDisplay.textContent = score;
+                                createBurst(t.x, t.y, '#ef4444', 18);
+                                createFloatingText(t.x, t.y, `💥 ${t.points} (❤️-1)`, '#f87171');
+                                playSound('bomb');
+                                targets.splice(i, 1);
+
+                                if (lives <= 0) {
+                                    endGame('라이프가 모두 소진되었습니다!');
+                                    break;
+                                }
+                                continue;
+                            } else if (hitHand.speed >= MIN_SLASH_SPEED) {
+                                combo++;
+                                if (combo > maxCombo) maxCombo = combo;
+
+                                const multiplier = isFever ? 2 : (combo >= 5 ? 1.5 : 1);
+                                const gained = Math.round(t.points * multiplier);
+                                score += gained;
+                                scoreDisplay.textContent = score;
+
+                                if (combo >= 2) {
+                                    comboBadge.classList.remove('hidden');
+                                    comboDisplay.textContent = `${combo}x`;
+                                }
+                                if (combo === 6 && !isFever) {
+                                    triggerFever();
+                                }
+
+                                const slashAngle = Math.atan2(hitHand.vy, hitHand.vx);
+                                createSlicedFruit(t, slashAngle);
+                                createBurst(t.x, t.y, t.color, 10);
+
+                                const label = isFever ? `🔥+${gained}` : (combo >= 3 ? `+${gained} (${combo}연속!)` : `+${gained}`);
+                                createFloatingText(t.x, t.y, label, t.type === 'bonus' ? '#fbbf24' : '#34d399');
+                                playSound(t.type === 'bonus' ? 'bonus' : 'slash', combo);
+
+                                targets.splice(i, 1);
+                                continue;
+                            }
+                        }
+
+                        // 타겟 그리기 (가독성을 위한 어두운 배경 원 + 선명한 테두리)
+                        canvasCtx.save();
+                        canvasCtx.translate(t.x, t.y);
+                        canvasCtx.rotate(t.rotation);
+
+                        canvasCtx.beginPath();
+                        canvasCtx.arc(0, 0, t.radius + 2, 0, Math.PI * 2);
+                        canvasCtx.fillStyle = t.type === 'bomb'
+                            ? 'rgba(127, 29, 29, 0.65)'
+                            : (t.type === 'bonus' ? 'rgba(120, 53, 15, 0.55)' : 'rgba(15, 23, 42, 0.55)');
+                        canvasCtx.fill();
+
+                        canvasCtx.lineWidth = t.type === 'bomb' ? 2.5 : 1.8;
+                        canvasCtx.strokeStyle = t.type === 'bomb'
+                            ? '#f87171'
+                            : (t.type === 'bonus' ? '#fbbf24' : 'rgba(255, 255, 255, 0.45)');
+                        canvasCtx.stroke();
+
+                        canvasCtx.font = `${Math.round(t.radius * 1.4)}px serif`;
+                        canvasCtx.textAlign = 'center';
+                        canvasCtx.textBaseline = 'middle';
+                        canvasCtx.fillText(t.emoji, 0, 2);
+                        canvasCtx.restore();
+                    }
+                }
+
+                // 2. 반으로 잘린 과일 조각
+                for (let i = slicedHalves.length - 1; i >= 0; i--) {
+                    const sh = slicedHalves[i];
+                    sh.x += sh.vx;
+                    sh.y += sh.vy;
+                    sh.vy += 0.32;
+                    sh.rotation += sh.vRot;
+                    sh.alpha -= 0.03;
+
+                    if (sh.alpha <= 0) {
+                        slicedHalves.splice(i, 1);
+                        continue;
+                    }
+
+                    canvasCtx.save();
+                    canvasCtx.globalAlpha = sh.alpha;
+                    canvasCtx.translate(sh.x, sh.y);
+                    canvasCtx.rotate(sh.rotation);
+
+                    canvasCtx.beginPath();
+                    if (sh.side === -1) {
+                        canvasCtx.rect(-sh.radius * 1.5, -sh.radius * 1.5, sh.radius * 1.5, sh.radius * 3);
+                    } else {
+                        canvasCtx.rect(0, -sh.radius * 1.5, sh.radius * 1.5, sh.radius * 3);
+                    }
+                    canvasCtx.clip();
+
+                    canvasCtx.font = `${Math.round(sh.radius * 1.35)}px serif`;
+                    canvasCtx.textAlign = 'center';
+                    canvasCtx.textBaseline = 'middle';
+                    canvasCtx.fillText(sh.emoji, 0, 2);
+                    canvasCtx.restore();
+                }
+
+                // 3. 베기 섬광 선
+                for (let i = slashLines.length - 1; i >= 0; i--) {
+                    const sl = slashLines[i];
+                    sl.alpha -= 0.09;
+                    if (sl.alpha <= 0) {
+                        slashLines.splice(i, 1);
+                        continue;
+                    }
+                    canvasCtx.save();
+                    canvasCtx.globalAlpha = sl.alpha;
+                    canvasCtx.translate(sl.x, sl.y);
+                    canvasCtx.rotate(sl.angle);
+                    canvasCtx.strokeStyle = '#ffffff';
+                    canvasCtx.lineWidth = 3;
+                    canvasCtx.beginPath();
+                    canvasCtx.moveTo(-sl.length / 2, 0);
+                    canvasCtx.lineTo(sl.length / 2, 0);
+                    canvasCtx.stroke();
+                    canvasCtx.restore();
+                }
+
+                // 4. 폭발 파티클
+                for (let i = particles.length - 1; i >= 0; i--) {
+                    const p = particles[i];
+                    p.x += p.vx;
+                    p.y += p.vy;
+                    p.vy += 0.16;
+                    p.alpha -= p.decay;
+                    if (p.alpha <= 0) {
+                        particles.splice(i, 1);
+                        continue;
+                    }
+                    canvasCtx.save();
+                    canvasCtx.globalAlpha = p.alpha;
+                    canvasCtx.beginPath();
+                    canvasCtx.arc(p.x, p.y, p.radius, 0, Math.PI * 2);
+                    canvasCtx.fillStyle = p.color;
+                    canvasCtx.fill();
+                    canvasCtx.restore();
+                }
+
+                // 5. 네온 검기 트레일 및 미니 닌자 그리기
+                const trail = handTrails[0];
+                if (trail && trail.length > 1) {
+                    for (let i = 1; i < trail.length; i++) {
+                        const pt1 = trail[i - 1];
+                        const pt2 = trail[i];
+                        const ratio = i / trail.length;
+                        const isFast = pt2.speed >= MIN_SLASH_SPEED;
+
+                        canvasCtx.save();
+                        canvasCtx.beginPath();
+                        canvasCtx.moveTo(pt1.x, pt1.y);
+                        canvasCtx.lineTo(pt2.x, pt2.y);
+                        canvasCtx.lineCap = 'round';
+                        canvasCtx.lineWidth = (isFast ? 12 : 5) * ratio;
+
+                        if (!isFast) {
+                            canvasCtx.strokeStyle = `rgba(148, 163, 184, ${ratio * 0.45})`;
+                        } else if (isFever) {
+                            canvasCtx.strokeStyle = `rgba(251, 191, 36, ${ratio * 0.9})`;
+                        } else {
+                            canvasCtx.strokeStyle = `rgba(34, 211, 238, ${ratio * 0.85})`;
+                        }
+                        canvasCtx.stroke();
+                        canvasCtx.restore();
+                    }
+                }
+
+                handPoints.forEach((hp) => {
+                    const isFast = hp.speed >= MIN_SLASH_SPEED;
+                    drawNinjaCharacter(canvasCtx, hp.x, hp.y, hp.vx, isFast, isFever);
+                });
+
+                // 6. 점수 텍스트 (거울 모드 재반전하여 정상 글씨 출력)
+                for (let i = floatingTexts.length - 1; i >= 0; i--) {
+                    const ft = floatingTexts[i];
+                    ft.y += ft.vy;
+                    ft.alpha -= 0.025;
+                    if (ft.alpha <= 0) {
+                        floatingTexts.splice(i, 1);
+                        continue;
+                    }
+                    canvasCtx.save();
+                    canvasCtx.globalAlpha = ft.alpha;
+                    canvasCtx.translate(ft.x, ft.y);
+                    canvasCtx.scale(-1, 1);
+                    canvasCtx.font = '900 18px Inter, "Noto Sans KR", sans-serif';
+                    canvasCtx.textAlign = 'center';
+                    canvasCtx.fillStyle = '#0f172a';
+                    canvasCtx.fillText(ft.text, 1.5, 1.5);
+                    canvasCtx.fillStyle = ft.color;
+                    canvasCtx.fillText(ft.text, 0, 0);
+                    canvasCtx.restore();
+                }
+
+                canvasCtx.restore();
+            }
+
+            // MediaPipe Hands 초기화 및 콜백
+            let hands = null;
+            let latestRightHandLandmarks = null;
+
+            if (typeof Hands !== 'undefined') {
+                hands = new Hands({
+                    locateFile: (file) => `https://cdn.jsdelivr.net/npm/@mediapipe/hands@0.4.1646424915/${file}`
+                });
+
+                hands.setOptions({
+                    maxNumHands: 2,
+                    modelComplexity: 1, // 정밀 인식 모델 사용
+                    minDetectionConfidence: 0.45, // 빠른 움직임에도 놓치지 않도록 완화
+                    minTrackingConfidence: 0.45
+                });
+
+                hands.onResults((results) => {
+                    const w = canvasElement.width;
+                    const h = canvasElement.height;
+
+                    if (results.multiHandLandmarks && results.multiHandLandmarks.length > 0) {
+                        missedFrames = 0;
+                        let selectedIdx = 0;
+
+                        // 양손이 모두 잡혔을 때만 오른손(거울 모드상 Left 라벨 또는 x좌표가 큰 쪽) 우선 선택
+                        if (results.multiHandLandmarks.length > 1) {
+                            let foundRight = -1;
+                            if (results.multiHandedness) {
+                                for (let i = 0; i < results.multiHandedness.length; i++) {
+                                    if (results.multiHandedness[i].label === 'Left') {
+                                        foundRight = i;
+                                        break;
+                                    }
+                                }
+                            }
+                            if (foundRight !== -1) {
+                                selectedIdx = foundRight;
+                            } else {
+                                // 라벨이 불확실할 경우 거울 화면 기준 오른쪽(원본 영상 x가 큰 쪽) 선택
+                                selectedIdx = results.multiHandLandmarks[0][8].x >= results.multiHandLandmarks[1][8].x ? 0 : 1;
+                            }
+                        }
+
+                        const landmarks = results.multiHandLandmarks[selectedIdx];
+                        latestRightHandLandmarks = landmarks;
+                        const indexTip = landmarks[8]; // 검지 끝
+                        const rawX = indexTip.x * w;
+                        const rawY = indexTip.y * h;
+
+                        // 부드러운 좌표 보간 (Jitter 제거 및 빠른 반응성 유지)
+                        if (smoothX === null || smoothY === null) {
+                            smoothX = rawX;
+                            smoothY = rawY;
+                            prevSmoothX = rawX;
+                            prevSmoothY = rawY;
+                        } else {
+                            prevSmoothX = smoothX;
+                            prevSmoothY = smoothY;
+                            smoothX = smoothX * 0.3 + rawX * 0.7;
+                            smoothY = smoothY * 0.3 + rawY * 0.7;
+                        }
+
+                        const vx = smoothX - prevSmoothX;
+                        const vy = smoothY - prevSmoothY;
+                        const speed = Math.hypot(vx, vy);
+
+                        handPoints = [{ x: smoothX, y: smoothY, prevX: prevSmoothX, prevY: prevSmoothY, vx, vy, speed }];
+                        handTrails[0].push({ x: smoothX, y: smoothY, speed });
+                        if (handTrails[0].length > 10) handTrails[0].shift();
+
+                        statusDot.className = 'w-2.5 h-2.5 rounded-full bg-emerald-400';
+                        statusText.textContent = speed >= MIN_SLASH_SPEED
+                            ? '⚔️ 검기 발동! (베기 가능)'
+                            : '🥷 검지 인식 완료! (휘둘러서 베기)';
+                    } else {
+                        // 잠깐 1~4프레임 인식이 튀어도 즉시 끊기지 않도록 유예
+                        missedFrames++;
+                        if (missedFrames > 4) {
+                            handPoints = [];
+                            handTrails[0] = [];
+                            latestRightHandLandmarks = null;
+                            smoothX = null;
+                            smoothY = null;
+                            prevSmoothX = null;
+                            prevSmoothY = null;
+                            statusDot.className = 'w-2.5 h-2.5 rounded-full bg-amber-400 animate-pulse';
+                            statusText.textContent = '카메라에 손을 조금 더 밝고 선명하게 보여주세요';
+                        }
+                    }
+                });
+            }
+
+            // 카메라 스트림 정리 및 전면 카메라 우선 연결
+            function stopMediaTracks() {
+                if (currentStream) {
+                    currentStream.getTracks().forEach(track => {
+                        try { track.stop(); } catch (e) {}
+                    });
+                    currentStream = null;
+                }
+                if (videoElement.srcObject) {
+                    videoElement.srcObject = null;
+                }
+            }
+
+            async function getFrontCameraStream() {
+                const constraintsList = [
+                    { video: { facingMode: { ideal: 'user' }, width: { ideal: 640 }, height: { ideal: 480 }, frameRate: { ideal: 30 } }, audio: false },
+                    { video: { facingMode: 'user' }, audio: false },
+                    { video: true, audio: false }
+                ];
+
+                let lastError = null;
+                for (const constraints of constraintsList) {
+                    try {
+                        return await navigator.mediaDevices.getUserMedia(constraints);
+                    } catch (err) {
+                        lastError = err;
+                        if (err.name === 'NotAllowedError' || err.name === 'PermissionDeniedError') {
+                            throw err;
+                        }
+                    }
+                }
+
+                // 장치 목록에서 전면 카메라 직접 탐색
+                if (navigator.mediaDevices && navigator.mediaDevices.enumerateDevices) {
+                    const devices = await navigator.mediaDevices.enumerateDevices();
+                    const videoDevices = devices.filter(d => d.kind === 'videoinput');
+                    videoDevices.sort((a, b) => {
+                        const aFront = /front|user|integrated|전면|내장/i.test(a.label);
+                        const bFront = /front|user|integrated|전면|내장/i.test(b.label);
+                        return (bFront ? 1 : 0) - (aFront ? 1 : 0);
+                    });
+
+                    for (const device of videoDevices) {
+                        try {
+                            return await navigator.mediaDevices.getUserMedia({
+                                video: { deviceId: { exact: device.deviceId } },
+                                audio: false
+                            });
+                        } catch (err) {
+                            lastError = err;
+                        }
+                    }
+                }
+                throw lastError || new Error('사용 가능한 카메라를 찾을 수 없습니다.');
+            }
+
+            // 60fps 독립 렌더링 루프 & 비동기 AI 프레임 전달
+            function cameraRenderLoop() {
+                if (!isCameraReady || isMouseMode) return;
+
+                renderFrame(videoElement, latestRightHandLandmarks);
+
+                if (hands && !isSendingFrame && videoElement.readyState >= 2) {
+                    isSendingFrame = true;
+                    hands.send({ image: videoElement })
+                        .catch(() => {})
+                        .finally(() => {
+                            isSendingFrame = false;
+                        });
+                }
+
+                requestAnimationFrame(cameraRenderLoop);
+            }
+
+            async function startCamera() {
+                if (isCameraReady) {
+                    enterCalibrationPhase();
+                    return;
+                }
+
+                if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+                    showCameraError('이 브라우저에서는 카메라 API를 지원하지 않습니다. 마우스/터치 모드를 이용해 주세요.');
+                    return;
+                }
+
+                startBtn.classList.add('hidden');
+                fallbackMouseBtn.classList.add('hidden');
+                loadingBox.classList.remove('hidden');
+
+                try {
+                    stopMediaTracks();
+                    const stream = await getFrontCameraStream();
+                    currentStream = stream;
+                    videoElement.srcObject = stream;
+
+                    await new Promise((resolve) => {
+                        if (videoElement.readyState >= 2) {
+                            resolve();
+                        } else {
+                            videoElement.onloadedmetadata = () => resolve();
+                        }
+                    });
+                    await videoElement.play();
+
+                    isCameraReady = true;
+                    isMouseMode = false;
+                    loadingBox.classList.add('hidden');
+                    cameraRenderLoop();
+                    enterCalibrationPhase();
+                } catch (err) {
+                    stopMediaTracks();
+                    loadingBox.classList.add('hidden');
+                    startBtn.classList.remove('hidden');
+                    fallbackMouseBtn.classList.remove('hidden');
+
+                    let reason = '안쪽 카메라를 열 수 없습니다. 다른 앱이 사용 중이거나 권한이 차단되었습니다.';
+                    if (err && (err.name === 'NotAllowedError' || err.name === 'PermissionDeniedError')) {
+                        reason = '카메라 접근 권한이 차단되었습니다. 브라우저 주소창 자물쇠 아이콘에서 카메라를 허용해 주세요.';
+                    } else if (err && (err.name === 'NotReadableError' || err.name === 'TrackStartError')) {
+                        reason = '카메라가 이미 다른 프로그램(Zoom, 화상회의 등)에서 사용 중입니다.';
+                    }
+                    showCameraError(reason);
+                }
+            }
+
+            function showCameraError(msg) {
+                overlayIcon.textContent = '⚠️';
+                overlayTitle.textContent = '카메라 연결 안내';
+                overlayDesc.innerHTML = `<span class="text-rose-400 font-semibold">${msg}</span><br><br>아래 <strong>마우스 / 터치 모드</strong>로도 즉시 닌자 게임을 즐길 수 있습니다!`;
+                startBtn.textContent = '🔄 카메라 다시 연결';
+            }
+
+            // 마우스 / 터치 대체 모드
+            let mouseLoopId = null;
+            function startMouseMode() {
+                stopMediaTracks();
+                isCameraReady = false;
+                isMouseMode = true;
+                handTrails = [[]];
+                handPoints = [];
+
+                statusDot.className = 'w-2.5 h-2.5 rounded-full bg-cyan-400';
+                statusText.textContent = '마우스 / 터치 검기 모드 활성';
+
+                enterCalibrationPhase();
+
+                if (mouseLoopId) cancelAnimationFrame(mouseLoopId);
+                function mouseLoop() {
+                    if (!isMouseMode) return;
+                    renderFrame(null, null);
+                    mouseLoopId = requestAnimationFrame(mouseLoop);
+                }
+                mouseLoop();
+            }
+
+            function updatePointerPosition(clientX, clientY) {
+                if (!isMouseMode) return;
+                const rect = canvasElement.getBoundingClientRect();
+                const normX = (clientX - rect.left) / rect.width;
+                const normY = (clientY - rect.top) / rect.height;
+                // mirror-canvas 반전 보정
+                const x = (1 - normX) * canvasElement.width;
+                const y = normY * canvasElement.height;
+
+                let vx = 0, vy = 0, speed = 0;
+                let prevX = x, prevY = y;
+                const prevTrail = handTrails[0];
+                if (prevTrail && prevTrail.length > 0) {
+                    const lastPt = prevTrail[prevTrail.length - 1];
+                    prevX = lastPt.x;
+                    prevY = lastPt.y;
+                    vx = x - prevX;
+                    vy = y - prevY;
+                    speed = Math.hypot(vx, vy);
+                }
+
+                handPoints = [{ x, y, prevX, prevY, vx, vy, speed }];
+                handTrails[0].push({ x, y, speed });
+                if (handTrails[0].length > 9) handTrails[0].shift();
+            }
+
+            canvasElement.addEventListener('mousemove', (e) => updatePointerPosition(e.clientX, e.clientY));
+            canvasElement.addEventListener('touchmove', (e) => {
+                if (e.touches.length > 0) {
+                    updatePointerPosition(e.touches[0].clientX, e.touches[0].clientY);
+                }
+            }, { passive: true });
+
+            // 1단계: 검지 인식 대기(준비) 단계 진입
+            function enterCalibrationPhase() {
+                initAudio();
+                resizeCanvas();
+
+                clearInterval(gameTimerInterval);
+                clearInterval(spawnInterval);
+                clearInterval(countdownInterval);
+                clearTimeout(feverTimer);
+
+                isPlaying = false;
+                isCalibrating = true;
+                isCountingDown = false;
+                calibrationProgress = 0;
+
+                targets = [];
+                slicedHalves = [];
+                particles = [];
+                floatingTexts = [];
+                slashLines = [];
+
+                scoreDisplay.textContent = '0';
+                lives = MAX_LIVES;
+                updateLifeUI();
+                timeDisplay.textContent = GAME_DURATION;
+                timeDisplay.classList.remove('text-rose-500', 'animate-pulse');
+                timeDisplay.classList.add('text-emerald-400');
+                comboBadge.classList.add('hidden');
+                feverBanner.classList.add('hidden');
+                canvasContainer.classList.remove('fever-active');
+                quickRestartBtn.classList.remove('hidden');
+
+                overlayScreen.classList.add('opacity-0', 'pointer-events-none');
+                createFloatingText(canvasElement.width / 2, canvasElement.height * 0.2, '☝️ 오른손 검지를 원 안에 맞춰주세요!', '#22d3ee');
+            }
+
+            // 2단계: 인식 완료 후 3-2-1 카운트다운 및 본 게임 시작
+            function beginCountdownAndStart() {
+                isCountingDown = true;
+                countdownValue = 3;
+                playSound('slash', 2);
+
+                clearInterval(countdownInterval);
+                countdownInterval = setInterval(() => {
+                    countdownValue--;
+                    if (countdownValue > 0) {
+                        playSound('slash', 4 - countdownValue);
+                    } else if (countdownValue === 0) {
+                        playSound('bonus');
+                    } else {
+                        clearInterval(countdownInterval);
+                        isCountingDown = false;
+                        startGame();
+                    }
+                }, 600);
+            }
+
+            // 게임 시작 / 종료 제어
+            function startGame() {
+                initAudio();
+                resizeCanvas();
+
+                score = 0;
+                lives = MAX_LIVES;
+                timeLeft = GAME_DURATION;
+                combo = 0;
+                maxCombo = 0;
+                isFever = false;
+                clearTimeout(feverTimer);
+
+                targets = [];
+                slicedHalves = [];
+                particles = [];
+                floatingTexts = [];
+                slashLines = [];
+
+                scoreDisplay.textContent = '0';
+                updateLifeUI();
+                timeDisplay.textContent = GAME_DURATION;
+                timeDisplay.classList.remove('text-rose-500', 'animate-pulse');
+                timeDisplay.classList.add('text-emerald-400');
+                comboBadge.classList.add('hidden');
+                feverBanner.classList.add('hidden');
+                canvasContainer.classList.remove('fever-active');
+
+                overlayScreen.classList.add('opacity-0', 'pointer-events-none');
+                isPlaying = true;
+
+                clearInterval(gameTimerInterval);
+                clearInterval(spawnInterval);
+
+                spawnWave();
+                spawnInterval = setInterval(spawnWave, 1500);
+
+                gameTimerInterval = setInterval(() => {
+                    timeLeft--;
+                    timeDisplay.textContent = timeLeft;
+
+                    if (timeLeft <= 10) {
+                        timeDisplay.classList.remove('text-emerald-400');
+                        timeDisplay.classList.add('text-rose-500', 'animate-pulse');
+                    }
+
+                    if (timeLeft <= 0) {
+                        endGame('TIME UP! 제한 시간이 종료되었습니다.');
+                    }
+                }, 1000);
+            }
+
+            function endGame(reasonText = 'TIME UP!') {
+                isPlaying = false;
+                isCalibrating = false;
+                isCountingDown = false;
+                isFever = false;
+                clearTimeout(feverTimer);
+                clearInterval(gameTimerInterval);
+                clearInterval(spawnInterval);
+                clearInterval(countdownInterval);
+                feverBanner.classList.add('hidden');
+                canvasContainer.classList.remove('fever-active');
+                quickRestartBtn.classList.add('hidden');
+                playSound('gameover');
+
+                if (score > bestScore) {
+                    bestScore = score;
+                    localStorage.setItem('cyber_ninja_index_best', bestScore.toString());
+                    headerBestScore.textContent = bestScore;
+                }
+
+                overlayIcon.textContent = lives <= 0 ? '💥' : '🏆';
+                overlayTitle.textContent = lives <= 0 ? 'GAME OVER!' : 'MISSION COMPLETE!';
+                overlayDesc.classList.add('hidden');
+                rulesGrid.classList.add('hidden');
+                resultSummary.classList.remove('hidden');
+
+                gameOverReason.textContent = reasonText;
+                finalScore.textContent = score;
+                maxComboResult.textContent = `${maxCombo}x`;
+                bestScoreDisplay.textContent = bestScore;
+
+                startBtn.textContent = isCameraReady ? '🔄 카메라로 다시 도전하기' : '📷 안쪽 카메라로 시작하기';
+                startBtn.classList.remove('hidden');
+                fallbackMouseBtn.classList.remove('hidden');
+                overlayScreen.classList.remove('opacity-0', 'pointer-events-none');
+            }
+
+            // 버튼 이벤트 바인딩
+            startBtn.addEventListener('click', startCamera);
+            fallbackMouseBtn.addEventListener('click', startMouseMode);
+            quickRestartBtn.addEventListener('click', enterCalibrationPhase);
+
+            // 초기 배경 렌더링
+            renderFrame(null, null);
+        };
+    </script>
+</body>
+</html>
