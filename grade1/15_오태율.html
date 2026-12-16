@@ -1,0 +1,4417 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>HAND RPS — 카메라 가위바위보 아케이드</title>
+
+  <!-- Google Fonts: 밝고 경쾌한 아케이드 한글 폰트 -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Jua&family=Noto+Sans+KR:wght@400;600;700;900&display=swap" rel="stylesheet" />
+
+  <!-- MediaPipe Hands & Camera Utils CDN (지정 버전 고정) -->
+  <script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands@0.4.1675469240/hands.js" crossorigin="anonymous"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils@0.3.1675466862/camera_utils.js" crossorigin="anonymous"></script>
+
+  <style>
+    /* =====================================================================
+       1. 디자인 토큰 & 기본 리셋 (Arcade Bright Theme)
+    ===================================================================== */
+    :root {
+      --bg-gradient: linear-gradient(135deg, #fff7ed 0%, #eff6ff 50%, #f5f3ff 100%);
+      --surface: #ffffff;
+      --surface-soft: #f8fafc;
+      --surface-muted: #f1f5f9;
+      --border: #e2e8f0;
+      --border-strong: #cbd5e1;
+
+      --text-main: #0f172a;
+      --text-sub: #475569;
+      --text-muted: #64748b;
+
+      --primary: #4f46e5;
+      --primary-hover: #4338ca;
+      --primary-light: #eef2ff;
+      --accent: #f97316;
+      --accent-hover: #ea580c;
+      --accent-light: #fff7ed;
+
+      --win: #10b981;
+      --win-bg: #ecfdf5;
+      --lose: #ef4444;
+      --lose-bg: #fef2f2;
+      --draw: #f59e0b;
+      --draw-bg: #fffbeb;
+
+      --radius-sm: 10px;
+      --radius-md: 16px;
+      --radius-lg: 24px;
+      --radius-xl: 32px;
+
+      --shadow-sm: 0 2px 8px rgba(15, 23, 42, 0.06);
+      --shadow-md: 0 10px 25px rgba(15, 23, 42, 0.08);
+      --shadow-lg: 0 20px 45px rgba(79, 70, 229, 0.14);
+
+      --font-display: 'Jua', 'Noto Sans KR', sans-serif;
+      --font-body: 'Noto Sans KR', -apple-system, BlinkMacSystemFont, sans-serif;
+      --fx-scale: 1;
+    }
+
+    *, *::before, *::after {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html, body {
+      min-height: 100%;
+      font-family: var(--font-body);
+      color: var(--text-main);
+      background: var(--bg-gradient);
+      background-attachment: fixed;
+      overflow-x: hidden;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    button, input, select {
+      font-family: inherit;
+      color: inherit;
+    }
+
+    .hidden {
+      display: none !important;
+    }
+
+    /* =====================================================================
+       2. 전역 레이어 (파티클 캔버스, 토스트, 업적 팝업, 로딩)
+    ===================================================================== */
+    .effect-canvas {
+      position: fixed;
+      inset: 0;
+      width: 100vw;
+      height: 100vh;
+      pointer-events: none;
+      z-index: 900;
+    }
+
+    .toast-container {
+      position: fixed;
+      top: 16px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 1200;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      width: min(92vw, 440px);
+      pointer-events: none;
+    }
+
+    .toast {
+      pointer-events: auto;
+      background: #1e293b;
+      color: #ffffff;
+      padding: 12px 16px;
+      border-radius: var(--radius-md);
+      box-shadow: var(--shadow-lg);
+      font-size: 0.92rem;
+      font-weight: 600;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      animation: slideDownFade 0.25s ease-out;
+    }
+
+    .toast--error { background: #dc2626; }
+    .toast--success { background: #059669; }
+    .toast--warning { background: #d97706; }
+
+    .achievement-toast {
+      position: fixed;
+      bottom: 24px;
+      right: 24px;
+      z-index: 1250;
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      background: linear-gradient(135deg, #1e1b4b, #4338ca);
+      color: #fff;
+      padding: 16px 20px;
+      border-radius: var(--radius-lg);
+      border: 2px solid #fbbf24;
+      box-shadow: 0 18px 40px rgba(67, 56, 202, 0.35);
+      max-width: min(92vw, 360px);
+      animation: popUpBounce 0.45s cubic-bezier(0.34, 1.56, 0.64, 1);
+    }
+
+    .achievement-toast__icon {
+      font-size: 2.2rem;
+      flex-shrink: 0;
+    }
+
+    .achievement-toast__badge {
+      display: inline-block;
+      font-size: 0.72rem;
+      font-weight: 800;
+      background: #fbbf24;
+      color: #1e1b4b;
+      padding: 2px 8px;
+      border-radius: 999px;
+      margin-bottom: 4px;
+    }
+
+    .achievement-toast__title {
+      display: block;
+      font-size: 1rem;
+      font-weight: 800;
+    }
+
+    .achievement-toast__desc {
+      font-size: 0.82rem;
+      opacity: 0.9;
+      margin-top: 2px;
+    }
+
+    .loading-overlay {
+      position: fixed;
+      inset: 0;
+      z-index: 1100;
+      background: rgba(15, 23, 42, 0.65);
+      backdrop-filter: blur(6px);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+    }
+
+    .loading-card {
+      background: var(--surface);
+      padding: 32px 28px;
+      border-radius: var(--radius-xl);
+      text-align: center;
+      max-width: 380px;
+      width: 100%;
+      box-shadow: var(--shadow-lg);
+    }
+
+    .loading-card h2 {
+      font-family: var(--font-display);
+      font-size: 1.45rem;
+      margin: 16px 0 8px;
+    }
+
+    .loading-card p {
+      color: var(--text-sub);
+      font-size: 0.92rem;
+      line-height: 1.5;
+      margin-bottom: 18px;
+    }
+
+    .spinner {
+      width: 48px;
+      height: 48px;
+      margin: 0 auto;
+      border: 5px solid var(--primary-light);
+      border-top-color: var(--primary);
+      border-radius: 50%;
+      animation: spin 0.85s linear infinite;
+    }
+
+    /* =====================================================================
+       3. 공통 컴포넌트 (카드, 아케이드 버튼, 배지, 스위치, 탭)
+    ===================================================================== */
+    .app-container {
+      width: 100%;
+      max-width: 1320px;
+      margin: 0 auto;
+      padding: 16px;
+      min-height: 100vh;
+    }
+
+    .screen {
+      animation: fadeInScreen 0.28s ease-out;
+    }
+
+    .card {
+      background: var(--surface);
+      border-radius: var(--radius-lg);
+      border: 1px solid var(--border);
+      box-shadow: var(--shadow-md);
+      padding: 20px;
+    }
+
+    /* 아케이드 버튼 스타일 */
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      border: none;
+      border-radius: var(--radius-md);
+      font-weight: 700;
+      cursor: pointer;
+      transition: transform 0.12s ease, box-shadow 0.15s ease, background 0.15s ease, filter 0.15s ease;
+      user-select: none;
+      min-height: 44px;
+      padding: 10px 18px;
+      font-size: 0.96rem;
+    }
+
+    .btn:active:not(:disabled) {
+      transform: translateY(2px) scale(0.98);
+    }
+
+    .btn:disabled {
+      opacity: 0.5;
+      cursor: not-allowed;
+    }
+
+    .btn-primary {
+      background: linear-gradient(180deg, #6366f1 0%, #4f46e5 100%);
+      color: #fff;
+      box-shadow: 0 5px 0 #3730a3, 0 10px 20px rgba(79, 70, 229, 0.25);
+    }
+    .btn-primary:hover:not(:disabled) { filter: brightness(1.06); }
+    .btn-primary:active:not(:disabled) { box-shadow: 0 2px 0 #3730a3; }
+
+    .btn-accent {
+      background: linear-gradient(180deg, #fb923c 0%, #f97316 100%);
+      color: #fff;
+      box-shadow: 0 5px 0 #c2410c, 0 10px 20px rgba(249, 115, 22, 0.24);
+    }
+    .btn-accent:hover:not(:disabled) { filter: brightness(1.06); }
+    .btn-accent:active:not(:disabled) { box-shadow: 0 2px 0 #c2410c; }
+
+    .btn-secondary {
+      background: var(--surface-muted);
+      color: var(--text-main);
+      box-shadow: 0 3px 0 #cbd5e1;
+    }
+    .btn-secondary:hover:not(:disabled) { background: #e2e8f0; }
+
+    .btn-danger {
+      background: linear-gradient(180deg, #f87171 0%, #ef4444 100%);
+      color: #fff;
+      box-shadow: 0 4px 0 #b91c1c;
+    }
+    .btn-danger:hover:not(:disabled) { filter: brightness(1.05); }
+
+    .btn-outline {
+      background: var(--surface);
+      color: var(--text-main);
+      border: 2px solid var(--border);
+    }
+    .btn-outline:hover:not(:disabled) {
+      border-color: var(--primary);
+      color: var(--primary);
+      background: var(--primary-light);
+    }
+    .btn-outline.active {
+      border-color: var(--primary);
+      background: var(--primary-light);
+      color: var(--primary);
+    }
+
+    .btn-ghost {
+      background: transparent;
+      color: var(--text-sub);
+    }
+    .btn-ghost:hover { background: rgba(15, 23, 42, 0.06); color: var(--text-main); }
+
+    .btn-card {
+      background: var(--surface);
+      color: var(--text-main);
+      border: 2px solid var(--border);
+      box-shadow: 0 4px 0 #e2e8f0;
+      flex-direction: column;
+      padding: 16px 12px;
+      gap: 6px;
+    }
+    .btn-card:hover {
+      border-color: var(--primary);
+      transform: translateY(-2px);
+      box-shadow: 0 6px 0 #c7d2fe;
+    }
+    .btn-card .btn-icon { font-size: 1.65rem; }
+
+    .btn-xl { padding: 16px 26px; font-size: 1.25rem; border-radius: var(--radius-lg); font-family: var(--font-display); letter-spacing: 0.5px; }
+    .btn-lg { padding: 14px 22px; font-size: 1.08rem; border-radius: var(--radius-md); }
+    .btn-sm { min-height: 36px; padding: 6px 12px; font-size: 0.86rem; border-radius: var(--radius-sm); }
+    .btn-xs { min-height: 32px; padding: 4px 10px; font-size: 0.78rem; border-radius: 8px; }
+    .btn-icon-only {
+      width: 42px;
+      height: 42px;
+      min-height: 42px;
+      padding: 0;
+      border-radius: 12px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      font-size: 1.15rem;
+      box-shadow: var(--shadow-sm);
+    }
+    .btn-icon-only:hover { border-color: var(--primary); }
+
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      padding: 5px 12px;
+      border-radius: 999px;
+      font-size: 0.82rem;
+      font-weight: 700;
+    }
+    .badge-primary { background: var(--primary-light); color: var(--primary); }
+    .badge-secondary { background: var(--accent-light); color: var(--accent-hover); }
+
+    /* 폼 요소 */
+    .form-select, .form-input {
+      padding: 9px 12px;
+      border-radius: var(--radius-sm);
+      border: 2px solid var(--border);
+      background: var(--surface);
+      font-size: 0.92rem;
+      font-weight: 600;
+      outline: none;
+      transition: border-color 0.15s;
+    }
+    .form-select:focus, .form-input:focus { border-color: var(--primary); }
+    .form-input--sm { width: 90px; text-align: center; }
+    .form-range {
+      width: 180px;
+      max-width: 100%;
+      accent-color: var(--primary);
+      cursor: pointer;
+    }
+
+    /* 토글 스위치 */
+    .switch {
+      position: relative;
+      display: inline-block;
+      width: 50px;
+      height: 28px;
+      flex-shrink: 0;
+    }
+    .switch input { opacity: 0; width: 0; height: 0; }
+    .slider {
+      position: absolute;
+      inset: 0;
+      background: #cbd5e1;
+      border-radius: 999px;
+      cursor: pointer;
+      transition: background 0.2s;
+    }
+    .slider::before {
+      content: "";
+      position: absolute;
+      width: 22px;
+      height: 22px;
+      left: 3px;
+      top: 3px;
+      background: #fff;
+      border-radius: 50%;
+      box-shadow: 0 2px 4px rgba(0,0,0,0.18);
+      transition: transform 0.2s;
+    }
+    .switch input:checked + .slider { background: var(--primary); }
+    .switch input:checked + .slider::before { transform: translateX(22px); }
+
+    /* 프로그레스 바 */
+    .progress-track {
+      width: 100%;
+      height: 10px;
+      background: var(--surface-muted);
+      border-radius: 999px;
+      overflow: hidden;
+    }
+    .progress-track--lg { height: 14px; }
+    .progress-fill {
+      height: 100%;
+      background: linear-gradient(90deg, #6366f1, #8b5cf6);
+      border-radius: 999px;
+      transition: width 0.12s linear;
+    }
+    .progress-fill--confidence { background: linear-gradient(90deg, #3b82f6, #10b981); }
+    .progress-fill--stability { background: linear-gradient(90deg, #f59e0b, #f97316); }
+
+    /* 탭 */
+    .tabs {
+      display: flex;
+      gap: 8px;
+      overflow-x: auto;
+      padding-bottom: 6px;
+      margin-bottom: 16px;
+    }
+    .tab-btn {
+      padding: 10px 18px;
+      border-radius: 999px;
+      border: 2px solid transparent;
+      background: rgba(255,255,255,0.75);
+      font-weight: 700;
+      font-size: 0.92rem;
+      color: var(--text-sub);
+      cursor: pointer;
+      white-space: nowrap;
+      transition: all 0.15s;
+    }
+    .tab-btn:hover { background: #fff; color: var(--primary); }
+    .tab-btn.active {
+      background: var(--primary);
+      color: #fff;
+      box-shadow: 0 4px 12px rgba(79, 70, 229, 0.25);
+    }
+
+    /* =====================================================================
+       4. 시작 화면 (Start Screen)
+    ===================================================================== */
+    .start-wrapper {
+      max-width: 620px;
+      margin: 24px auto;
+      text-align: center;
+      display: flex;
+      flex-direction: column;
+      gap: 24px;
+    }
+
+    .brand-logo {
+      display: inline-flex;
+      justify-content: center;
+      gap: 14px;
+      margin-bottom: 12px;
+    }
+    .brand-logo__icon {
+      width: 72px;
+      height: 72px;
+      border-radius: 22px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 2.4rem;
+      background: #fff;
+      box-shadow: var(--shadow-md);
+      border: 3px solid #fff;
+      animation: floatIcon 3s ease-in-out infinite;
+    }
+    .brand-logo__icon--rock { background: linear-gradient(135deg, #fef3c7, #fde68a); animation-delay: 0s; }
+    .brand-logo__icon--scissors { background: linear-gradient(135deg, #dbeafe, #bfdbfe); animation-delay: 0.35s; }
+    .brand-logo__icon--paper { background: linear-gradient(135deg, #dcfce7, #bbf7d0); animation-delay: 0.7s; }
+
+    .game-title {
+      font-family: var(--font-display);
+      font-size: clamp(2.6rem, 7vw, 4rem);
+      letter-spacing: 2px;
+      background: linear-gradient(135deg, #4f46e5 0%, #9333ea 50%, #f97316 100%);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      line-height: 1.1;
+      margin-bottom: 10px;
+    }
+
+    .game-subtitle {
+      color: var(--text-sub);
+      font-size: 0.98rem;
+      line-height: 1.6;
+    }
+
+    .start-quick-stats {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 12px;
+    }
+    .quick-stat-pill {
+      background: rgba(255,255,255,0.9);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-md);
+      padding: 12px 10px;
+      box-shadow: var(--shadow-sm);
+    }
+    .quick-stat-pill__label {
+      display: block;
+      font-size: 0.78rem;
+      color: var(--text-muted);
+      font-weight: 600;
+    }
+    .quick-stat-pill__value {
+      font-family: var(--font-display);
+      font-size: 1.45rem;
+      color: var(--primary);
+    }
+
+    .start-menu {
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+    .start-menu__subgrid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 12px;
+      margin-top: 4px;
+    }
+
+    .privacy-note {
+      font-size: 0.82rem;
+      color: var(--text-muted);
+      background: rgba(255,255,255,0.7);
+      padding: 10px 14px;
+      border-radius: var(--radius-md);
+      border: 1px dashed var(--border-strong);
+    }
+
+    /* =====================================================================
+       5. 게임 진행 화면 (HUD, 스코어보드, 아레나)
+    ===================================================================== */
+    .game-hud {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin-bottom: 14px;
+      background: rgba(255,255,255,0.88);
+      padding: 10px 16px;
+      border-radius: var(--radius-lg);
+      border: 1px solid var(--border);
+      box-shadow: var(--shadow-sm);
+    }
+    .game-hud__left, .game-hud__center, .game-hud__right {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .round-pill {
+      background: var(--surface-soft);
+      border: 1px solid var(--border);
+      padding: 4px 12px;
+      border-radius: 12px;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 0.84rem;
+    }
+    .round-pill__label { color: var(--text-muted); font-weight: 600; }
+    .round-pill__value { font-family: var(--font-display); font-size: 1.12rem; color: var(--primary); }
+
+    .scoreboard-bar {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 10px;
+      margin-bottom: 16px;
+    }
+    .score-card {
+      background: var(--surface);
+      border-radius: var(--radius-md);
+      padding: 12px 14px;
+      border: 2px solid var(--border);
+      text-align: center;
+      box-shadow: var(--shadow-sm);
+      transition: transform 0.2s;
+    }
+    .score-card--player { border-color: #a7f3d0; background: var(--win-bg); }
+    .score-card--draw { border-color: #fde68a; background: var(--draw-bg); }
+    .score-card--computer { border-color: #fecaca; background: var(--lose-bg); }
+    .score-card--streak { border-color: #c7d2fe; background: var(--primary-light); }
+    .score-card__label { display: block; font-size: 0.78rem; font-weight: 700; color: var(--text-sub); }
+    .score-card__value { display: block; font-family: var(--font-display); font-size: 1.75rem; line-height: 1.15; }
+    .score-card__sub { font-size: 0.72rem; color: var(--text-muted); font-weight: 600; }
+
+    /* 아레나 (PC 2컬럼 / 모바일 1컬럼) */
+    .game-arena {
+      display: grid;
+      grid-template-columns: minmax(0, 1.08fr) minmax(0, 1fr);
+      gap: 18px;
+      align-items: start;
+    }
+    .game-arena.cam-size--small { grid-template-columns: minmax(0, 0.82fr) minmax(0, 1.18fr); }
+    .game-arena.cam-size--medium { grid-template-columns: minmax(0, 1.08fr) minmax(0, 1fr); }
+    .game-arena.cam-size--large { grid-template-columns: minmax(0, 1.35fr) minmax(0, 0.9fr); }
+
+    /* 카메라 패널 */
+    .camera-panel { padding: 16px; }
+    .camera-panel__header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-bottom: 12px;
+    }
+    .camera-connection {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 0.86rem;
+      font-weight: 700;
+    }
+    .status-dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      background: #94a3b8;
+    }
+    .status-dot--online { background: #10b981; box-shadow: 0 0 0 4px rgba(16, 185, 129, 0.2); }
+    .status-dot--error { background: #ef4444; box-shadow: 0 0 0 4px rgba(239, 68, 68, 0.2); }
+    .status-dot--loading { background: #f59e0b; animation: pulseDot 1s infinite; }
+
+    .camera-quick-actions { display: flex; gap: 6px; flex-wrap: wrap; }
+
+    .camera-viewport {
+      position: relative;
+      width: 100%;
+      aspect-ratio: 4 / 3;
+      background: #0f172a;
+      border-radius: var(--radius-md);
+      overflow: hidden;
+      border: 3px solid var(--border);
+    }
+
+    .webcam-video, .landmark-canvas {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+    }
+    .landmark-canvas { pointer-events: none; z-index: 2; }
+
+    /* 거울 모드 시 영상과 랜드마크를 동일하게 좌우 반전하여 픽셀 오차 0 유지 */
+    .camera-viewport.mirrored .webcam-video,
+    .camera-viewport.mirrored .landmark-canvas {
+      transform: scaleX(-1);
+    }
+
+    .camera-guide-overlay {
+      position: absolute;
+      top: 10px;
+      left: 10px;
+      right: 10px;
+      z-index: 5;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      pointer-events: none;
+    }
+    .detect-badge {
+      padding: 6px 12px;
+      border-radius: 999px;
+      font-size: 0.82rem;
+      font-weight: 700;
+      color: #fff;
+      background: rgba(15, 23, 42, 0.72);
+      backdrop-filter: blur(4px);
+    }
+    .detect-badge--ok { background: rgba(5, 150, 105, 0.88); }
+    .detect-badge--warn { background: rgba(217, 119, 6, 0.9); }
+    .detect-badge--locked { background: rgba(79, 70, 229, 0.92); }
+
+    .handedness-badge {
+      padding: 5px 10px;
+      border-radius: 999px;
+      font-size: 0.76rem;
+      font-weight: 800;
+      background: rgba(255, 255, 255, 0.9);
+      color: var(--primary);
+    }
+
+    /* 카운트다운 오버레이 */
+    .countdown-overlay {
+      position: absolute;
+      inset: 0;
+      z-index: 10;
+      background: rgba(15, 23, 42, 0.32);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      pointer-events: none;
+    }
+    .countdown-text {
+      font-family: var(--font-display);
+      font-size: clamp(3.5rem, 10vw, 6.2rem);
+      color: #ffffff;
+      text-shadow: 0 6px 0 rgba(79, 70, 229, 0.9), 0 14px 30px rgba(0, 0, 0, 0.5);
+    }
+
+    /* 카메라 오류 오버레이 */
+    .camera-error-overlay {
+      position: absolute;
+      inset: 0;
+      z-index: 15;
+      background: rgba(15, 23, 42, 0.9);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+      text-align: center;
+      color: #fff;
+    }
+    .error-box { max-width: 340px; }
+    .error-box__icon { font-size: 2.6rem; margin-bottom: 8px; }
+    .error-box__title { font-size: 1.12rem; margin-bottom: 6px; }
+    .error-box__desc { font-size: 0.86rem; color: #cbd5e1; line-height: 1.5; margin-bottom: 16px; }
+    .error-box__actions { display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; }
+
+    /* 인식 상태 모니터링 바 */
+    .recognition-status-panel {
+      margin-top: 12px;
+      background: var(--surface-soft);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-md);
+      padding: 12px 14px;
+      display: grid;
+      grid-template-columns: auto 1fr;
+      gap: 14px;
+      align-items: center;
+    }
+    .recognition-current {
+      text-align: center;
+      min-width: 96px;
+      padding-right: 12px;
+      border-right: 1px solid var(--border);
+    }
+    .recognition-label { display: block; font-size: 0.72rem; color: var(--text-muted); font-weight: 700; margin-bottom: 4px; }
+    .detected-gesture-icon { font-size: 1.9rem; display: block; line-height: 1.1; }
+    .detected-gesture-name { font-size: 0.92rem; color: var(--primary); }
+
+    .recognition-meters { display: flex; flex-direction: column; gap: 8px; }
+    .meter-row__label {
+      display: flex;
+      justify-content: space-between;
+      font-size: 0.78rem;
+      font-weight: 700;
+      color: var(--text-sub);
+      margin-bottom: 4px;
+    }
+
+    /* 우측 배틀 패널 */
+    .battle-panel {
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      min-height: 440px;
+    }
+    .round-phase-message {
+      text-align: center;
+      font-weight: 700;
+      font-size: 0.96rem;
+      color: var(--primary);
+      background: var(--primary-light);
+      padding: 10px 14px;
+      border-radius: var(--radius-md);
+      margin-bottom: 18px;
+    }
+
+    .choices-stage {
+      display: grid;
+      grid-template-columns: 1fr auto 1fr;
+      gap: 12px;
+      align-items: center;
+      margin-bottom: 18px;
+    }
+    .choice-card {
+      background: var(--surface-soft);
+      border: 3px solid var(--border);
+      border-radius: var(--radius-lg);
+      padding: 20px 12px;
+      text-align: center;
+      transition: transform 0.25s, border-color 0.25s, box-shadow 0.25s, background 0.25s;
+    }
+    .choice-card__who {
+      display: block;
+      font-size: 0.78rem;
+      font-weight: 800;
+      color: var(--text-muted);
+      letter-spacing: 0.5px;
+      margin-bottom: 8px;
+    }
+    .choice-card__icon {
+      font-size: clamp(3.4rem, 7vw, 5rem);
+      line-height: 1.1;
+      margin: 6px 0 10px;
+      user-select: none;
+    }
+    .choice-card__label {
+      font-family: var(--font-display);
+      font-size: 1.25rem;
+      color: var(--text-main);
+    }
+
+    .choice-card.winner-highlight {
+      border-color: var(--win);
+      background: var(--win-bg);
+      box-shadow: 0 0 0 5px rgba(16, 185, 129, 0.2);
+    }
+    .choice-card.loser-dim {
+      opacity: 0.76;
+      border-color: #fecaca;
+    }
+    .choice-card.draw-highlight {
+      border-color: var(--draw);
+      background: var(--draw-bg);
+    }
+
+    .vs-divider {
+      width: 48px;
+      height: 48px;
+      border-radius: 50%;
+      background: linear-gradient(135deg, #f97316, #ef4444);
+      color: #fff;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-family: var(--font-display);
+      font-size: 1.2rem;
+      box-shadow: 0 6px 14px rgba(239, 68, 68, 0.3);
+    }
+
+    .round-result-banner {
+      text-align: center;
+      padding: 14px 16px;
+      border-radius: var(--radius-md);
+      margin-bottom: 14px;
+      border: 2px solid transparent;
+    }
+    .round-result-banner.result-win { background: var(--win-bg); border-color: var(--win); color: #065f46; }
+    .round-result-banner.result-lose { background: var(--lose-bg); border-color: var(--lose); color: #991b1b; }
+    .round-result-banner.result-draw { background: var(--draw-bg); border-color: var(--draw); color: #92400e; }
+    .round-result-banner__title {
+      display: block;
+      font-family: var(--font-display);
+      font-size: 1.75rem;
+      margin-bottom: 2px;
+    }
+    .round-result-banner__detail { font-size: 0.9rem; font-weight: 600; }
+
+    .ai-strategy-reveal {
+      background: var(--surface-soft);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-md);
+      padding: 10px 14px;
+      margin-bottom: 16px;
+      font-size: 0.84rem;
+      color: var(--text-sub);
+    }
+    .ai-strategy-reveal__tag {
+      display: inline-block;
+      background: var(--primary);
+      color: #fff;
+      font-size: 0.72rem;
+      font-weight: 700;
+      padding: 2px 8px;
+      border-radius: 999px;
+      margin-bottom: 4px;
+    }
+
+    .battle-controls {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .manual-fallback-row {
+      margin-top: 12px;
+      padding-top: 12px;
+      border-top: 1px dashed var(--border);
+      text-align: center;
+    }
+    .manual-fallback-row small {
+      display: block;
+      color: var(--text-muted);
+      font-size: 0.76rem;
+      margin-bottom: 6px;
+    }
+    .manual-fallback-btns {
+      display: flex;
+      gap: 8px;
+      justify-content: center;
+    }
+
+    /* 연습 모드 UI */
+    .practice-header { text-align: center; margin-bottom: 16px; }
+    .practice-header h2 { font-family: var(--font-display); font-size: 1.5rem; margin-bottom: 6px; }
+    .practice-header p { font-size: 0.88rem; color: var(--text-sub); }
+    .practice-live-card {
+      background: var(--primary-light);
+      border: 2px solid #c7d2fe;
+      border-radius: var(--radius-lg);
+      padding: 24px 16px;
+      text-align: center;
+      margin-bottom: 16px;
+    }
+    .practice-live-icon { font-size: 4.5rem; line-height: 1.1; margin-bottom: 8px; }
+    .practice-live-label { display: block; font-family: var(--font-display); font-size: 1.5rem; color: var(--primary); margin-bottom: 6px; }
+    .practice-feedback-text { font-size: 0.88rem; color: var(--text-sub); }
+    .practice-checklist {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 10px;
+      margin-bottom: 18px;
+    }
+    .practice-check-item {
+      background: var(--surface-soft);
+      border: 2px solid var(--border);
+      border-radius: var(--radius-md);
+      padding: 12px 8px;
+      text-align: center;
+      transition: all 0.2s;
+    }
+    .practice-check-item.done {
+      border-color: var(--win);
+      background: var(--win-bg);
+    }
+    .practice-check-item__icon { display: block; font-size: 1.8rem; margin-bottom: 4px; }
+    .practice-check-item__name { display: block; font-weight: 800; font-size: 0.92rem; }
+    .practice-check-item__status { font-size: 0.75rem; font-weight: 700; color: var(--text-muted); }
+    .practice-check-item.done .practice-check-item__status { color: #059669; }
+    .practice-actions { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; }
+
+    /* =====================================================================
+       6. 서브페이지 (통계, 기록, 업적, 설정)
+    ===================================================================== */
+    .subpage-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 16px;
+      background: rgba(255,255,255,0.9);
+      padding: 12px 16px;
+      border-radius: var(--radius-lg);
+      border: 1px solid var(--border);
+    }
+    .subpage-title { font-family: var(--font-display); font-size: 1.4rem; }
+    .save-indicator { font-size: 0.8rem; font-weight: 700; color: var(--win); }
+
+    .stats-grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 12px;
+      margin-bottom: 16px;
+    }
+    .stat-card {
+      background: var(--surface);
+      border-radius: var(--radius-md);
+      padding: 16px;
+      border: 1px solid var(--border);
+      text-align: center;
+      box-shadow: var(--shadow-sm);
+    }
+    .stat-card--win { border-top: 4px solid var(--win); }
+    .stat-card--lose { border-top: 4px solid var(--lose); }
+    .stat-card--draw { border-top: 4px solid var(--draw); }
+    .stat-card__label { display: block; font-size: 0.8rem; color: var(--text-muted); font-weight: 700; margin-bottom: 6px; }
+    .stat-card__value { font-family: var(--font-display); font-size: 1.7rem; color: var(--text-main); }
+
+    .charts-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 16px;
+      margin-bottom: 16px;
+    }
+    .chart-card__title { font-size: 1rem; font-weight: 800; margin-bottom: 12px; }
+    .chart-card canvas { width: 100%; height: 220px; display: block; }
+
+    .recent-results-strip {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .result-chip {
+      padding: 6px 12px;
+      border-radius: 999px;
+      font-size: 0.82rem;
+      font-weight: 800;
+    }
+    .result-chip--win { background: var(--win-bg); color: #059669; border: 1px solid #a7f3d0; }
+    .result-chip--lose { background: var(--lose-bg); color: #dc2626; border: 1px solid #fecaca; }
+    .result-chip--draw { background: var(--draw-bg); color: #b45309; border: 1px solid #fde68a; }
+
+    .history-toolbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin-bottom: 14px;
+    }
+    .history-filter { display: flex; align-items: center; gap: 8px; font-weight: 700; font-size: 0.9rem; }
+    .history-list { display: flex; flex-direction: column; gap: 10px; }
+    .history-item {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-md);
+      padding: 14px 16px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 12px;
+      box-shadow: var(--shadow-sm);
+    }
+    .history-item__meta { display: flex; flex-direction: column; gap: 4px; }
+    .history-item__top { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .history-item__date { font-size: 0.78rem; color: var(--text-muted); }
+    .history-item__scores { font-size: 0.9rem; font-weight: 700; color: var(--text-sub); }
+    .history-item__right { display: flex; align-items: center; gap: 10px; }
+
+    .achievements-summary { margin-bottom: 16px; }
+    .achievements-summary__top { display: flex; justify-content: space-between; margin-bottom: 8px; font-size: 0.94rem; }
+    .achievements-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+      gap: 12px;
+    }
+    .achievement-card {
+      background: var(--surface);
+      border: 2px solid var(--border);
+      border-radius: var(--radius-md);
+      padding: 16px;
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      opacity: 0.65;
+      filter: grayscale(0.7);
+      transition: all 0.2s;
+    }
+    .achievement-card.unlocked {
+      opacity: 1;
+      filter: none;
+      border-color: #fbbf24;
+      background: linear-gradient(135deg, #ffffff 0%, #fffbeb 100%);
+      box-shadow: var(--shadow-sm);
+    }
+    .achievement-card__icon { font-size: 2rem; flex-shrink: 0; }
+    .achievement-card__title { display: block; font-size: 0.98rem; font-weight: 800; }
+    .achievement-card__desc { font-size: 0.8rem; color: var(--text-sub); margin-top: 2px; }
+    .achievement-card__status { display: inline-block; margin-top: 6px; font-size: 0.74rem; font-weight: 800; color: var(--text-muted); }
+    .achievement-card.unlocked .achievement-card__status { color: #d97706; }
+
+    /* 설정 화면 */
+    .settings-card { max-width: 860px; margin: 0 auto; }
+    .settings-section-title { font-family: var(--font-display); font-size: 1.3rem; margin-bottom: 14px; color: var(--primary); }
+    .setting-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      padding: 14px 0;
+      border-bottom: 1px solid var(--border);
+    }
+    .setting-row:last-of-type { border-bottom: none; }
+    .setting-row__info label, .setting-row__info strong { display: block; font-weight: 700; font-size: 0.95rem; }
+    .setting-row__info p { font-size: 0.82rem; color: var(--text-muted); margin-top: 2px; }
+    .setting-inline-group { display: flex; gap: 8px; align-items: center; }
+
+    .settings-toggle-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+      gap: 10px;
+      margin-top: 12px;
+    }
+    .setting-toggle-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      background: var(--surface-soft);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      padding: 12px 14px;
+      font-weight: 700;
+      font-size: 0.88rem;
+    }
+
+    .info-callout {
+      margin-top: 16px;
+      background: var(--primary-light);
+      border: 1px solid #c7d2fe;
+      border-radius: var(--radius-md);
+      padding: 14px 16px;
+      font-size: 0.86rem;
+      line-height: 1.6;
+    }
+    .info-callout h4 { margin-bottom: 6px; color: var(--primary); }
+    .rules-list { padding-left: 18px; margin-bottom: 8px; }
+    .fairness-note { font-weight: 700; color: #3730a3; font-size: 0.82rem; }
+    .empty-message { text-align: center; color: var(--text-muted); padding: 28px 12px; font-weight: 600; }
+
+    /* =====================================================================
+       7. 모달 (모드 선택, 경기 결과, 게임 방법, 확인 대화상자)
+    ===================================================================== */
+    .modal {
+      position: fixed;
+      inset: 0;
+      z-index: 1050;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+    }
+    .modal-backdrop {
+      position: absolute;
+      inset: 0;
+      background: rgba(15, 23, 42, 0.6);
+      backdrop-filter: blur(4px);
+    }
+    .modal-content {
+      position: relative;
+      z-index: 1;
+      background: var(--surface);
+      border-radius: var(--radius-xl);
+      width: 100%;
+      max-width: 520px;
+      max-height: 90vh;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      box-shadow: var(--shadow-lg);
+      animation: popUpBounce 0.25s ease-out;
+    }
+    .modal-content--lg { max-width: 680px; }
+    .modal-header {
+      padding: 18px 22px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+    .modal-header h2 { font-family: var(--font-display); font-size: 1.35rem; }
+    .btn-modal-close {
+      background: var(--surface-muted);
+      border: none;
+      width: 34px;
+      height: 34px;
+      border-radius: 50%;
+      cursor: pointer;
+      font-weight: 800;
+    }
+    .modal-body { padding: 20px 22px; overflow-y: auto; }
+    .modal-footer {
+      padding: 14px 22px;
+      border-top: 1px solid var(--border);
+      display: flex;
+      justify-content: flex-end;
+      gap: 10px;
+      background: var(--surface-soft);
+    }
+
+    .modal-section-label { font-size: 0.92rem; font-weight: 800; color: var(--text-sub); margin-bottom: 10px; }
+    .mode-select-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+      gap: 10px;
+      margin-bottom: 16px;
+    }
+    .mode-option {
+      background: var(--surface-soft);
+      border: 2px solid var(--border);
+      border-radius: var(--radius-md);
+      padding: 14px 10px;
+      text-align: center;
+      cursor: pointer;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 4px;
+      transition: all 0.15s;
+    }
+    .mode-option:hover { border-color: var(--primary); }
+    .mode-option.active {
+      border-color: var(--primary);
+      background: var(--primary-light);
+      box-shadow: 0 0 0 3px rgba(79, 70, 229, 0.15);
+    }
+    .mode-option__icon { font-size: 1.7rem; }
+    .mode-option small { font-size: 0.74rem; color: var(--text-muted); }
+
+    .modal-rounds-row {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      background: var(--surface-soft);
+      padding: 10px 14px;
+      border-radius: var(--radius-md);
+      margin-bottom: 18px;
+      font-weight: 700;
+      font-size: 0.9rem;
+    }
+
+    .difficulty-select-row {
+      display: grid;
+      grid-template-columns: repeat(5, 1fr);
+      gap: 8px;
+      margin-bottom: 10px;
+    }
+    .diff-option {
+      padding: 10px 6px;
+      border-radius: var(--radius-sm);
+      border: 2px solid var(--border);
+      background: var(--surface);
+      font-weight: 700;
+      font-size: 0.82rem;
+      cursor: pointer;
+      transition: all 0.15s;
+    }
+    .diff-option.active {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #fff;
+    }
+    .modal-difficulty-desc {
+      font-size: 0.84rem;
+      color: var(--text-sub);
+      background: var(--accent-light);
+      padding: 10px 12px;
+      border-radius: var(--radius-sm);
+      border: 1px solid #fed7aa;
+    }
+
+    /* 경기 결과 모달 */
+    .summary-body { text-align: center; }
+    .summary-result-icon { font-size: 4rem; margin-bottom: 6px; }
+    .summary-result-headline { font-family: var(--font-display); font-size: 2rem; color: var(--primary); margin-bottom: 4px; }
+    .summary-mode-meta { font-size: 0.88rem; color: var(--text-muted); margin-bottom: 18px; }
+    .summary-score-grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 8px;
+      margin-bottom: 16px;
+    }
+    .summary-score-box {
+      background: var(--surface-soft);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      padding: 10px 6px;
+    }
+    .summary-score-box span { display: block; font-size: 0.74rem; color: var(--text-muted); font-weight: 700; }
+    .summary-score-box strong { font-family: var(--font-display); font-size: 1.5rem; }
+    .summary-ai-report {
+      text-align: left;
+      background: var(--primary-light);
+      border-radius: var(--radius-md);
+      padding: 12px 14px;
+      font-size: 0.86rem;
+      line-height: 1.5;
+    }
+    .summary-ai-report h4 { margin-bottom: 4px; color: var(--primary); }
+
+    /* 가이드 모달 */
+    .guide-section { margin-bottom: 18px; }
+    .guide-section h3 { font-size: 1rem; font-weight: 800; color: var(--primary); margin-bottom: 10px; }
+    .guide-gestures { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+    .guide-gesture-card {
+      background: var(--surface-soft);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-md);
+      padding: 12px;
+      text-align: center;
+    }
+    .guide-gesture-icon { display: block; font-size: 2.2rem; margin-bottom: 4px; }
+    .guide-gesture-card p { font-size: 0.78rem; color: var(--text-sub); margin-top: 4px; }
+    .guide-steps { padding-left: 20px; font-size: 0.88rem; color: var(--text-sub); line-height: 1.7; }
+
+    /* =====================================================================
+       8. 애니메이션 키프레임 (효과 강도 변수 연동)
+    ===================================================================== */
+    @keyframes spin { to { transform: rotate(360deg); } }
+    @keyframes fadeInScreen { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
+    @keyframes slideDownFade { from { opacity: 0; transform: translateY(-12px); } to { opacity: 1; transform: translateY(0); } }
+    @keyframes floatIcon { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-7px); } }
+    @keyframes pulseDot { 0%, 100% { opacity: 1; } 50% { opacity: 0.35; } }
+    @keyframes popUpBounce {
+      0% { opacity: 0; transform: scale(0.86) translateY(14px); }
+      100% { opacity: 1; transform: scale(1) translateY(0); }
+    }
+    @keyframes countdownPop {
+      0% { transform: scale(0.4); opacity: 0; }
+      55% { transform: scale(calc(1 + 0.25 * var(--fx-scale))); opacity: 1; }
+      100% { transform: scale(1); opacity: 1; }
+    }
+    @keyframes revealFlip {
+      0% { transform: scale(0.5) rotateY(90deg); opacity: 0.3; }
+      70% { transform: scale(calc(1 + 0.12 * var(--fx-scale))) rotateY(-8deg); opacity: 1; }
+      100% { transform: scale(1) rotateY(0); opacity: 1; }
+    }
+    @keyframes winCelebrate {
+      0%, 100% { transform: scale(1); }
+      30% { transform: scale(calc(1 + 0.08 * var(--fx-scale))) rotate(-2deg); }
+      60% { transform: scale(calc(1 + 0.08 * var(--fx-scale))) rotate(2deg); }
+    }
+    @keyframes loseWobble {
+      0%, 100% { transform: translateX(0); }
+      25% { transform: translateX(calc(-8px * var(--fx-scale))); }
+      75% { transform: translateX(calc(8px * var(--fx-scale))); }
+    }
+    @keyframes drawPulse {
+      0%, 100% { transform: scale(1); }
+      50% { transform: scale(calc(1 + 0.05 * var(--fx-scale))); }
+    }
+    @keyframes screenShake {
+      0%, 100% { transform: translate(0, 0); }
+      20% { transform: translate(calc(-7px * var(--fx-scale)), calc(4px * var(--fx-scale))); }
+      40% { transform: translate(calc(7px * var(--fx-scale)), calc(-4px * var(--fx-scale))); }
+      60% { transform: translate(calc(-5px * var(--fx-scale)), calc(-3px * var(--fx-scale))); }
+      80% { transform: translate(calc(5px * var(--fx-scale)), calc(3px * var(--fx-scale))); }
+    }
+
+    .anim-countdown { animation: countdownPop 0.38s cubic-bezier(0.34, 1.56, 0.64, 1); }
+    .anim-reveal { animation: revealFlip 0.42s cubic-bezier(0.22, 1, 0.36, 1); }
+    .anim-win { animation: winCelebrate 0.6s ease-in-out; }
+    .anim-lose { animation: loseWobble 0.45s ease-in-out; }
+    .anim-draw { animation: drawPulse 0.5s ease-in-out; }
+    .anim-shake { animation: screenShake 0.42s ease-in-out; }
+
+    /* =====================================================================
+       9. 반응형 레이아웃 (모바일 · 태블릿 최적화)
+    ===================================================================== */
+    @media (max-width: 960px) {
+      .game-arena,
+      .game-arena.cam-size--small,
+      .game-arena.cam-size--medium,
+      .game-arena.cam-size--large {
+        grid-template-columns: 1fr;
+      }
+      .battle-panel { min-height: auto; }
+      .stats-grid { grid-template-columns: repeat(2, 1fr); }
+      .charts-grid { grid-template-columns: 1fr; }
+    }
+
+    @media (max-width: 600px) {
+      .app-container { padding: 10px; }
+      .scoreboard-bar { grid-template-columns: repeat(2, 1fr); gap: 8px; }
+      .difficulty-select-row { grid-template-columns: repeat(2, 1fr); }
+      .guide-gestures { grid-template-columns: 1fr; }
+      .setting-row { flex-direction: column; align-items: flex-start; }
+      .recognition-status-panel { grid-template-columns: 1fr; text-align: center; }
+      .recognition-current { border-right: none; border-bottom: 1px solid var(--border); padding-right: 0; padding-bottom: 10px; }
+      .summary-score-grid { grid-template-columns: repeat(2, 1fr); }
+      .brand-logo__icon { width: 58px; height: 58px; font-size: 1.9rem; }
+    }
+  </style>
+</head>
+<body>
+  <!-- 전역 파티클 효과 캔버스 -->
+  <canvas id="effect-canvas" class="effect-canvas" aria-hidden="true"></canvas>
+
+  <!-- 전역 토스트 컨테이너 -->
+  <div id="toast-container" class="toast-container" role="status" aria-live="polite"></div>
+
+  <!-- 업적 달성 알림 팝업 -->
+  <div id="achievement-toast" class="achievement-toast hidden" role="alert" aria-live="assertive">
+    <div class="achievement-toast__icon" id="achievement-toast-icon">🏆</div>
+    <div class="achievement-toast__body">
+      <span class="achievement-toast__badge">업적 달성!</span>
+      <strong class="achievement-toast__title" id="achievement-toast-title">업적 이름</strong>
+      <p class="achievement-toast__desc" id="achievement-toast-desc">업적 설명</p>
+    </div>
+  </div>
+
+  <!-- 로딩 오버레이 -->
+  <div id="loading-overlay" class="loading-overlay hidden" role="dialog" aria-modal="true">
+    <div class="loading-card">
+      <div class="spinner"></div>
+      <h2 id="loading-title">손 인식 엔진 준비 중...</h2>
+      <p id="loading-message">MediaPipe Hands 모델과 카메라를 연결하고 있습니다.</p>
+      <button type="button" id="btn-loading-cancel" class="btn btn-secondary btn-sm">취소하고 돌아가기</button>
+    </div>
+  </div>
+
+  <!-- 메인 앱 래퍼 -->
+  <div id="app-container" class="app-container">
+
+    <!-- ===================== 1. 시작 화면 ===================== -->
+    <section id="screen-start" class="screen">
+      <div class="start-wrapper">
+        <header>
+          <div class="brand-logo" aria-hidden="true">
+            <span class="brand-logo__icon brand-logo__icon--rock">✊</span>
+            <span class="brand-logo__icon brand-logo__icon--scissors">✌️</span>
+            <span class="brand-logo__icon brand-logo__icon--paper">✋</span>
+          </div>
+          <h1 class="game-title">HAND RPS</h1>
+          <p class="game-subtitle">
+            웹캠 앞에서 직접 손으로 펼치는 실시간 가위바위보 아케이드!<br />
+            MediaPipe 21개 손 랜드마크 인식으로 컴퓨터와 공정한 승부를 펼쳐 보세요.
+          </p>
+        </header>
+
+        <div class="start-quick-stats">
+          <div class="quick-stat-pill">
+            <span class="quick-stat-pill__label">총 승리</span>
+            <strong id="start-total-wins" class="quick-stat-pill__value">0</strong>
+          </div>
+          <div class="quick-stat-pill">
+            <span class="quick-stat-pill__label">최고 연승</span>
+            <strong id="start-best-streak" class="quick-stat-pill__value">0</strong>
+          </div>
+          <div class="quick-stat-pill">
+            <span class="quick-stat-pill__label">달성 업적</span>
+            <strong id="start-achievement-count" class="quick-stat-pill__value">0 / 10</strong>
+          </div>
+        </div>
+
+        <nav class="start-menu">
+          <button type="button" id="btn-start-game" class="btn btn-primary btn-xl">
+            <span>🎮</span><span>게임 시작</span>
+          </button>
+          <button type="button" id="btn-practice-mode" class="btn btn-accent btn-lg">
+            <span>🖐️</span><span>연습 모드 (손동작 테스트)</span>
+          </button>
+          <div class="start-menu__subgrid">
+            <button type="button" id="btn-open-records" class="btn btn-card">
+              <span class="btn-icon">📊</span><span>게임 기록</span>
+            </button>
+            <button type="button" id="btn-open-settings" class="btn btn-card">
+              <span class="btn-icon">⚙️</span><span>설정</span>
+            </button>
+            <button type="button" id="btn-open-guide" class="btn btn-card">
+              <span class="btn-icon">❓</span><span>게임 방법</span>
+            </button>
+          </div>
+        </nav>
+
+        <p class="privacy-note">
+          🔒 모든 손동작 인식은 브라우저 내부에서만 실시간 처리되며, 카메라 영상이나 사진은 저장되거나 외부 서버로 전송되지 않습니다.
+        </p>
+      </div>
+    </section>
+
+    <!-- ===================== 2. 게임 진행 화면 ===================== -->
+    <section id="screen-game" class="screen hidden">
+      <header class="game-hud">
+        <div class="game-hud__left">
+          <button type="button" id="btn-exit-game" class="btn btn-ghost btn-sm">← 홈으로</button>
+          <span id="hud-mode-badge" class="badge badge-primary">일반 모드</span>
+          <span id="hud-difficulty-badge" class="badge badge-secondary">난이도: 보통</span>
+        </div>
+
+        <div class="game-hud__center" id="hud-round-info">
+          <div class="round-pill">
+            <span class="round-pill__label">현재 라운드</span>
+            <strong id="hud-current-round" class="round-pill__value">1</strong>
+          </div>
+          <div class="round-pill">
+            <span class="round-pill__label">남은 라운드</span>
+            <strong id="hud-remaining-rounds" class="round-pill__value">3</strong>
+          </div>
+        </div>
+
+        <div class="game-hud__right">
+          <button type="button" id="btn-quick-mute" class="btn btn-icon-only" title="사운드 음소거">🔊</button>
+          <button type="button" id="btn-quick-settings" class="btn btn-icon-only" title="설정">⚙️</button>
+        </div>
+      </header>
+
+      <section id="scoreboard-bar" class="scoreboard-bar">
+        <div class="score-card score-card--player">
+          <span class="score-card__label">내 승리</span>
+          <strong id="score-player-wins" class="score-card__value">0</strong>
+        </div>
+        <div class="score-card score-card--draw">
+          <span class="score-card__label">무승부</span>
+          <strong id="score-draws" class="score-card__value">0</strong>
+        </div>
+        <div class="score-card score-card--computer">
+          <span class="score-card__label">컴퓨터 승리</span>
+          <strong id="score-computer-wins" class="score-card__value">0</strong>
+        </div>
+        <div class="score-card score-card--streak">
+          <span class="score-card__label">현재 연승</span>
+          <strong id="score-current-streak" class="score-card__value">0</strong>
+          <small class="score-card__sub">최고 <span id="score-best-streak">0</span>연승</small>
+        </div>
+      </section>
+
+      <main id="game-arena" class="game-arena cam-size--medium">
+        <!-- 좌측: 카메라 & 랜드마크 패널 -->
+        <div class="card camera-panel">
+          <div class="camera-panel__header">
+            <div class="camera-connection">
+              <span id="camera-status-dot" class="status-dot"></span>
+              <span id="camera-status-text">카메라 대기 중</span>
+            </div>
+            <div class="camera-quick-actions">
+              <button type="button" id="btn-toggle-camera" class="btn btn-xs btn-outline">📷 카메라 끄기</button>
+              <button type="button" id="btn-toggle-mirror" class="btn btn-xs btn-outline active">↔️ 거울</button>
+              <button type="button" id="btn-toggle-landmarks" class="btn btn-xs btn-outline active">🦴 랜드마크</button>
+            </div>
+          </div>
+
+          <div id="camera-viewport" class="camera-viewport mirrored">
+            <video id="webcam-video" class="webcam-video" autoplay playsinline muted></video>
+            <canvas id="landmark-canvas" class="landmark-canvas"></canvas>
+
+            <div id="countdown-overlay" class="countdown-overlay hidden">
+              <span id="countdown-text" class="countdown-text">준비</span>
+            </div>
+
+            <div class="camera-guide-overlay">
+              <span id="hand-detect-status" class="detect-badge">손을 카메라 화면 안에 보여 주세요</span>
+              <span id="handedness-badge" class="handedness-badge hidden">오른손</span>
+            </div>
+
+            <div id="camera-error-overlay" class="camera-error-overlay hidden" role="alert">
+              <div class="error-box">
+                <div class="error-box__icon">⚠️</div>
+                <h3 id="camera-error-title" class="error-box__title">카메라를 사용할 수 없습니다</h3>
+                <p id="camera-error-desc" class="error-box__desc">권한을 확인한 뒤 다시 연결해 주세요.</p>
+                <div class="error-box__actions">
+                  <button type="button" id="btn-retry-camera" class="btn btn-primary btn-sm">다시 연결</button>
+                  <button type="button" id="btn-error-settings" class="btn btn-secondary btn-sm">카메라 설정</button>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div id="recognition-status-panel" class="recognition-status-panel">
+            <div class="recognition-current">
+              <span class="recognition-label">현재 손 모양</span>
+              <span id="detected-gesture-icon" class="detected-gesture-icon">❔</span>
+              <strong id="detected-gesture-name" class="detected-gesture-name">미인식</strong>
+            </div>
+
+            <div class="recognition-meters">
+              <div>
+                <div class="meter-row__label">
+                  <span>인식 신뢰도</span>
+                  <strong id="confidence-value">0%</strong>
+                </div>
+                <div class="progress-track">
+                  <div id="confidence-bar" class="progress-fill progress-fill--confidence" style="width: 0%;"></div>
+                </div>
+              </div>
+              <div>
+                <div class="meter-row__label">
+                  <span>손동작 안정화</span>
+                  <strong id="stability-text">대기</strong>
+                </div>
+                <div class="progress-track">
+                  <div id="stability-bar" class="progress-fill progress-fill--stability" style="width: 0%;"></div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 우측: 대결 / 연습 패널 -->
+        <div class="card battle-panel">
+          <!-- 대전 영역 -->
+          <div id="vs-battle-area">
+            <div id="round-phase-message" class="round-phase-message">
+              카메라에 손을 보여 주고 '라운드 시작' 버튼을 눌러 대결하세요!
+            </div>
+
+            <div class="choices-stage">
+              <div id="player-choice-card" class="choice-card">
+                <span class="choice-card__who">나 (USER)</span>
+                <div id="player-choice-icon" class="choice-card__icon">❔</div>
+                <strong id="player-choice-label" class="choice-card__label">대기 중</strong>
+              </div>
+
+              <div class="vs-divider">VS</div>
+
+              <div id="computer-choice-card" class="choice-card">
+                <span class="choice-card__who">컴퓨터 (AI)</span>
+                <div id="computer-choice-icon" class="choice-card__icon">🤖</div>
+                <strong id="computer-choice-label" class="choice-card__label">대기 중</strong>
+              </div>
+            </div>
+
+            <div id="round-result-banner" class="round-result-banner hidden">
+              <strong id="round-result-title" class="round-result-banner__title">승리!</strong>
+              <p id="round-result-detail" class="round-result-banner__detail">바위가 가위를 이겼습니다.</p>
+            </div>
+
+            <div id="ai-strategy-reveal" class="ai-strategy-reveal hidden">
+              <span class="ai-strategy-reveal__tag">🤖 AI 선택 방식 공개</span>
+              <p id="ai-strategy-text"></p>
+            </div>
+
+            <div class="battle-controls">
+              <button type="button" id="btn-start-round" class="btn btn-primary btn-lg">🔥 라운드 시작</button>
+              <button type="button" id="btn-next-round" class="btn btn-primary btn-lg hidden">다음 라운드 →</button>
+              <button type="button" id="btn-finish-match" class="btn btn-secondary btn-sm hidden">경기 종료 및 결과 보기</button>
+            </div>
+
+            <!-- 카메라 미연결 시 보조 수동 선택 (카메라 오류 발생 시에만 활성화) -->
+            <div id="manual-fallback-row" class="manual-fallback-row hidden">
+              <small>카메라 없이 테스트 중이라면 아래 버튼으로 손 모양을 선택할 수 있습니다.</small>
+              <div class="manual-fallback-btns">
+                <button type="button" class="btn btn-outline btn-sm" data-manual-gesture="rock">✊ 바위</button>
+                <button type="button" class="btn btn-outline btn-sm" data-manual-gesture="scissors">✌️ 가위</button>
+                <button type="button" class="btn btn-outline btn-sm" data-manual-gesture="paper">✋ 보</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- 연습 모드 영역 -->
+          <div id="practice-area" class="hidden">
+            <div class="practice-header">
+              <h2>🖐️ 손동작 인식 연습 모드</h2>
+              <p>카메라 앞에서 바위, 가위, 보를 각각 일정 시간 유지해 인식을 확인해 보세요.</p>
+            </div>
+
+            <div class="practice-live-card">
+              <div id="practice-live-icon" class="practice-live-icon">❔</div>
+              <strong id="practice-live-label" class="practice-live-label">손을 카메라에 보여 주세요</strong>
+              <p id="practice-feedback-text" class="practice-feedback-text">
+                손바닥이 카메라를 정면으로 향하도록 펼치면 왼손·오른손 모두 정확히 인식됩니다.
+              </p>
+            </div>
+
+            <div class="practice-checklist">
+              <div id="practice-check-rock" class="practice-check-item">
+                <span class="practice-check-item__icon">✊</span>
+                <span class="practice-check-item__name">바위</span>
+                <span class="practice-check-item__status">미완료</span>
+              </div>
+              <div id="practice-check-scissors" class="practice-check-item">
+                <span class="practice-check-item__icon">✌️</span>
+                <span class="practice-check-item__name">가위</span>
+                <span class="practice-check-item__status">미완료</span>
+              </div>
+              <div id="practice-check-paper" class="practice-check-item">
+                <span class="practice-check-item__icon">✋</span>
+                <span class="practice-check-item__name">보</span>
+                <span class="practice-check-item__status">미완료</span>
+              </div>
+            </div>
+
+            <div class="practice-actions">
+              <button type="button" id="btn-practice-reset" class="btn btn-outline btn-sm">체크 초기화</button>
+              <button type="button" id="btn-practice-to-game" class="btn btn-primary btn-sm">🎮 실전 게임 시작</button>
+            </div>
+          </div>
+        </div>
+      </main>
+    </section>
+
+    <!-- ===================== 3. 기록 · 통계 · 업적 화면 ===================== -->
+    <section id="screen-records" class="screen hidden">
+      <header class="subpage-header">
+        <button type="button" id="btn-records-back" class="btn btn-ghost btn-sm">← 홈으로</button>
+        <h2 class="subpage-title">📊 기록 · 통계 · 업적</h2>
+        <div style="width: 72px;"></div>
+      </header>
+
+      <div class="tabs">
+        <button type="button" class="tab-btn active" data-records-tab="stats">통계 대시보드</button>
+        <button type="button" class="tab-btn" data-records-tab="history">게임 기록</button>
+        <button type="button" class="tab-btn" data-records-tab="achievements">업적 (<span id="tab-achievements-badge">0/10</span>)</button>
+      </div>
+
+      <!-- 통계 탭 -->
+      <div id="records-panel-stats" class="tab-panel">
+        <div class="stats-grid">
+          <div class="stat-card"><span class="stat-card__label">총 게임 수</span><strong id="stat-total-games" class="stat-card__value">0</strong></div>
+          <div class="stat-card stat-card--win"><span class="stat-card__label">총 승리</span><strong id="stat-total-wins" class="stat-card__value">0</strong></div>
+          <div class="stat-card stat-card--lose"><span class="stat-card__label">총 패배</span><strong id="stat-total-losses" class="stat-card__value">0</strong></div>
+          <div class="stat-card stat-card--draw"><span class="stat-card__label">총 무승부</span><strong id="stat-total-draws" class="stat-card__value">0</strong></div>
+          <div class="stat-card"><span class="stat-card__label">전체 승률</span><strong id="stat-win-rate" class="stat-card__value">0%</strong></div>
+          <div class="stat-card"><span class="stat-card__label">최고 연승</span><strong id="stat-best-streak" class="stat-card__value">0</strong></div>
+          <div class="stat-card"><span class="stat-card__label">현재 연승</span><strong id="stat-current-streak" class="stat-card__value">0</strong></div>
+          <div class="stat-card"><span class="stat-card__label">최다 선택</span><strong id="stat-favorite-gesture" class="stat-card__value">-</strong></div>
+        </div>
+
+        <div class="charts-grid">
+          <div class="card chart-card">
+            <h3 class="chart-card__title">승 / 무 / 패 비율</h3>
+            <canvas id="chart-winrate"></canvas>
+          </div>
+          <div class="card chart-card">
+            <h3 class="chart-card__title">손 모양 선택 분포</h3>
+            <canvas id="chart-gestures"></canvas>
+          </div>
+        </div>
+
+        <div class="card">
+          <h3 class="chart-card__title">최근 라운드 결과 (최대 20회)</h3>
+          <div id="recent-results-strip" class="recent-results-strip">
+            <p class="empty-message">아직 플레이 기록이 없습니다.</p>
+          </div>
+        </div>
+      </div>
+
+      <!-- 기록 탭 -->
+      <div id="records-panel-history" class="tab-panel hidden">
+        <div class="history-toolbar">
+          <div class="history-filter">
+            <label for="history-mode-filter">모드 필터:</label>
+            <select id="history-mode-filter" class="form-select">
+              <option value="all">전체 모드</option>
+              <option value="normal">일반 모드</option>
+              <option value="bo3">3판 2선승</option>
+              <option value="bo5">5판 3선승</option>
+              <option value="infinite">무한 모드</option>
+              <option value="streak">연속 승리 도전</option>
+            </select>
+          </div>
+          <button type="button" id="btn-clear-all-history" class="btn btn-danger btn-sm">🗑️ 전체 기록 초기화</button>
+        </div>
+        <div id="history-list" class="history-list">
+          <p class="empty-message">저장된 게임 기록이 없습니다.</p>
+        </div>
+      </div>
+
+      <!-- 업적 탭 -->
+      <div id="records-panel-achievements" class="tab-panel hidden">
+        <div class="card achievements-summary">
+          <div class="achievements-summary__top">
+            <strong>업적 달성률</strong>
+            <span id="achievements-progress-text">0 / 10 (0%)</span>
+          </div>
+          <div class="progress-track progress-track--lg">
+            <div id="achievements-progress-bar" class="progress-fill" style="width: 0%;"></div>
+          </div>
+        </div>
+        <div id="achievements-grid" class="achievements-grid"></div>
+      </div>
+    </section>
+
+    <!-- ===================== 4. 설정 화면 ===================== -->
+    <section id="screen-settings" class="screen hidden">
+      <header class="subpage-header">
+        <button type="button" id="btn-settings-back" class="btn btn-ghost btn-sm">← 돌아가기</button>
+        <h2 class="subpage-title">⚙️ 설정</h2>
+        <span id="settings-save-indicator" class="save-indicator">실시간 반영됨</span>
+      </header>
+
+      <div class="tabs">
+        <button type="button" class="tab-btn active" data-settings-tab="game">게임</button>
+        <button type="button" class="tab-btn" data-settings-tab="camera">카메라</button>
+        <button type="button" class="tab-btn" data-settings-tab="effects">효과</button>
+        <button type="button" class="tab-btn" data-settings-tab="sound">사운드</button>
+        <button type="button" class="tab-btn" data-settings-tab="data">데이터</button>
+      </div>
+
+      <!-- 게임 설정 -->
+      <div id="settings-panel-game" class="tab-panel card settings-card">
+        <h3 class="settings-section-title">기본 게임 설정</h3>
+        <div class="setting-row">
+          <div class="setting-row__info">
+            <label for="setting-default-mode">기본 게임 모드</label>
+            <p>게임 시작 창을 열었을 때 기본으로 선택되는 모드입니다.</p>
+          </div>
+          <select id="setting-default-mode" class="form-select">
+            <option value="normal">일반 모드</option>
+            <option value="bo3">3판 2선승</option>
+            <option value="bo5">5판 3선승</option>
+            <option value="infinite">무한 모드</option>
+            <option value="streak">연속 승리 도전</option>
+          </select>
+        </div>
+
+        <div class="setting-row">
+          <div class="setting-row__info">
+            <label for="setting-default-rounds">기본 라운드 수 (일반 모드)</label>
+            <p>일반 모드의 기본 라운드 수(1~50)를 설정합니다.</p>
+          </div>
+          <input type="number" id="setting-default-rounds" class="form-input form-input--sm" min="1" max="50" value="3" />
+        </div>
+
+        <div class="setting-row">
+          <div class="setting-row__info">
+            <label for="setting-default-difficulty">기본 난이도</label>
+            <p>난이도에 따라 컴퓨터 AI 전략과 안내 수준이 달라집니다.</p>
+          </div>
+          <select id="setting-default-difficulty" class="form-select">
+            <option value="very-easy">1. 매우 쉬움</option>
+            <option value="easy">2. 쉬움</option>
+            <option value="normal" selected>3. 보통</option>
+            <option value="hard">4. 어려움</option>
+            <option value="very-hard">5. 매우 어려움</option>
+          </select>
+        </div>
+
+        <div class="info-callout">
+          <h4>🤖 난이도별 공정 AI 규칙 안내</h4>
+          <ul class="rules-list">
+            <li><strong>매우 쉬움:</strong> 초보자용 쉬운 전략(규칙적 순환 비중 높음) + 상세 손동작 안내</li>
+            <li><strong>쉬움:</strong> 완전 랜덤(70%) + 직전 컴퓨터 선택 반복 경향(30%)</li>
+            <li><strong>보통:</strong> 100% 균등 확률 완전 랜덤 선택</li>
+            <li><strong>어려움:</strong> 사용자의 <em>이전 완료 라운드</em> 선택 빈도를 참고하는 전략</li>
+            <li><strong>매우 어려움:</strong> 사용자의 이전 승패 후 전환 패턴을 분석하는 도전용 전략</li>
+          </ul>
+          <p class="fairness-note">
+            ※ 컴퓨터는 카운트다운이 시작될 때 선택을 미리 잠그며, 사용자의 현재 카메라 손동작을 절대 훔쳐보지 않습니다.
+          </p>
+        </div>
+      </div>
+
+      <!-- 카메라 설정 -->
+      <div id="settings-panel-camera" class="tab-panel hidden card settings-card">
+        <h3 class="settings-section-title">카메라 및 손 인식 설정</h3>
+        <div class="setting-row">
+          <div class="setting-row__info">
+            <label for="setting-camera-enabled">카메라 자동 켜기</label>
+            <p>게임·연습 화면에 들어가면 자동으로 카메라를 연결합니다.</p>
+          </div>
+          <label class="switch"><input type="checkbox" id="setting-camera-enabled" checked /><span class="slider"></span></label>
+        </div>
+
+        <div class="setting-row">
+          <div class="setting-row__info">
+            <label for="setting-camera-device">카메라 장치 선택</label>
+            <p>연결된 웹캠 또는 전면/후면 카메라를 선택합니다.</p>
+          </div>
+          <div class="setting-inline-group">
+            <select id="setting-camera-device" class="form-select"><option value="">기본 카메라</option></select>
+            <button type="button" id="btn-refresh-cameras" class="btn btn-outline btn-xs">새로고침</button>
+          </div>
+        </div>
+
+        <div class="setting-row">
+          <div class="setting-row__info">
+            <label for="setting-camera-mirror">좌우 반전 (거울 모드)</label>
+            <p>카메라 영상을 거울처럼 좌우 반전하여 표시합니다.</p>
+          </div>
+          <label class="switch"><input type="checkbox" id="setting-camera-mirror" checked /><span class="slider"></span></label>
+        </div>
+
+        <div class="setting-row">
+          <div class="setting-row__info">
+            <label for="setting-camera-resolution">카메라 해상도</label>
+            <p>모바일이나 저사양 환경에서는 640×480을 권장합니다.</p>
+          </div>
+          <select id="setting-camera-resolution" class="form-select">
+            <option value="640x480" selected>표준 (640 × 480)</option>
+            <option value="1280x720">HD (1280 × 720)</option>
+            <option value="1920x1080">Full HD (1920 × 1080)</option>
+          </select>
+        </div>
+
+        <div class="setting-row">
+          <div class="setting-row__info">
+            <label for="setting-sensitivity">손 인식 민감도</label>
+            <p>높을수록 손 모양 변화에 빠르게 반응하며 안정화 필터가 조절됩니다.</p>
+          </div>
+          <select id="setting-sensitivity" class="form-select">
+            <option value="low">낮음 (오인식 최소화)</option>
+            <option value="normal" selected>보통 (권장)</option>
+            <option value="high">높음 (빠른 반응)</option>
+            <option value="very-high">매우 높음 (즉각 반응)</option>
+          </select>
+        </div>
+
+        <div class="setting-row">
+          <div class="setting-row__info">
+            <label for="setting-stabilization-time">손 인식 안정화 시간 (<span id="stabilization-time-value">550</span>ms)</label>
+            <p>같은 손 모양을 지정 시간 이상 유지해야 안정적으로 확정됩니다.</p>
+          </div>
+          <input type="range" id="setting-stabilization-time" class="form-range" min="200" max="1500" step="50" value="550" />
+        </div>
+
+        <div class="setting-row">
+          <div class="setting-row__info">
+            <label for="setting-show-landmarks">손 랜드마크 표시</label>
+            <p>21개 관절 포인트와 뼈대 연결선을 카메라 위에 그립니다.</p>
+          </div>
+          <label class="switch"><input type="checkbox" id="setting-show-landmarks" checked /><span class="slider"></span></label>
+        </div>
+
+        <div class="setting-row">
+          <div class="setting-row__info">
+            <label for="setting-show-status">인식 상태 패널 표시</label>
+            <p>인식된 손 모양, 신뢰도, 안정화 게이지를 표시합니다.</p>
+          </div>
+          <label class="switch"><input type="checkbox" id="setting-show-status" checked /><span class="slider"></span></label>
+        </div>
+
+        <div class="setting-row">
+          <div class="setting-row__info">
+            <label for="setting-camera-size">카메라 화면 크기</label>
+            <p>PC 화면에서 카메라 영역 비율을 조절합니다.</p>
+          </div>
+          <select id="setting-camera-size" class="form-select">
+            <option value="small">작게</option>
+            <option value="medium" selected>보통</option>
+            <option value="large">크게</option>
+          </select>
+        </div>
+      </div>
+
+      <!-- 효과 설정 -->
+      <div id="settings-panel-effects" class="tab-panel hidden card settings-card">
+        <h3 class="settings-section-title">시각 효과 설정</h3>
+        <div class="setting-row">
+          <div class="setting-row__info">
+            <label for="setting-effect-intensity">전체 효과 강도</label>
+            <p>파티클 개수, 화면 흔들림, 애니메이션 진폭을 조절합니다.</p>
+          </div>
+          <select id="setting-effect-intensity" class="form-select">
+            <option value="off">끄기</option>
+            <option value="weak">약하게</option>
+            <option value="normal" selected>보통</option>
+            <option value="strong">강하게</option>
+            <option value="very-strong">매우 강하게</option>
+          </select>
+        </div>
+
+        <div class="settings-toggle-grid">
+          <div class="setting-toggle-item"><label for="setting-fx-win">승리 애니메이션</label><label class="switch"><input type="checkbox" id="setting-fx-win" checked /><span class="slider"></span></label></div>
+          <div class="setting-toggle-item"><label for="setting-fx-lose">패배 애니메이션</label><label class="switch"><input type="checkbox" id="setting-fx-lose" checked /><span class="slider"></span></label></div>
+          <div class="setting-toggle-item"><label for="setting-fx-draw">무승부 애니메이션</label><label class="switch"><input type="checkbox" id="setting-fx-draw" checked /><span class="slider"></span></label></div>
+          <div class="setting-toggle-item"><label for="setting-fx-shake">화면 흔들림</label><label class="switch"><input type="checkbox" id="setting-fx-shake" checked /><span class="slider"></span></label></div>
+          <div class="setting-toggle-item"><label for="setting-fx-particles">파티클 효과</label><label class="switch"><input type="checkbox" id="setting-fx-particles" checked /><span class="slider"></span></label></div>
+          <div class="setting-toggle-item"><label for="setting-fx-reveal">선택 공개 효과</label><label class="switch"><input type="checkbox" id="setting-fx-reveal" checked /><span class="slider"></span></label></div>
+          <div class="setting-toggle-item"><label for="setting-fx-countdown">카운트다운 효과</label><label class="switch"><input type="checkbox" id="setting-fx-countdown" checked /><span class="slider"></span></label></div>
+          <div class="setting-toggle-item"><label for="setting-fx-highlight">결과 강조 효과</label><label class="switch"><input type="checkbox" id="setting-fx-highlight" checked /><span class="slider"></span></label></div>
+        </div>
+      </div>
+
+      <!-- 사운드 설정 -->
+      <div id="settings-panel-sound" class="tab-panel hidden card settings-card">
+        <h3 class="settings-section-title">사운드 및 개별 음량 (Web Audio 합성)</h3>
+        <div class="setting-row"><div class="setting-row__info"><label for="setting-vol-master">전체 음량 (<span id="vol-master-value">80</span>%)</label></div><input type="range" id="setting-vol-master" class="form-range" min="0" max="100" value="80" /></div>
+        <div class="setting-row"><div class="setting-row__info"><label for="setting-vol-bgm">배경음악 (<span id="vol-bgm-value">30</span>%)</label></div><input type="range" id="setting-vol-bgm" class="form-range" min="0" max="100" value="30" /></div>
+        <div class="setting-row"><div class="setting-row__info"><label for="setting-vol-start">게임 시작음 (<span id="vol-start-value">80</span>%)</label></div><input type="range" id="setting-vol-start" class="form-range" min="0" max="100" value="80" /></div>
+        <div class="setting-row"><div class="setting-row__info"><label for="setting-vol-countdown">카운트다운 소리 (<span id="vol-countdown-value">80</span>%)</label></div><input type="range" id="setting-vol-countdown" class="form-range" min="0" max="100" value="80" /></div>
+        <div class="setting-row"><div class="setting-row__info"><label for="setting-vol-win">승리 효과음 (<span id="vol-win-value">85</span>%)</label></div><input type="range" id="setting-vol-win" class="form-range" min="0" max="100" value="85" /></div>
+        <div class="setting-row"><div class="setting-row__info"><label for="setting-vol-lose">패배 효과음 (<span id="vol-lose-value">80</span>%)</label></div><input type="range" id="setting-vol-lose" class="form-range" min="0" max="100" value="80" /></div>
+        <div class="setting-row"><div class="setting-row__info"><label for="setting-vol-draw">무승부 효과음 (<span id="vol-draw-value">75</span>%)</label></div><input type="range" id="setting-vol-draw" class="form-range" min="0" max="100" value="75" /></div>
+        <div class="setting-row"><div class="setting-row__info"><label for="setting-vol-button">버튼 효과음 (<span id="vol-button-value">70</span>%)</label></div><input type="range" id="setting-vol-button" class="form-range" min="0" max="100" value="70" /></div>
+        <div style="margin-top: 14px; display: flex; gap: 10px; flex-wrap: wrap;">
+          <button type="button" id="btn-test-sound" class="btn btn-outline btn-sm">🔊 승리 효과음 테스트</button>
+          <button type="button" id="btn-toggle-bgm-preview" class="btn btn-outline btn-sm">🎵 배경음악 켜기/끄기</button>
+        </div>
+      </div>
+
+      <!-- 데이터 설정 -->
+      <div id="settings-panel-data" class="tab-panel hidden card settings-card">
+        <h3 class="settings-section-title">데이터 관리</h3>
+        <div class="setting-row">
+          <div class="setting-row__info"><strong>게임 기록 및 통계 초기화</strong><p>모든 경기 기록, 승률, 연승 통계를 초기화합니다.</p></div>
+          <button type="button" id="btn-reset-history" class="btn btn-danger btn-sm">기록 초기화</button>
+        </div>
+        <div class="setting-row">
+          <div class="setting-row__info"><strong>업적 초기화</strong><p>해금된 모든 업적 상태를 처음으로 되돌립니다.</p></div>
+          <button type="button" id="btn-reset-achievements" class="btn btn-danger btn-sm">업적 초기화</button>
+        </div>
+        <div class="setting-row">
+          <div class="setting-row__info"><strong>설정 초기화</strong><p>모든 게임·카메라·효과·사운드 설정을 기본값으로 되돌립니다.</p></div>
+          <button type="button" id="btn-reset-settings" class="btn btn-outline btn-sm">설정 초기화</button>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <!-- ===================== 모달 1: 모드 & 난이도 선택 ===================== -->
+  <div id="modal-mode-select" class="modal hidden" role="dialog" aria-modal="true">
+    <div class="modal-backdrop" data-close-modal="modal-mode-select"></div>
+    <div class="modal-content modal-content--lg">
+      <header class="modal-header">
+        <h2>🎮 게임 모드 & 난이도 선택</h2>
+        <button type="button" class="btn-modal-close" data-close-modal="modal-mode-select">✕</button>
+      </header>
+      <div class="modal-body">
+        <h3 class="modal-section-label">1. 게임 모드</h3>
+        <div class="mode-select-grid" id="mode-select-grid">
+          <button type="button" class="mode-option active" data-mode="normal"><span class="mode-option__icon">🎯</span><strong>일반 모드</strong><small>원하는 라운드 수 대결</small></button>
+          <button type="button" class="mode-option" data-mode="bo3"><span class="mode-option__icon">🥉</span><strong>3판 2선승</strong><small>최대 3판 · 먼저 2승</small></button>
+          <button type="button" class="mode-option" data-mode="bo5"><span class="mode-option__icon">🥇</span><strong>5판 3선승</strong><small>최대 5판 · 먼저 3승</small></button>
+          <button type="button" class="mode-option" data-mode="infinite"><span class="mode-option__icon">♾️</span><strong>무한 모드</strong><small>라운드 제한 없음</small></button>
+          <button type="button" class="mode-option" data-mode="streak"><span class="mode-option__icon">🔥</span><strong>연속 승리 도전</strong><small>패배 시 연승 초기화</small></button>
+        </div>
+
+        <div id="modal-normal-rounds-row" class="modal-rounds-row">
+          <label for="input-normal-rounds">라운드 수:</label>
+          <input type="number" id="input-normal-rounds" class="form-input form-input--sm" min="1" max="50" value="3" />
+          <span style="font-size: 0.82rem; color: var(--text-muted);">(1 ~ 50 라운드)</span>
+        </div>
+
+        <h3 class="modal-section-label">2. 난이도 선택</h3>
+        <div class="difficulty-select-row" id="difficulty-select-row">
+          <button type="button" class="diff-option" data-difficulty="very-easy">매우 쉬움</button>
+          <button type="button" class="diff-option" data-difficulty="easy">쉬움</button>
+          <button type="button" class="diff-option active" data-difficulty="normal">보통</button>
+          <button type="button" class="diff-option" data-difficulty="hard">어려움</button>
+          <button type="button" class="diff-option" data-difficulty="very-hard">매우 어려움</button>
+        </div>
+        <p id="modal-difficulty-desc" class="modal-difficulty-desc"></p>
+      </div>
+      <footer class="modal-footer">
+        <button type="button" class="btn btn-secondary" data-close-modal="modal-mode-select">취소</button>
+        <button type="button" id="btn-confirm-start-game" class="btn btn-primary">대결 시작!</button>
+      </footer>
+    </div>
+  </div>
+
+  <!-- ===================== 모달 2: 경기 최종 결과 ===================== -->
+  <div id="modal-match-summary" class="modal hidden" role="dialog" aria-modal="true">
+    <div class="modal-backdrop"></div>
+    <div class="modal-content">
+      <header class="modal-header"><h2>🏆 경기 결과</h2></header>
+      <div class="modal-body summary-body">
+        <div id="summary-result-icon" class="summary-result-icon">🎉</div>
+        <h3 id="summary-result-headline" class="summary-result-headline">최종 승리!</h3>
+        <p id="summary-mode-meta" class="summary-mode-meta"></p>
+
+        <div class="summary-score-grid">
+          <div class="summary-score-box"><span>승리</span><strong id="summary-wins">0</strong></div>
+          <div class="summary-score-box"><span>무승부</span><strong id="summary-draws">0</strong></div>
+          <div class="summary-score-box"><span>패배</span><strong id="summary-losses">0</strong></div>
+          <div class="summary-score-box"><span>최고 연승</span><strong id="summary-streak">0</strong></div>
+        </div>
+
+        <div class="summary-ai-report">
+          <h4>🤖 컴퓨터 AI 전략 리포트</h4>
+          <p id="summary-ai-report-text"></p>
+        </div>
+      </div>
+      <footer class="modal-footer">
+        <button type="button" id="btn-summary-home" class="btn btn-secondary">홈으로</button>
+        <button type="button" id="btn-summary-replay" class="btn btn-primary">다시 대결하기</button>
+      </footer>
+    </div>
+  </div>
+
+  <!-- ===================== 모달 3: 게임 방법 ===================== -->
+  <div id="modal-guide" class="modal hidden" role="dialog" aria-modal="true">
+    <div class="modal-backdrop" data-close-modal="modal-guide"></div>
+    <div class="modal-content modal-content--lg">
+      <header class="modal-header">
+        <h2>❓ HAND RPS 게임 방법</h2>
+        <button type="button" class="btn-modal-close" data-close-modal="modal-guide">✕</button>
+      </header>
+      <div class="modal-body">
+        <div class="guide-section">
+          <h3>1. 인식 가능한 손 모양 (왼손 · 오른손 모두 지원)</h3>
+          <div class="guide-gestures">
+            <div class="guide-gesture-card">
+              <span class="guide-gesture-icon">✊</span>
+              <strong>바위</strong>
+              <p>모든 손가락을 접어 주먹을 쥔 형태</p>
+            </div>
+            <div class="guide-gesture-card">
+              <span class="guide-gesture-icon">✌️</span>
+              <strong>가위</strong>
+              <p>검지와 중지만 펴고 나머지 손가락을 접은 형태</p>
+            </div>
+            <div class="guide-gesture-card">
+              <span class="guide-gesture-icon">✋</span>
+              <strong>보</strong>
+              <p>다섯 손가락을 모두 활짝 펼친 형태</p>
+            </div>
+          </div>
+        </div>
+        <div class="guide-section">
+          <h3>2. 대결 진행 순서</h3>
+          <ol class="guide-steps">
+            <li>카메라 권한을 허용하고 손바닥이 카메라를 향하도록 화면 안에 손을 보여 줍니다.</li>
+            <li><strong>라운드 시작</strong> 버튼을 누르면 <strong>준비 → 3 → 2 → 1</strong> 카운트다운이 시작됩니다.</li>
+            <li>카운트다운 동안 자유롭게 손 모양을 바꿀 수 있으며, 카운트다운이 끝나고 손 모양이 안정적으로 유지되면 입력이 확정됩니다.</li>
+            <li>입력이 확정된 뒤에는 해당 라운드의 선택이 바뀌지 않으며, 컴퓨터의 선택이 공개되고 승패가 판정됩니다.</li>
+          </ol>
+        </div>
+      </div>
+      <footer class="modal-footer">
+        <button type="button" class="btn btn-primary" data-close-modal="modal-guide">확인했어요!</button>
+      </footer>
+    </div>
+  </div>
+
+  <!-- ===================== 모달 4: 커스텀 확인창 (alert/confirm 대체) ===================== -->
+  <div id="modal-confirm" class="modal hidden" role="dialog" aria-modal="true">
+    <div class="modal-backdrop" id="confirm-backdrop"></div>
+    <div class="modal-content" style="max-width: 400px;">
+      <header class="modal-header"><h2 id="confirm-title">확인</h2></header>
+      <div class="modal-body"><p id="confirm-message" style="line-height: 1.6; color: var(--text-sub);"></p></div>
+      <footer class="modal-footer">
+        <button type="button" id="btn-confirm-cancel" class="btn btn-secondary btn-sm">취소</button>
+        <button type="button" id="btn-confirm-ok" class="btn btn-danger btn-sm">확인</button>
+      </footer>
+    </div>
+  </div>
+
+  <script>
+    /* =========================================================================
+       HAND RPS — 통합 아케이드 게임 엔진
+       모듈 구성:
+       1. CONSTANTS & HELPERS
+       2. AppStore (세션 메모리 상태 관리 + 오류 안전 처리)
+       3. SoundEngine (Web Audio API 효과음 및 배경음악)
+       4. EffectsEngine (파티클 캔버스, 화면 흔들림, 애니메이션 강도)
+       5. GestureRecognizer (21개 랜드마크 분석, 왼/오른손, 안정화 필터)
+       6. HandTracker & CameraManager (MediaPipe Hands + 웹캠 스트림 라이프사이클)
+       7. ComputerAI (5단계 공정 AI & 전략 리포트)
+       8. StatsManager & AchievementManager (통계, 그래프, 기록, 10개 업적)
+       9. GameEngine (6개 모드, 카운트다운, 확정 잠금, 승패 판정)
+      10. AppUI (화면 전환, 이벤트 바인딩, 설정 동기화)
+    ========================================================================= */
+
+    const GESTURES = {
+      rock: { id: 'rock', name: '바위', icon: '✊' },
+      scissors: { id: 'scissors', name: '가위', icon: '✌️' },
+      paper: { id: 'paper', name: '보', icon: '✋' }
+    };
+
+    const MODE_META = {
+      normal: { name: '일반 모드', badge: '일반 모드' },
+      bo3: { name: '3판 2선승', badge: '3판 2선승' },
+      bo5: { name: '5판 3선승', badge: '5판 3선승' },
+      infinite: { name: '무한 모드', badge: '무한 모드' },
+      streak: { name: '연속 승리 도전', badge: '연승 도전' },
+      practice: { name: '연습 모드', badge: '연습 모드' }
+    };
+
+    const DIFFICULTY_META = {
+      'very-easy': {
+        name: '매우 쉬움',
+        desc: '매우 쉬움: 초보자용 쉬운 패턴(규칙적 순환 비중 높음)을 사용하며 상세 손동작 안내를 제공합니다.'
+      },
+      'easy': {
+        name: '쉬움',
+        desc: '쉬움: 대부분 완전 랜덤이지만 직전 선택을 반복하는 약한 습관이 있습니다.'
+      },
+      'normal': {
+        name: '보통',
+        desc: '보통: 바위·가위·보를 100% 균등 확률 완전 랜덤으로 선택합니다.'
+      },
+      'hard': {
+        name: '어려움',
+        desc: '어려움: 사용자의 이전 완료 라운드 선택 빈도를 분석해 대응하는 전략을 사용합니다.'
+      },
+      'very-hard': {
+        name: '매우 어려움',
+        desc: '매우 어려움: 사용자의 이전 승패 결과와 전환 패턴을 분석하는 도전용 전략을 사용합니다.'
+      }
+    };
+
+    const EFFECT_SCALE_MAP = {
+      off: 0,
+      weak: 0.45,
+      normal: 1,
+      strong: 1.45,
+      'very-strong': 2
+    };
+
+    const SENSITIVITY_PRESETS = {
+      low: { minDet: 0.78, minTrack: 0.72, windowSize: 9, minVotes: 7, minConf: 0.75 },
+      normal: { minDet: 0.68, minTrack: 0.62, windowSize: 6, minVotes: 4, minConf: 0.65 },
+      high: { minDet: 0.58, minTrack: 0.52, windowSize: 4, minVotes: 3, minConf: 0.55 },
+      'very-high': { minDet: 0.5, minTrack: 0.45, windowSize: 3, minVotes: 2, minConf: 0.48 }
+    };
+
+    const HAND_CONNECTIONS = [
+      [0,1],[1,2],[2,3],[3,4],
+      [0,5],[5,6],[6,7],[7,8],
+      [5,9],[9,10],[10,11],[11,12],
+      [9,13],[13,14],[14,15],[15,16],
+      [13,17],[17,18],[18,19],[19,20],[0,17]
+    ];
+
+    const ACHIEVEMENT_DEFS = [
+      { id: 'first_game', icon: '🎮', title: '첫 게임 완료', desc: '첫 번째 경기를 끝까지 완료하세요.', check: (s) => s.totalGames >= 1 },
+      { id: 'first_win', icon: '🌟', title: '첫 승리', desc: '라운드에서 첫 승리를 거두세요.', check: (s) => s.totalWins >= 1 },
+      { id: 'wins_5', icon: '🥉', title: '5회 승리', desc: '누적 5회 승리를 달성하세요.', check: (s) => s.totalWins >= 5 },
+      { id: 'wins_10', icon: '🥈', title: '10회 승리', desc: '누적 10회 승리를 달성하세요.', check: (s) => s.totalWins >= 10 },
+      { id: 'streak_3', icon: '🔥', title: '3연승 달성', desc: '3회 연속 승리를 기록하세요.', check: (s) => s.bestStreak >= 3 },
+      { id: 'streak_5', icon: '⚡', title: '5연승 달성', desc: '5회 연속 승리를 기록하세요.', check: (s) => s.bestStreak >= 5 },
+      { id: 'streak_10', icon: '👑', title: '10연승 달성', desc: '10회 연속 승리의 전설이 되세요.', check: (s) => s.bestStreak >= 10 },
+      { id: 'games_50', icon: '🏅', title: '50게임 완료', desc: '총 50번의 경기를 완료하세요.', check: (s) => s.totalGames >= 50 },
+      { id: 'games_100', icon: '💎', title: '100게임 완료', desc: '총 100번의 경기를 완료하세요.', check: (s) => s.totalGames >= 100 },
+      {
+        id: 'all_modes',
+        icon: '🗺️',
+        title: '모든 게임 모드 플레이',
+        desc: '일반, 3판2선, 5판3선, 무한, 연승, 연습 모드를 모두 경험하세요.',
+        check: (s) => ['normal', 'bo3', 'bo5', 'infinite', 'streak', 'practice'].every((m) => s.modesPlayed.includes(m))
+      }
+    ];
+
+    const $ = (id) => document.getElementById(id);
+
+    /* =========================================================================
+       2. AppStore — 기본값 및 인메모리 데이터 관리 (예외 안전 설계)
+    ========================================================================= */
+    const AppStore = (() => {
+      function createDefaultSettings() {
+        return {
+          game: {
+            defaultMode: 'normal',
+            defaultRounds: 3,
+            defaultDifficulty: 'normal'
+          },
+          camera: {
+            autoEnable: true,
+            deviceId: '',
+            mirror: true,
+            resolution: '640x480',
+            sensitivity: 'normal',
+            stabilizationTime: 550,
+            showLandmarks: true,
+            showStatusPanel: true,
+            size: 'medium'
+          },
+          effects: {
+            intensity: 'normal',
+            win: true,
+            lose: true,
+            draw: true,
+            shake: true,
+            particles: true,
+            reveal: true,
+            countdown: true,
+            highlight: true
+          },
+          sound: {
+            muted: false,
+            master: 80,
+            bgm: 30,
+            start: 80,
+            countdown: 80,
+            win: 85,
+            lose: 80,
+            draw: 75,
+            button: 70
+          }
+        };
+      }
+
+      function createDefaultStats() {
+        return {
+          totalGames: 0,
+          totalWins: 0,
+          totalLosses: 0,
+          totalDraws: 0,
+          currentStreak: 0,
+          bestStreak: 0,
+          gestureCounts: { rock: 0, scissors: 0, paper: 0 },
+          recentRounds: [],
+          modesPlayed: []
+        };
+      }
+
+      const state = {
+        settings: createDefaultSettings(),
+        stats: createDefaultStats(),
+        history: [],
+        achievements: {}
+      };
+
+      return {
+        getSettings: () => state.settings,
+        getStats: () => state.stats,
+        getHistory: () => state.history,
+        getAchievements: () => state.achievements,
+        resetSettings() {
+          state.settings = createDefaultSettings();
+        },
+        resetStatsAndHistory() {
+          state.stats = createDefaultStats();
+          state.history = [];
+        },
+        resetAchievements() {
+          state.achievements = {};
+        },
+        addHistoryItem(record) {
+          state.history.unshift(record);
+          if (state.history.length > 200) state.history.pop();
+        },
+        deleteHistoryItem(id) {
+          state.history = state.history.filter((item) => item.id !== id);
+        }
+      };
+    })();
+
+    /* =========================================================================
+       3. SoundEngine — Web Audio API 기반 합성 효과음 & 배경음악
+    ========================================================================= */
+    const SoundEngine = (() => {
+      let ctx = null;
+      let bgmTimer = null;
+      let bgmPlaying = false;
+      let bgmStep = 0;
+
+      function ensureContext() {
+        try {
+          if (!ctx) {
+            const AudioCtx = window.AudioContext || window.webkitAudioContext;
+            if (!AudioCtx) return null;
+            ctx = new AudioCtx();
+          }
+          if (ctx.state === 'suspended') {
+            ctx.resume().catch(() => {});
+          }
+          return ctx;
+        } catch (err) {
+          return null;
+        }
+      }
+
+      function getGain(channel) {
+        const s = AppStore.getSettings().sound;
+        if (s.muted || s.master <= 0) return 0;
+        const chVal = typeof s[channel] === 'number' ? s[channel] : 80;
+        return (s.master / 100) * (chVal / 100);
+      }
+
+      function playTone({ freq, endFreq, type = 'sine', duration = 0.12, gain = 0.2, delay = 0 }) {
+        const audio = ensureContext();
+        if (!audio || gain <= 0.001) return;
+        const now = audio.currentTime + delay;
+        const osc = audio.createOscillator();
+        const g = audio.createGain();
+        osc.type = type;
+        osc.frequency.setValueAtTime(freq, now);
+        if (endFreq) osc.frequency.exponentialRampToValueAtTime(endFreq, now + duration);
+        g.gain.setValueAtTime(0.0001, now);
+        g.gain.linearRampToValueAtTime(gain, now + 0.015);
+        g.gain.exponentialRampToValueAtTime(0.0001, now + duration);
+        osc.connect(g);
+        g.connect(audio.destination);
+        osc.start(now);
+        osc.stop(now + duration + 0.02);
+      }
+
+      const bgmNotes = [523.25, 659.25, 783.99, 659.25, 587.33, 739.99, 880.0, 739.99];
+
+      return {
+        playButton() {
+          const g = getGain('button') * 0.22;
+          playTone({ freq: 520, endFreq: 720, type: 'triangle', duration: 0.07, gain: g });
+        },
+        playStart() {
+          const g = getGain('start') * 0.25;
+          [440, 554.37, 659.25, 880].forEach((f, i) => {
+            playTone({ freq: f, type: 'triangle', duration: 0.14, gain: g, delay: i * 0.07 });
+          });
+        },
+        playCountdown(isFinal = false) {
+          const g = getGain('countdown') * 0.28;
+          playTone({
+            freq: isFinal ? 880 : 493.88,
+            type: isFinal ? 'square' : 'sine',
+            duration: isFinal ? 0.24 : 0.13,
+            gain: g
+          });
+        },
+        playWin() {
+          const g = getGain('win') * 0.28;
+          [523.25, 659.25, 783.99, 1046.5].forEach((f, i) => {
+            playTone({ freq: f, type: 'triangle', duration: 0.2, gain: g, delay: i * 0.08 });
+          });
+        },
+        playLose() {
+          const g = getGain('lose') * 0.25;
+          [392, 349.23, 293.66].forEach((f, i) => {
+            playTone({ freq: f, type: 'sawtooth', duration: 0.22, gain: g * 0.7, delay: i * 0.11 });
+          });
+        },
+        playDraw() {
+          const g = getGain('draw') * 0.24;
+          playTone({ freq: 440, type: 'sine', duration: 0.14, gain: g, delay: 0 });
+          playTone({ freq: 440, type: 'sine', duration: 0.18, gain: g, delay: 0.16 });
+        },
+        playAchievement() {
+          const g = getGain('win') * 0.26;
+          [659.25, 783.99, 1046.5, 1318.5].forEach((f, i) => {
+            playTone({ freq: f, type: 'sine', duration: 0.22, gain: g, delay: i * 0.07 });
+          });
+        },
+        startBgm() {
+          if (bgmPlaying) return;
+          bgmPlaying = true;
+          bgmTimer = window.setInterval(() => {
+            const g = getGain('bgm') * 0.09;
+            if (g <= 0.001) return;
+            const freq = bgmNotes[bgmStep % bgmNotes.length];
+            playTone({ freq, type: 'sine', duration: 0.24, gain: g });
+            bgmStep++;
+          }, 340);
+        },
+        stopBgm() {
+          bgmPlaying = false;
+          if (bgmTimer) {
+            clearInterval(bgmTimer);
+            bgmTimer = null;
+          }
+        },
+        isBgmPlaying: () => bgmPlaying
+      };
+    })();
+
+    /* =========================================================================
+       4. EffectsEngine — 파티클 캔버스 & CSS 애니메이션 제어
+    ========================================================================= */
+    const EffectsEngine = (() => {
+      const canvas = $('effect-canvas');
+      const ctx = canvas.getContext('2d');
+      let particles = [];
+      let rafId = null;
+
+      function resize() {
+        canvas.width = window.innerWidth;
+        canvas.height = window.innerHeight;
+      }
+
+      function getScale() {
+        const fx = AppStore.getSettings().effects;
+        return EFFECT_SCALE_MAP[fx.intensity] ?? 1;
+      }
+
+      function syncCssScale() {
+        document.documentElement.style.setProperty('--fx-scale', String(getScale()));
+      }
+
+      function animateParticles() {
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        for (let i = particles.length - 1; i >= 0; i--) {
+          const p = particles[i];
+          p.x += p.vx;
+          p.y += p.vy;
+          p.vy += p.gravity;
+          p.rot += p.vrot;
+          p.life -= p.decay;
+          if (p.life <= 0) {
+            particles.splice(i, 1);
+            continue;
+          }
+          ctx.save();
+          ctx.globalAlpha = Math.max(0, p.life);
+          ctx.translate(p.x, p.y);
+          ctx.rotate(p.rot);
+          ctx.fillStyle = p.color;
+          ctx.fillRect(-p.size / 2, -p.size / 2, p.size, p.size * 0.65);
+          ctx.restore();
+        }
+        if (particles.length > 0) {
+          rafId = requestAnimationFrame(animateParticles);
+        } else {
+          rafId = null;
+        }
+      }
+
+      function burst(type = 'win') {
+        const fx = AppStore.getSettings().effects;
+        const scale = getScale();
+        if (!fx.particles || scale <= 0) return;
+
+        const colors = type === 'win'
+          ? ['#10b981', '#fbbf24', '#6366f1', '#f97316', '#ec4899']
+          : type === 'draw'
+            ? ['#f59e0b', '#fcd34d', '#94a3b8']
+            : ['#ef4444', '#f87171', '#64748b'];
+
+        const count = Math.round((type === 'win' ? 56 : 24) * scale);
+        const cx = canvas.width * 0.5;
+        const cy = canvas.height * 0.42;
+
+        for (let i = 0; i < count; i++) {
+          const angle = Math.random() * Math.PI * 2;
+          const speed = (2.5 + Math.random() * 6.5) * Math.min(1.5, 0.7 + scale * 0.4);
+          particles.push({
+            x: cx + (Math.random() - 0.5) * 90,
+            y: cy + (Math.random() - 0.5) * 40,
+            vx: Math.cos(angle) * speed,
+            vy: Math.sin(angle) * speed - 3.5,
+            gravity: 0.22,
+            size: 7 + Math.random() * 7,
+            rot: Math.random() * Math.PI,
+            vrot: (Math.random() - 0.5) * 0.22,
+            color: colors[i % colors.length],
+            life: 1,
+            decay: 0.014 + Math.random() * 0.012
+          });
+        }
+        if (!rafId) rafId = requestAnimationFrame(animateParticles);
+      }
+
+      function triggerClass(el, className, duration = 600) {
+        if (!el || getScale() <= 0) return;
+        el.classList.remove(className);
+        void el.offsetWidth;
+        el.classList.add(className);
+        setTimeout(() => el.classList.remove(className), duration);
+      }
+
+      return {
+        init() {
+          resize();
+          window.addEventListener('resize', resize);
+          syncCssScale();
+        },
+        syncCssScale,
+        burst,
+        shakeScreen() {
+          const fx = AppStore.getSettings().effects;
+          if (!fx.shake || getScale() <= 0) return;
+          triggerClass($('app-container'), 'anim-shake', 460);
+        },
+        animateElement(el, key, className, duration = 600) {
+          const fx = AppStore.getSettings().effects;
+          if (!fx[key] || getScale() <= 0) return;
+          triggerClass(el, className, duration);
+        }
+      };
+    })();
+
+    /* =========================================================================
+       5. GestureRecognizer — 21개 손 랜드마크 분석 & 안정화 필터
+    ========================================================================= */
+    const GestureRecognizer = (() => {
+      let recentBuffer = [];
+      let currentCandidate = null;
+      let candidateSince = 0;
+
+      function dist2D(a, b) {
+        const dx = a.x - b.x;
+        const dy = a.y - b.y;
+        return Math.hypot(dx, dy);
+      }
+
+      function angleAtJoint(a, b, c) {
+        const v1x = a.x - b.x, v1y = a.y - b.y;
+        const v2x = c.x - b.x, v2y = c.y - b.y;
+        const dot = v1x * v2x + v1y * v2y;
+        const mag = Math.hypot(v1x, v1y) * Math.hypot(v2x, v2y) + 1e-6;
+        const cos = Math.max(-1, Math.min(1, dot / mag));
+        return Math.acos(cos) * (180 / Math.PI);
+      }
+
+      function isFingerExtended(lm, mcpIdx, pipIdx, dipIdx, tipIdx) {
+        const wrist = lm[0];
+        const mcp = lm[mcpIdx];
+        const pip = lm[pipIdx];
+        const dip = lm[dipIdx];
+        const tip = lm[tipIdx];
+
+        const dTipWrist = dist2D(tip, wrist);
+        const dPipWrist = dist2D(pip, wrist);
+        const dTipMcp = dist2D(tip, mcp);
+        const dPipMcp = dist2D(pip, mcp);
+        const pipAngle = angleAtJoint(mcp, pip, dip);
+
+        return dTipWrist > dPipWrist * 1.12 && dTipMcp > dPipMcp * 1.25 && pipAngle > 132;
+      }
+
+      function isFingerCurled(lm, mcpIdx, pipIdx, dipIdx, tipIdx) {
+        const wrist = lm[0];
+        const mcp = lm[mcpIdx];
+        const pip = lm[pipIdx];
+        const tip = lm[tipIdx];
+
+        const dTipWrist = dist2D(tip, wrist);
+        const dPipWrist = dist2D(pip, wrist);
+        const pipAngle = angleAtJoint(mcp, pip, lm[dipIdx]);
+        return dTipWrist < dPipWrist * 1.08 || pipAngle < 115;
+      }
+
+      function isThumbExtended(lm) {
+        // 왼손·오른손 및 좌우 반전과 무관하게 새끼손가락 MCP 대비 엄지 끝 거리 비율로 판단
+        const thumbTip = lm[4];
+        const thumbIp = lm[3];
+        const thumbMcp = lm[2];
+        const indexMcp = lm[5];
+        const pinkyMcp = lm[17];
+
+        const palmWidth = dist2D(indexMcp, pinkyMcp) + 1e-6;
+        const tipToPinky = dist2D(thumbTip, pinkyMcp);
+        const ipToPinky = dist2D(thumbIp, pinkyMcp);
+        const tipToIndex = dist2D(thumbTip, indexMcp);
+        const thumbAngle = angleAtJoint(thumbMcp, thumbIp, thumbTip);
+
+        return tipToPinky > ipToPinky * 1.07 && tipToIndex > palmWidth * 0.42 && thumbAngle > 135;
+      }
+
+      function classifyRaw(landmarks, rawConfidence) {
+        const indexExt = isFingerExtended(landmarks, 5, 6, 7, 8);
+        const middleExt = isFingerExtended(landmarks, 9, 10, 11, 12);
+        const ringExt = isFingerExtended(landmarks, 13, 14, 15, 16);
+        const pinkyExt = isFingerExtended(landmarks, 17, 18, 19, 20);
+        const thumbExt = isThumbExtended(landmarks);
+
+        const indexCurl = isFingerCurled(landmarks, 5, 6, 7, 8);
+        const middleCurl = isFingerCurled(landmarks, 9, 10, 11, 12);
+        const ringCurl = isFingerCurled(landmarks, 13, 14, 15, 16);
+        const pinkyCurl = isFingerCurled(landmarks, 17, 18, 19, 20);
+
+        const fourExtCount = [indexExt, middleExt, ringExt, pinkyExt].filter(Boolean).length;
+        const fourCurlCount = [indexCurl, middleCurl, ringCurl, pinkyCurl].filter(Boolean).length;
+
+        let gesture = 'unknown';
+        let shapeScore = 0;
+
+        // 1. 보: 네 손가락이 모두 펴진 형태 (엄지도 펼쳐져 있으면 가점)
+        if (fourExtCount === 4 && (thumbExt || dist2D(landmarks[4], landmarks[5]) > dist2D(landmarks[5], landmarks[9]) * 0.7)) {
+          gesture = 'paper';
+          shapeScore = thumbExt ? 0.98 : 0.88;
+        }
+        // 2. 가위: 검지·중지는 펴고, 약지·새끼는 접은 형태 (V자 벌어짐 확인)
+        else if (indexExt && middleExt && ringCurl && pinkyCurl) {
+          const spread = dist2D(landmarks[8], landmarks[12]);
+          const refLen = dist2D(landmarks[5], landmarks[9]) + 1e-6;
+          gesture = 'scissors';
+          shapeScore = spread > refLen * 0.55 ? 0.96 : 0.85;
+        }
+        // 3. 바위: 네 손가락 모두 접힌 형태
+        else if (fourCurlCount === 4 && !indexExt && !middleExt && !ringExt && !pinkyExt) {
+          gesture = 'rock';
+          shapeScore = !thumbExt ? 0.97 : 0.86;
+        }
+
+        const confidence = gesture === 'unknown' ? rawConfidence * 0.35 : Math.min(0.99, rawConfidence * shapeScore);
+        return { gesture, confidence };
+      }
+
+      function reset() {
+        recentBuffer = [];
+        currentCandidate = null;
+        candidateSince = 0;
+      }
+
+      function analyze(landmarks, handednessScore = 0.9) {
+        const camSet = AppStore.getSettings().camera;
+        const preset = SENSITIVITY_PRESETS[camSet.sensitivity] || SENSITIVITY_PRESETS.normal;
+        const raw = classifyRaw(landmarks, handednessScore);
+
+        recentBuffer.push(raw.gesture);
+        if (recentBuffer.length > preset.windowSize) recentBuffer.shift();
+
+        // 다수결 안정화 필터
+        const counts = { rock: 0, scissors: 0, paper: 0, unknown: 0 };
+        for (const g of recentBuffer) counts[g] = (counts[g] || 0) + 1;
+
+        let smoothed = 'unknown';
+        let maxVotes = 0;
+        for (const key of ['rock', 'scissors', 'paper']) {
+          if (counts[key] > maxVotes) {
+            maxVotes = counts[key];
+            smoothed = key;
+          }
+        }
+        if (maxVotes < preset.minVotes || raw.confidence < preset.minConf) {
+          smoothed = 'unknown';
+        }
+
+        const now = performance.now();
+        const holdRequired = camSet.stabilizationTime || 550;
+
+        if (smoothed !== 'unknown' && smoothed === currentCandidate) {
+          const heldMs = now - candidateSince;
+          const progress = Math.min(1, heldMs / holdRequired);
+          return {
+            gesture: smoothed,
+            confidence: raw.confidence,
+            stabilityProgress: progress,
+            isStable: progress >= 1
+          };
+        } else if (smoothed !== 'unknown') {
+          currentCandidate = smoothed;
+          candidateSince = now;
+          return {
+            gesture: smoothed,
+            confidence: raw.confidence,
+            stabilityProgress: 0.08,
+            isStable: false
+          };
+        } else {
+          currentCandidate = null;
+          candidateSince = 0;
+          return {
+            gesture: 'unknown',
+            confidence: raw.confidence,
+            stabilityProgress: 0,
+            isStable: false
+          };
+        }
+      }
+
+      return { analyze, reset };
+    })();
+
+    /* =========================================================================
+       6. HandTracker & CameraManager — MediaPipe Hands + 웹캠 스트림 관리
+    ========================================================================= */
+    const CameraManager = (() => {
+      const videoEl = $('webcam-video');
+      const canvasEl = $('landmark-canvas');
+      const ctx = canvasEl.getContext('2d');
+
+      let hands = null;
+      let stream = null;
+      let isRunning = false;
+      let isProcessing = false;
+      let rafId = null;
+      let onResultCallback = null;
+      let lastHandState = {
+        detected: false,
+        handedness: '',
+        gesture: 'unknown',
+        confidence: 0,
+        stabilityProgress: 0,
+        isStable: false
+      };
+
+      function setStatus(state, text) {
+        const dot = $('camera-status-dot');
+        dot.className = 'status-dot';
+        if (state === 'online') dot.classList.add('status-dot--online');
+        else if (state === 'error') dot.classList.add('status-dot--error');
+        else if (state === 'loading') dot.classList.add('status-dot--loading');
+        $('camera-status-text').textContent = text;
+      }
+
+      function showError(title, desc) {
+        $('camera-error-title').textContent = title;
+        $('camera-error-desc').textContent = desc;
+        $('camera-error-overlay').classList.remove('hidden');
+        $('manual-fallback-row').classList.remove('hidden');
+        setStatus('error', title);
+      }
+
+      function hideError() {
+        $('camera-error-overlay').classList.add('hidden');
+        $('manual-fallback-row').classList.add('hidden');
+      }
+
+      function resizeCanvasToVideo() {
+        const w = videoEl.videoWidth || 640;
+        const h = videoEl.videoHeight || 480;
+        if (canvasEl.width !== w || canvasEl.height !== h) {
+          canvasEl.width = w;
+          canvasEl.height = h;
+        }
+      }
+
+      function drawLandmarks(landmarks, isStable) {
+        ctx.clearRect(0, 0, canvasEl.width, canvasEl.height);
+        if (!landmarks || !AppStore.getSettings().camera.showLandmarks) return;
+
+        const w = canvasEl.width;
+        const h = canvasEl.height;
+
+        ctx.lineWidth = 3.5;
+        ctx.strokeStyle = isStable ? '#10b981' : '#6366f1';
+        ctx.beginPath();
+        for (const [a, b] of HAND_CONNECTIONS) {
+          const p1 = landmarks[a];
+          const p2 = landmarks[b];
+          ctx.moveTo(p1.x * w, p1.y * h);
+          ctx.lineTo(p2.x * w, p2.y * h);
+        }
+        ctx.stroke();
+
+        for (let i = 0; i < landmarks.length; i++) {
+          const pt = landmarks[i];
+          const isTip = [4, 8, 12, 16, 20].includes(i);
+          ctx.beginPath();
+          ctx.arc(pt.x * w, pt.y * h, isTip ? 6 : 4, 0, Math.PI * 2);
+          ctx.fillStyle = isTip ? '#f97316' : '#ffffff';
+          ctx.fill();
+          ctx.lineWidth = 2;
+          ctx.strokeStyle = isStable ? '#059669' : '#4338ca';
+          ctx.stroke();
+        }
+      }
+
+      function initMediaPipe() {
+        if (typeof window.Hands !== 'function') {
+          throw new Error('MEDIAPIPE_LOAD_FAILED');
+        }
+        if (!hands) {
+          hands = new window.Hands({
+            locateFile: (file) => `https://cdn.jsdelivr.net/npm/@mediapipe/hands@0.4.1675469240/${file}`
+          });
+          hands.onResults(handleResults);
+        }
+        applySensitivity();
+      }
+
+      function applySensitivity() {
+        if (!hands) return;
+        const preset = SENSITIVITY_PRESETS[AppStore.getSettings().camera.sensitivity] || SENSITIVITY_PRESETS.normal;
+        hands.setOptions({
+          maxNumHands: 1,
+          modelComplexity: 1,
+          minDetectionConfidence: preset.minDet,
+          minTrackingConfidence: preset.minTrack
+        });
+      }
+
+      function handleResults(results) {
+        if (!isRunning) return;
+        resizeCanvasToVideo();
+
+        const hasHand = results.multiHandLandmarks && results.multiHandLandmarks.length > 0;
+        if (!hasHand) {
+          ctx.clearRect(0, 0, canvasEl.width, canvasEl.height);
+          GestureRecognizer.reset();
+          lastHandState = {
+            detected: false,
+            handedness: '',
+            gesture: 'unknown',
+            confidence: 0,
+            stabilityProgress: 0,
+            isStable: false
+          };
+        } else {
+          const lm = results.multiHandLandmarks[0];
+          const handInfo = results.multiHandedness?.[0];
+          const rawLabel = handInfo?.label || 'Right';
+          const score = handInfo?.score || 0.85;
+          // 웹캠 전면 기준 좌우 반전 감안 라벨 표시
+          const koHand = rawLabel === 'Left' ? '오른손' : '왼손';
+
+          const analysis = GestureRecognizer.analyze(lm, score);
+          drawLandmarks(lm, analysis.isStable);
+
+          lastHandState = {
+            detected: true,
+            handedness: koHand,
+            gesture: analysis.gesture,
+            confidence: analysis.confidence,
+            stabilityProgress: analysis.stabilityProgress,
+            isStable: analysis.isStable
+          };
+        }
+
+        if (onResultCallback) onResultCallback(lastHandState);
+      }
+
+      async function frameLoop() {
+        if (!isRunning) return;
+        if (videoEl.readyState >= 2 && !isProcessing && hands) {
+          isProcessing = true;
+          try {
+            await hands.send({ image: videoEl });
+          } catch (err) {
+            // 일시적 프레임 오류는 루프를 끊지 않고 무시
+          } finally {
+            isProcessing = false;
+          }
+        }
+        if (isRunning) {
+          rafId = requestAnimationFrame(frameLoop);
+        }
+      }
+
+      async function refreshDeviceList() {
+        const select = $('setting-camera-device');
+        if (!navigator.mediaDevices || !navigator.mediaDevices.enumerateDevices) return;
+        try {
+          const devices = await navigator.mediaDevices.enumerateDevices();
+          const videoInputs = devices.filter((d) => d.kind === 'videoinput');
+          const current = AppStore.getSettings().camera.deviceId;
+          select.innerHTML = '<option value="">기본 카메라</option>';
+          videoInputs.forEach((dev, idx) => {
+            const opt = document.createElement('option');
+            opt.value = dev.deviceId;
+            opt.textContent = dev.label || `카메라 ${idx + 1}`;
+            select.appendChild(opt);
+          });
+          select.value = current;
+        } catch (err) {
+          // 권한 허용 전에는 장치 이름이 비어 있을 수 있음
+        }
+      }
+
+      async function start() {
+        stop();
+        hideError();
+
+        if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+          showError(
+            '브라우저가 카메라를 지원하지 않습니다',
+            '최신 Chrome, Edge, Safari 또는 HTTPS 환경에서 접속해 주세요.'
+          );
+          return false;
+        }
+
+        setStatus('loading', '카메라 및 손 인식 엔진 연결 중...');
+        $('loading-overlay').classList.remove('hidden');
+
+        try {
+          initMediaPipe();
+        } catch (err) {
+          $('loading-overlay').classList.add('hidden');
+          showError(
+            'MediaPipe 손 인식 엔진 로딩 실패',
+            '인터넷 연결을 확인한 뒤 페이지를 새로고침하거나 다시 연결해 주세요.'
+          );
+          return false;
+        }
+
+        const cam = AppStore.getSettings().camera;
+        const [width, height] = (cam.resolution || '640x480').split('x').map(Number);
+        const videoConstraints = {
+          width: { ideal: width || 640 },
+          height: { ideal: height || 480 }
+        };
+        if (cam.deviceId) {
+          videoConstraints.deviceId = { exact: cam.deviceId };
+        } else {
+          videoConstraints.facingMode = 'user';
+        }
+
+        try {
+          stream = await navigator.mediaDevices.getUserMedia({ video: videoConstraints, audio: false });
+          videoEl.srcObject = stream;
+
+          // 카메라 연결 끊김 감지
+          const videoTrack = stream.getVideoTracks()[0];
+          if (videoTrack) {
+            videoTrack.onended = () => {
+              if (isRunning) {
+                stop();
+                showError(
+                  '카메라 연결이 끊어졌습니다',
+                  '웹캠 케이블이나 장치 연결 상태를 확인한 뒤 다시 연결해 주세요.'
+                );
+              }
+            };
+          }
+
+          await videoEl.play();
+          resizeCanvasToVideo();
+          await refreshDeviceList();
+
+          isRunning = true;
+          setStatus('online', '카메라 연결됨 (실시간 인식 중)');
+          $('btn-toggle-camera').textContent = '📷 카메라 끄기';
+          $('loading-overlay').classList.add('hidden');
+          rafId = requestAnimationFrame(frameLoop);
+          return true;
+        } catch (err) {
+          $('loading-overlay').classList.add('hidden');
+          const name = err?.name || '';
+          if (name === 'NotAllowedError' || name === 'PermissionDeniedError') {
+            showError(
+              '카메라 권한이 거부되었습니다',
+              '브라우저 주소창 왼쪽의 카메라/자물쇠 아이콘에서 권한을 "허용"으로 변경한 뒤 다시 연결해 주세요.'
+            );
+          } else if (name === 'NotFoundError' || name === 'DevicesNotFoundError') {
+            showError(
+              '연결된 카메라 장치가 없습니다',
+              '웹캠이 연결되어 있는지 확인하거나 설정에서 다른 카메라 장치를 선택해 주세요.'
+            );
+          } else if (name === 'NotReadableError' || name === 'TrackStartError') {
+            showError(
+              '카메라가 다른 프로그램에서 사용 중입니다',
+              'Zoom, Discord 등 카메라를 사용 중인 다른 앱을 종료한 뒤 다시 시도해 주세요.'
+            );
+          } else {
+            showError(
+              '카메라 연결에 실패했습니다',
+              `오류 내용: ${err?.message || '알 수 없는 오류'}. 설정에서 해상도를 낮추거나 다시 연결해 주세요.`
+            );
+          }
+          return false;
+        }
+      }
+
+      function stop() {
+        isRunning = false;
+        isProcessing = false;
+        if (rafId) {
+          cancelAnimationFrame(rafId);
+          rafId = null;
+        }
+        if (stream) {
+          stream.getTracks().forEach((t) => {
+            t.onended = null;
+            t.stop();
+          });
+          stream = null;
+        }
+        videoEl.srcObject = null;
+        ctx.clearRect(0, 0, canvasEl.width, canvasEl.height);
+        GestureRecognizer.reset();
+        lastHandState = {
+          detected: false,
+          handedness: '',
+          gesture: 'unknown',
+          confidence: 0,
+          stabilityProgress: 0,
+          isStable: false
+        };
+        setStatus('offline', '카메라 꺼짐');
+        $('btn-toggle-camera').textContent = '📷 카메라 켜기';
+      }
+
+      return {
+        start,
+        stop,
+        isRunning: () => isRunning,
+        getLastHandState: () => lastHandState,
+        setOnResult(cb) { onResultCallback = cb; },
+        applySensitivity,
+        refreshDeviceList,
+        syncVisualPrefs() {
+          const cam = AppStore.getSettings().camera;
+          $('camera-viewport').classList.toggle('mirrored', cam.mirror);
+          $('btn-toggle-mirror').classList.toggle('active', cam.mirror);
+          $('btn-toggle-landmarks').classList.toggle('active', cam.showLandmarks);
+          $('recognition-status-panel').classList.toggle('hidden', !cam.showStatusPanel);
+          const arena = $('game-arena');
+          arena.classList.remove('cam-size--small', 'cam-size--medium', 'cam-size--large');
+          arena.classList.add(`cam-size--${cam.size || 'medium'}`);
+        }
+      };
+    })();
+
+    /* =========================================================================
+       7. ComputerAI — 5단계 공정 AI (카운트다운 시작 시 미리 선택 잠금!)
+    ========================================================================= */
+    const ComputerAI = (() => {
+      const CHOICES = ['rock', 'scissors', 'paper'];
+      const COUNTER = { rock: 'paper', scissors: 'rock', paper: 'scissors' };
+      const CYCLE = ['rock', 'paper', 'scissors'];
+
+      function randomChoice() {
+        return CHOICES[Math.floor(Math.random() * 3)];
+      }
+
+      /**
+       * 공정성 보장: 오직 이전 완료 라운드 기록(pastRounds)만 참고하며
+       * 현재 사용자의 웹캠 손동작을 절대 전달받지 않습니다.
+       */
+      function decide(difficulty, pastRounds) {
+        const roundIdx = pastRounds.length;
+        const lastRound = pastRounds[roundIdx - 1] || null;
+
+        if (difficulty === 'very-easy') {
+          if (Math.random() < 0.72) {
+            return {
+              choice: CYCLE[roundIdx % 3],
+              strategyName: '초보자용 순환 전략',
+              reason: '초보자 친화 규칙에 따라 바위→보→가위 순서를 일정 비율로 따랐습니다.'
+            };
+          }
+          return {
+            choice: randomChoice(),
+            strategyName: '초보자용 랜덤 보조',
+            reason: '초보자용 전략 중 무작위 선택이 적용되었습니다.'
+          };
+        }
+
+        if (difficulty === 'easy') {
+          if (lastRound && Math.random() < 0.34) {
+            return {
+              choice: lastRound.computer,
+              strategyName: '최근 선택 반복 전략',
+              reason: `직전 라운드 선택(${GESTURES[lastRound.computer].name})을 한 번 더 유지했습니다.`
+            };
+          }
+          return {
+            choice: randomChoice(),
+            strategyName: '완전 랜덤',
+            reason: '세 가지 모양 중 무작위로 선택했습니다.'
+          };
+        }
+
+        if (difficulty === 'normal') {
+          return {
+            choice: randomChoice(),
+            strategyName: '완전 랜덤',
+            reason: '100% 동일한 확률(33.3%)의 공정한 완전 랜덤으로 선택했습니다.'
+          };
+        }
+
+        if (difficulty === 'hard') {
+          if (pastRounds.length >= 2 && Math.random() < 0.65) {
+            const freq = { rock: 0, scissors: 0, paper: 0 };
+            pastRounds.forEach((r) => { freq[r.player]++; });
+            const mostUsed = Object.entries(freq).sort((a, b) => b[1] - a[1])[0][0];
+            return {
+              choice: COUNTER[mostUsed],
+              strategyName: '이전 선택 빈도 분석 전략',
+              reason: `이전 라운드에서 사용자가 가장 자주 낸 '${GESTURES[mostUsed].name}'을(를) 참고해 대응했습니다.`
+            };
+          }
+          return {
+            choice: randomChoice(),
+            strategyName: '혼합 랜덤 전략',
+            reason: '패턴이 읽히지 않도록 무작위 선택을 섞어 결정했습니다.'
+          };
+        }
+
+        // very-hard: 직전 승패에 따른 심리적 전환 패턴 분석 (오직 과거 라운드 기준)
+        if (pastRounds.length >= 2 && Math.random() < 0.72) {
+          const prev2 = pastRounds[roundIdx - 2];
+          // 사용자가 직전과 같은 손을 두 번 연속 냈다면 다음엔 바꿀 확률 예측
+          if (prev2 && lastRound && prev2.player === lastRound.player) {
+            const others = CHOICES.filter((c) => c !== lastRound.player);
+            const predicted = others[Math.floor(Math.random() * others.length)];
+            return {
+              choice: COUNTER[predicted],
+              strategyName: '연속 패턴 전환 예측 (도전용)',
+              reason: `직전 2회 연속 '${GESTURES[lastRound.player].name}'을(를) 낸 기록을 보고 전환을 예측했습니다.`
+            };
+          }
+          // 사용자가 직전 라운드에 이겼다면 같은 손을 유지할 가능성을 고려
+          if (lastRound && lastRound.outcome === 'win') {
+            return {
+              choice: COUNTER[lastRound.player],
+              strategyName: '승리 유지 심리 분석 (도전용)',
+              reason: `직전 승리 수('${GESTURES[lastRound.player].name}')의 재사용 경향을 참고해 카운터를 준비했습니다.`
+            };
+          }
+          // 직전 패배 시 자신을 이겼던 컴퓨터의 수를 따라 낼 가능성 예측
+          if (lastRound && lastRound.outcome === 'lose') {
+            return {
+              choice: COUNTER[lastRound.computer],
+              strategyName: '패배 전환 심리 분석 (도전용)',
+              reason: `이전 라운드 승패 흐름을 분석하여 다음 선택을 예측했습니다.`
+            };
+          }
+        }
+
+        return {
+          choice: randomChoice(),
+          strategyName: '도전용 심리전 랜덤',
+          reason: '도전용 전략 중 예측 불가능한 무작위 선택을 적용했습니다.'
+        };
+      }
+
+      return { decide };
+    })();
+
+    /* =========================================================================
+       8. StatsManager & AchievementManager — 통계, 그래프, 기록, 10개 업적
+    ========================================================================= */
+    const AchievementManager = (() => {
+      let toastQueue = [];
+      let showingToast = false;
+
+      function showNextToast() {
+        if (showingToast || toastQueue.length === 0) return;
+        showingToast = true;
+        const ach = toastQueue.shift();
+        $('achievement-toast-icon').textContent = ach.icon;
+        $('achievement-toast-title').textContent = ach.title;
+        $('achievement-toast-desc').textContent = ach.desc;
+        $('achievement-toast').classList.remove('hidden');
+        SoundEngine.playAchievement();
+        EffectsEngine.burst('win');
+
+        setTimeout(() => {
+          $('achievement-toast').classList.add('hidden');
+          showingToast = false;
+          setTimeout(showNextToast, 260);
+        }, 3200);
+      }
+
+      function evaluate() {
+        const stats = AppStore.getStats();
+        const unlocked = AppStore.getAchievements();
+        ACHIEVEMENT_DEFS.forEach((def) => {
+          if (!unlocked[def.id] && def.check(stats)) {
+            unlocked[def.id] = { unlockedAt: new Date().toLocaleString('ko-KR') };
+            toastQueue.push(def);
+          }
+        });
+        showNextToast();
+        render();
+        AppUI.updateStartSummary();
+      }
+
+      function render() {
+        const unlocked = AppStore.getAchievements();
+        const count = Object.keys(unlocked).length;
+        const total = ACHIEVEMENT_DEFS.length;
+        const pct = Math.round((count / total) * 100);
+
+        $('tab-achievements-badge').textContent = `${count}/${total}`;
+        $('achievements-progress-text').textContent = `${count} / ${total} (${pct}%)`;
+        $('achievements-progress-bar').style.width = `${pct}%`;
+
+        const grid = $('achievements-grid');
+        grid.innerHTML = ACHIEVEMENT_DEFS.map((def) => {
+          const info = unlocked[def.id];
+          return `
+            <div class="achievement-card ${info ? 'unlocked' : ''}">
+              <div class="achievement-card__icon">${def.icon}</div>
+              <div>
+                <strong class="achievement-card__title">${def.title}</strong>
+                <p class="achievement-card__desc">${def.desc}</p>
+                <span class="achievement-card__status">${info ? `✅ 달성 (${info.unlockedAt})` : '🔒 미달성'}</span>
+              </div>
+            </div>
+          `;
+        }).join('');
+      }
+
+      return { evaluate, render };
+    })();
+
+    const StatsManager = (() => {
+      function recordModePlayed(mode) {
+        const s = AppStore.getStats();
+        if (!s.modesPlayed.includes(mode)) {
+          s.modesPlayed.push(mode);
+          AchievementManager.evaluate();
+        }
+      }
+
+      function recordRound(playerGesture, outcome) {
+        const s = AppStore.getStats();
+        if (s.gestureCounts[playerGesture] !== undefined) {
+          s.gestureCounts[playerGesture]++;
+        }
+        if (outcome === 'win') {
+          s.totalWins++;
+          s.currentStreak++;
+          if (s.currentStreak > s.bestStreak) s.bestStreak = s.currentStreak;
+        } else if (outcome === 'lose') {
+          s.totalLosses++;
+          s.currentStreak = 0;
+        } else {
+          s.totalDraws++;
+        }
+
+        s.recentRounds.unshift({
+          gesture: playerGesture,
+          outcome,
+          time: new Date().toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit' })
+        });
+        if (s.recentRounds.length > 20) s.recentRounds.pop();
+
+        AchievementManager.evaluate();
+      }
+
+      function recordMatchComplete({ mode, difficulty, rounds, wins, losses, draws, finalResult }) {
+        const s = AppStore.getStats();
+        s.totalGames++;
+        AppStore.addHistoryItem({
+          id: `${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+          date: new Date().toLocaleString('ko-KR'),
+          mode,
+          difficulty,
+          rounds,
+          wins,
+          losses,
+          draws,
+          finalResult
+        });
+        AchievementManager.evaluate();
+      }
+
+      function drawWinRateChart(stats) {
+        const canvas = $('chart-winrate');
+        const ctx = canvas.getContext('2d');
+        const dpr = window.devicePixelRatio || 1;
+        const rect = canvas.getBoundingClientRect();
+        const w = Math.max(260, rect.width || 360);
+        const h = 220;
+        canvas.width = w * dpr;
+        canvas.height = h * dpr;
+        ctx.scale(dpr, dpr);
+        ctx.clearRect(0, 0, w, h);
+
+        const total = stats.totalWins + stats.totalDraws + stats.totalLosses;
+        const cx = w * 0.34;
+        const cy = h * 0.5;
+        const r = Math.min(w * 0.24, 72);
+
+        if (total === 0) {
+          ctx.beginPath();
+          ctx.arc(cx, cy, r, 0, Math.PI * 2);
+          ctx.lineWidth = 22;
+          ctx.strokeStyle = '#e2e8f0';
+          ctx.stroke();
+          ctx.fillStyle = '#64748b';
+          ctx.font = '700 14px "Noto Sans KR"';
+          ctx.textAlign = 'center';
+          ctx.fillText('기록 없음', cx, cy + 5);
+        } else {
+          const segments = [
+            { val: stats.totalWins, color: '#10b981', label: '승리' },
+            { val: stats.totalDraws, color: '#f59e0b', label: '무승부' },
+            { val: stats.totalLosses, color: '#ef4444', label: '패배' }
+          ];
+          let startAngle = -Math.PI / 2;
+          segments.forEach((seg) => {
+            if (seg.val <= 0) return;
+            const slice = (seg.val / total) * Math.PI * 2;
+            ctx.beginPath();
+            ctx.arc(cx, cy, r, startAngle, startAngle + slice);
+            ctx.lineWidth = 24;
+            ctx.strokeStyle = seg.color;
+            ctx.stroke();
+            startAngle += slice;
+          });
+          const winRate = Math.round((stats.totalWins / total) * 100);
+          ctx.fillStyle = '#0f172a';
+          ctx.font = '900 22px "Noto Sans KR"';
+          ctx.textAlign = 'center';
+          ctx.fillText(`${winRate}%`, cx, cy + 4);
+          ctx.fillStyle = '#64748b';
+          ctx.font = '600 12px "Noto Sans KR"';
+          ctx.fillText('승률', cx, cy + 22);
+        }
+
+        // 범례
+        const lx = w * 0.64;
+        const legend = [
+          { label: `승리 (${stats.totalWins})`, color: '#10b981' },
+          { label: `무승부 (${stats.totalDraws})`, color: '#f59e0b' },
+          { label: `패배 (${stats.totalLosses})`, color: '#ef4444' }
+        ];
+        legend.forEach((item, idx) => {
+          const ly = 66 + idx * 34;
+          ctx.fillStyle = item.color;
+          ctx.beginPath();
+          ctx.roundRect(lx, ly - 10, 14, 14, 4);
+          ctx.fill();
+          ctx.fillStyle = '#334155';
+          ctx.font = '700 13px "Noto Sans KR"';
+          ctx.textAlign = 'left';
+          ctx.fillText(item.label, lx + 22, ly + 2);
+        });
+      }
+
+      function drawGestureChart(stats) {
+        const canvas = $('chart-gestures');
+        const ctx = canvas.getContext('2d');
+        const dpr = window.devicePixelRatio || 1;
+        const rect = canvas.getBoundingClientRect();
+        const w = Math.max(260, rect.width || 360);
+        const h = 220;
+        canvas.width = w * dpr;
+        canvas.height = h * dpr;
+        ctx.scale(dpr, dpr);
+        ctx.clearRect(0, 0, w, h);
+
+        const data = [
+          { label: '✊ 바위', val: stats.gestureCounts.rock, color: '#f59e0b' },
+          { label: '✌️ 가위', val: stats.gestureCounts.scissors, color: '#3b82f6' },
+          { label: '✋ 보', val: stats.gestureCounts.paper, color: '#10b981' }
+        ];
+        const maxVal = Math.max(1, ...data.map((d) => d.val));
+        const barW = Math.min(68, (w - 90) / 3);
+        const gap = (w - barW * 3) / 4;
+        const baseY = h - 42;
+        const maxBarH = 128;
+
+        data.forEach((d, i) => {
+          const x = gap + i * (barW + gap);
+          const bh = Math.max(6, (d.val / maxVal) * maxBarH);
+          ctx.fillStyle = d.color;
+          ctx.beginPath();
+          ctx.roundRect(x, baseY - bh, barW, bh, [10, 10, 4, 4]);
+          ctx.fill();
+
+          ctx.fillStyle = '#0f172a';
+          ctx.font = '800 14px "Noto Sans KR"';
+          ctx.textAlign = 'center';
+          ctx.fillText(`${d.val}회`, x + barW / 2, baseY - bh - 8);
+
+          ctx.fillStyle = '#475569';
+          ctx.font = '700 13px "Noto Sans KR"';
+          ctx.fillText(d.label, x + barW / 2, baseY + 22);
+        });
+      }
+
+      function renderDashboard() {
+        const s = AppStore.getStats();
+        const totalRounds = s.totalWins + s.totalLosses + s.totalDraws;
+        const winRate = totalRounds > 0 ? Math.round((s.totalWins / totalRounds) * 100) : 0;
+
+        const favEntry = Object.entries(s.gestureCounts).sort((a, b) => b[1] - a[1])[0];
+        const favLabel = favEntry && favEntry[1] > 0
+          ? `${GESTURES[favEntry[0]].icon} ${GESTURES[favEntry[0]].name}`
+          : '-';
+
+        $('stat-total-games').textContent = s.totalGames;
+        $('stat-total-wins').textContent = s.totalWins;
+        $('stat-total-losses').textContent = s.totalLosses;
+        $('stat-total-draws').textContent = s.totalDraws;
+        $('stat-win-rate').textContent = `${winRate}%`;
+        $('stat-best-streak').textContent = s.bestStreak;
+        $('stat-current-streak').textContent = s.currentStreak;
+        $('stat-favorite-gesture').textContent = favLabel;
+
+        const strip = $('recent-results-strip');
+        if (s.recentRounds.length === 0) {
+          strip.innerHTML = '<p class="empty-message">아직 플레이 기록이 없습니다.</p>';
+        } else {
+          strip.innerHTML = s.recentRounds.map((r) => {
+            const txt = r.outcome === 'win' ? '승' : r.outcome === 'lose' ? '패' : '무';
+            return `<span class="result-chip result-chip--${r.outcome}">${GESTURES[r.gesture].icon} ${txt}</span>`;
+          }).join('');
+        }
+
+        requestAnimationFrame(() => {
+          drawWinRateChart(s);
+          drawGestureChart(s);
+        });
+      }
+
+      function renderHistory() {
+        const filter = $('history-mode-filter').value;
+        const list = AppStore.getHistory().filter((item) => filter === 'all' || item.mode === filter);
+        const container = $('history-list');
+
+        if (list.length === 0) {
+          container.innerHTML = '<p class="empty-message">표시할 게임 기록이 없습니다.</p>';
+          return;
+        }
+
+        container.innerHTML = list.map((item) => {
+          const resClass = item.finalResult === '승리' ? 'win' : item.finalResult === '패배' ? 'lose' : 'draw';
+          return `
+            <div class="history-item">
+              <div class="history-item__meta">
+                <div class="history-item__top">
+                  <span class="badge badge-primary">${MODE_META[item.mode]?.name || item.mode}</span>
+                  <span class="badge badge-secondary">${DIFFICULTY_META[item.difficulty]?.name || item.difficulty}</span>
+                  <span class="history-item__date">${item.date}</span>
+                </div>
+                <div class="history-item__scores">
+                  총 ${item.rounds}라운드 · ${item.wins}승 ${item.draws}무 ${item.losses}패
+                </div>
+              </div>
+              <div class="history-item__right">
+                <span class="result-chip result-chip--${resClass}">${item.finalResult}</span>
+                <button type="button" class="btn btn-outline btn-xs" data-delete-history="${item.id}">삭제</button>
+              </div>
+            </div>
+          `;
+        }).join('');
+      }
+
+      return { recordModePlayed, recordRound, recordMatchComplete, renderDashboard, renderHistory };
+    })();
+
+    /* =========================================================================
+       9. GameEngine — 게임 상태 머신 (6개 모드, 카운트다운, 확정 잠금)
+    ========================================================================= */
+    const GameEngine = (() => {
+      let state = null;
+      let phaseTimer = null;
+      let lockWaitInterval = null;
+      let practiceDone = { rock: false, scissors: false, paper: false };
+
+      function clearTimers() {
+        if (phaseTimer) { clearTimeout(phaseTimer); phaseTimer = null; }
+        if (lockWaitInterval) { clearInterval(lockWaitInterval); lockWaitInterval = null; }
+      }
+
+      function judge(player, computer) {
+        if (player === computer) return 'draw';
+        if (
+          (player === 'rock' && computer === 'scissors') ||
+          (player === 'scissors' && computer === 'paper') ||
+          (player === 'paper' && computer === 'rock')
+        ) return 'win';
+        return 'lose';
+      }
+
+      function getDetailText(player, computer, outcome) {
+        const p = GESTURES[player].name;
+        const c = GESTURES[computer].name;
+        if (outcome === 'draw') return `서로 ${p}를 내어 무승부입니다!`;
+        if (outcome === 'win') return `${p}가 ${c}를 이겼습니다!`;
+        return `컴퓨터의 ${c}에 아쉽게 패배했습니다.`;
+      }
+
+      function updateScoreboardUI() {
+        if (!state) return;
+        $('hud-current-round').textContent = state.currentRound;
+
+        let remainingText = '∞';
+        if (state.mode === 'normal' || state.mode === 'bo3' || state.mode === 'bo5') {
+          remainingText = Math.max(0, state.maxRounds - state.roundsCompleted);
+        }
+        $('hud-remaining-rounds').textContent = remainingText;
+
+        $('score-player-wins').textContent = state.playerWins;
+        $('score-draws').textContent = state.draws;
+        $('score-computer-wins').textContent = state.computerWins;
+        $('score-current-streak').textContent = state.mode === 'streak'
+          ? state.matchStreak
+          : AppStore.getStats().currentStreak;
+        $('score-best-streak').textContent = AppStore.getStats().bestStreak;
+      }
+
+      function resetChoiceCards() {
+        const pCard = $('player-choice-card');
+        const cCard = $('computer-choice-card');
+        pCard.className = 'choice-card';
+        cCard.className = 'choice-card';
+        $('player-choice-icon').textContent = '❔';
+        $('player-choice-label').textContent = '손 모양 대기';
+        $('computer-choice-icon').textContent = '🤖';
+        $('computer-choice-label').textContent = '준비 중';
+        $('round-result-banner').classList.add('hidden');
+        $('ai-strategy-reveal').classList.add('hidden');
+      }
+
+      function startSession({ mode, difficulty, totalRounds }) {
+        clearTimers();
+        StatsManager.recordModePlayed(mode);
+
+        const isPractice = mode === 'practice';
+        let maxRounds = totalRounds || 3;
+        let winTarget = null;
+        if (mode === 'bo3') { maxRounds = 3; winTarget = 2; }
+        else if (mode === 'bo5') { maxRounds = 5; winTarget = 3; }
+        else if (mode === 'infinite' || mode === 'streak') { maxRounds = Infinity; }
+
+        state = {
+          mode,
+          difficulty,
+          maxRounds,
+          winTarget,
+          currentRound: 1,
+          roundsCompleted: 0,
+          playerWins: 0,
+          computerWins: 0,
+          draws: 0,
+          matchStreak: 0,
+          matchBestStreak: 0,
+          phase: 'idle', // idle | countdown | locking | resolved | finished
+          lockedPlayerChoice: null,
+          pendingAI: null,
+          roundHistory: []
+        };
+
+        $('hud-mode-badge').textContent = MODE_META[mode].badge;
+        $('hud-difficulty-badge').textContent = isPractice ? '자유 연습' : `난이도: ${DIFFICULTY_META[difficulty].name}`;
+        $('hud-round-info').classList.toggle('hidden', isPractice);
+        $('scoreboard-bar').classList.toggle('hidden', isPractice);
+        $('vs-battle-area').classList.toggle('hidden', isPractice);
+        $('practice-area').classList.toggle('hidden', !isPractice);
+        $('countdown-overlay').classList.add('hidden');
+
+        if (isPractice) {
+          resetPracticeChecklist();
+        } else {
+          resetChoiceCards();
+          updateScoreboardUI();
+          $('btn-start-round').classList.remove('hidden');
+          $('btn-next-round').classList.add('hidden');
+          $('btn-finish-match').classList.add('hidden');
+          $('round-phase-message').textContent = difficulty === 'very-easy'
+            ? '💡 손바닥을 카메라에 정면으로 보여 주고 "라운드 시작"을 눌러 보세요!'
+            : '준비되면 "라운드 시작" 버튼을 눌러 카운트다운을 시작하세요!';
+          SoundEngine.playStart();
+        }
+      }
+
+      function resetPracticeChecklist() {
+        practiceDone = { rock: false, scissors: false, paper: false };
+        ['rock', 'scissors', 'paper'].forEach((g) => {
+          const el = $(`practice-check-${g}`);
+          el.classList.remove('done');
+          el.querySelector('.practice-check-item__status').textContent = '미완료';
+        });
+      }
+
+      function showCountdownStep(text, isFinal = false) {
+        const overlay = $('countdown-overlay');
+        const label = $('countdown-text');
+        overlay.classList.remove('hidden');
+        label.textContent = text;
+        EffectsEngine.animateElement(label, 'countdown', 'anim-countdown', 420);
+        SoundEngine.playCountdown(isFinal);
+      }
+
+      function startRound() {
+        if (!state || state.mode === 'practice') return;
+        if (state.phase === 'countdown' || state.phase === 'locking') return;
+
+        clearTimers();
+        resetChoiceCards();
+        state.phase = 'countdown';
+        state.lockedPlayerChoice = null;
+
+        // 공정성 핵심: 카운트다운 시작 시점에 컴퓨터의 선택을 미리 결정하여 잠금!
+        state.pendingAI = ComputerAI.decide(state.difficulty, state.roundHistory);
+
+        $('btn-start-round').classList.add('hidden');
+        $('btn-next-round').classList.add('hidden');
+        $('computer-choice-icon').textContent = '🤔';
+        $('computer-choice-label').textContent = '선택 잠금 완료';
+        $('round-phase-message').textContent = '카운트다운 중 손 모양을 자유롭게 바꿀 수 있습니다!';
+
+        const steps = [
+          { text: '준비!', delay: 0, final: false },
+          { text: '3', delay: 750, final: false },
+          { text: '2', delay: 1500, final: false },
+          { text: '1', delay: 2250, final: false }
+        ];
+
+        steps.forEach((step) => {
+          phaseTimer = setTimeout(() => {
+            if (!state || state.phase !== 'countdown') return;
+            showCountdownStep(step.text, step.final);
+          }, step.delay);
+        });
+
+        // 3초 시점: 입력 확정 단계 진입
+        phaseTimer = setTimeout(() => {
+          if (!state || state.phase !== 'countdown') return;
+          enterLockPhase();
+        }, 3000);
+      }
+
+      function enterLockPhase() {
+        state.phase = 'locking';
+        showCountdownStep('확정!', true);
+        $('round-phase-message').textContent = '손 모양을 잠시 유지하면 입력이 확정됩니다!';
+
+        const lockStartedAt = performance.now();
+        lockWaitInterval = setInterval(() => {
+          if (!state || state.phase !== 'locking') {
+            clearInterval(lockWaitInterval);
+            return;
+          }
+          const hand = CameraManager.getLastHandState();
+          // 안정화 완료된 손 모양이면 즉시 확정
+          if (hand.detected && hand.gesture !== 'unknown' && hand.isStable) {
+            lockPlayerChoice(hand.gesture);
+            return;
+          }
+          // 2.2초가 지났는데 인식은 되었지만 살짝 흔들린 경우 신뢰도 높으면 확정
+          if (performance.now() - lockStartedAt > 2200 && hand.detected && hand.gesture !== 'unknown' && hand.confidence >= 0.62) {
+            lockPlayerChoice(hand.gesture);
+            return;
+          }
+          // 6초 동안 손 미인식 시 안내
+          if (performance.now() - lockStartedAt > 6000) {
+            clearInterval(lockWaitInterval);
+            $('countdown-overlay').classList.add('hidden');
+            state.phase = 'idle';
+            $('btn-start-round').classList.remove('hidden');
+            $('round-phase-message').textContent = '손이 인식되지 않아 라운드가 취소되었습니다. 손을 화면에 보여 준 뒤 다시 시작해 주세요.';
+            AppUI.showToast('카메라 안에서 손을 정면으로 보여 주세요.', 'warning');
+          }
+        }, 70);
+      }
+
+      function lockPlayerChoice(gestureId) {
+        if (!state || (state.phase !== 'locking' && state.phase !== 'countdown')) return;
+        clearTimers();
+        state.phase = 'resolved';
+        state.lockedPlayerChoice = gestureId;
+        $('countdown-overlay').classList.add('hidden');
+
+        // 사용자 선택 표시
+        const pGest = GESTURES[gestureId];
+        const pCard = $('player-choice-card');
+        $('player-choice-icon').textContent = pGest.icon;
+        $('player-choice-label').textContent = pGest.name;
+        EffectsEngine.animateElement(pCard, 'reveal', 'anim-reveal', 450);
+
+        // 짧은 연출 후 컴퓨터 선택 공개 및 승패 판정
+        phaseTimer = setTimeout(() => {
+          if (!state) return;
+          revealAndResolve();
+        }, 380);
+      }
+
+      function revealAndResolve() {
+        const player = state.lockedPlayerChoice;
+        const ai = state.pendingAI;
+        const computer = ai.choice;
+        const outcome = judge(player, computer);
+
+        const cGest = GESTURES[computer];
+        const pCard = $('player-choice-card');
+        const cCard = $('computer-choice-card');
+        $('computer-choice-icon').textContent = cGest.icon;
+        $('computer-choice-label').textContent = cGest.name;
+        EffectsEngine.animateElement(cCard, 'reveal', 'anim-reveal', 450);
+
+        state.roundsCompleted++;
+        state.roundHistory.push({ player, computer, outcome, strategy: ai.strategyName, reason: ai.reason });
+
+        if (outcome === 'win') {
+          state.playerWins++;
+          state.matchStreak++;
+          if (state.matchStreak > state.matchBestStreak) state.matchBestStreak = state.matchStreak;
+        } else if (outcome === 'lose') {
+          state.computerWins++;
+          state.matchStreak = 0;
+        } else {
+          state.draws++;
+        }
+
+        StatsManager.recordRound(player, outcome);
+        updateScoreboardUI();
+
+        // 결과 배너 및 시각/청각 효과
+        const banner = $('round-result-banner');
+        banner.className = `round-result-banner result-${outcome}`;
+        banner.classList.remove('hidden');
+
+        const fx = AppStore.getSettings().effects;
+        if (outcome === 'win') {
+          $('round-result-title').textContent = '🎉 승리!';
+          if (fx.highlight) { pCard.classList.add('winner-highlight'); cCard.classList.add('loser-dim'); }
+          EffectsEngine.animateElement(banner, 'win', 'anim-win', 650);
+          EffectsEngine.burst('win');
+          SoundEngine.playWin();
+        } else if (outcome === 'lose') {
+          $('round-result-title').textContent = '💥 패배...';
+          if (fx.highlight) { cCard.classList.add('winner-highlight'); pCard.classList.add('loser-dim'); }
+          EffectsEngine.animateElement(banner, 'lose', 'anim-lose', 500);
+          EffectsEngine.shakeScreen();
+          EffectsEngine.burst('lose');
+          SoundEngine.playLose();
+        } else {
+          $('round-result-title').textContent = '🤝 무승부!';
+          if (fx.highlight) { pCard.classList.add('draw-highlight'); cCard.classList.add('draw-highlight'); }
+          EffectsEngine.animateElement(banner, 'draw', 'anim-draw', 520);
+          EffectsEngine.burst('draw');
+          SoundEngine.playDraw();
+        }
+        $('round-result-detail').textContent = getDetailText(player, computer, outcome);
+
+        // AI 선택 방식 공개
+        $('ai-strategy-reveal').classList.remove('hidden');
+        $('ai-strategy-text').textContent = `[${ai.strategyName}] ${ai.reason}`;
+
+        // 경기 종료 조건 검사
+        const matchOver = checkMatchOver(outcome);
+        if (matchOver) {
+          state.phase = 'finished';
+          $('round-phase-message').textContent = '경기가 종료되었습니다! 최종 결과를 확인해 보세요.';
+          $('btn-finish-match').classList.remove('hidden');
+          phaseTimer = setTimeout(() => finishMatch(), 1100);
+        } else {
+          $('round-phase-message').textContent = '다음 라운드 버튼을 눌러 승부를 이어가세요!';
+          $('btn-next-round').classList.remove('hidden');
+          if (state.mode === 'infinite' || state.mode === 'streak') {
+            $('btn-finish-match').classList.remove('hidden');
+          }
+        }
+      }
+
+      function checkMatchOver(lastOutcome) {
+        if (state.mode === 'bo3' || state.mode === 'bo5') {
+          if (state.playerWins >= state.winTarget || state.computerWins >= state.winTarget) return true;
+          if (state.roundsCompleted >= state.maxRounds) return true;
+        }
+        if (state.mode === 'normal' && state.roundsCompleted >= state.maxRounds) {
+          return true;
+        }
+        if (state.mode === 'streak' && lastOutcome === 'lose') {
+          return true;
+        }
+        return false;
+      }
+
+      function nextRound() {
+        if (!state || state.phase === 'finished') return;
+        state.currentRound++;
+        updateScoreboardUI();
+        startRound();
+      }
+
+      function finishMatch() {
+        if (!state || state.mode === 'practice') return;
+        clearTimers();
+        if (state.roundsCompleted === 0) {
+          AppUI.goHome();
+          return;
+        }
+
+        let finalResult = '무승부';
+        let icon = '🤝';
+        let headline = '치열한 무승부!';
+        if (state.mode === 'streak') {
+          finalResult = `${state.matchBestStreak}연승 기록`;
+          icon = state.matchBestStreak >= 3 ? '🔥' : '🎯';
+          headline = `연승 도전 종료! (최고 ${state.matchBestStreak}연승)`;
+        } else if (state.playerWins > state.computerWins) {
+          finalResult = '승리';
+          icon = '🏆';
+          headline = '최종 승리!';
+        } else if (state.computerWins > state.playerWins) {
+          finalResult = '패배';
+          icon = '🤖';
+          headline = '컴퓨터 승리!';
+        }
+
+        StatsManager.recordMatchComplete({
+          mode: state.mode,
+          difficulty: state.difficulty,
+          rounds: state.roundsCompleted,
+          wins: state.playerWins,
+          losses: state.computerWins,
+          draws: state.draws,
+          finalResult
+        });
+
+        // AI 전략 요약 리포트 생성
+        const stratCounts = {};
+        state.roundHistory.forEach((r) => {
+          stratCounts[r.strategy] = (stratCounts[r.strategy] || 0) + 1;
+        });
+        const summaryStrats = Object.entries(stratCounts)
+          .map(([k, v]) => `${k}(${v}회)`)
+          .join(', ');
+
+        $('summary-result-icon').textContent = icon;
+        $('summary-result-headline').textContent = headline;
+        $('summary-mode-meta').textContent = `${MODE_META[state.mode].name} · 난이도 ${DIFFICULTY_META[state.difficulty].name} · 총 ${state.roundsCompleted}라운드`;
+        $('summary-wins').textContent = state.playerWins;
+        $('summary-draws').textContent = state.draws;
+        $('summary-losses').textContent = state.computerWins;
+        $('summary-streak').textContent = state.matchBestStreak;
+        $('summary-ai-report-text').textContent =
+          `이번 경기에서 컴퓨터는 [${DIFFICULTY_META[state.difficulty].name}] 난이도로 ${summaryStrats} 방식을 사용했습니다. 모든 선택은 카운트다운 시작 시점에 미리 확정되어 공정하게 진행되었습니다.`;
+
+        $('modal-match-summary').classList.remove('hidden');
+      }
+
+      function onHandUpdate(hand) {
+        // 인식 패널 UI 갱신 (변경 시에만 DOM 텍스트 최소화 업데이트)
+        const badge = $('hand-detect-status');
+        const handTag = $('handedness-badge');
+        const gIcon = $('detected-gesture-icon');
+        const gName = $('detected-gesture-name');
+
+        if (!hand.detected) {
+          badge.className = 'detect-badge';
+          badge.textContent = '손을 카메라 화면 안에 보여 주세요';
+          handTag.classList.add('hidden');
+          gIcon.textContent = '❔';
+          gName.textContent = '미인식';
+          $('confidence-value').textContent = '0%';
+          $('confidence-bar').style.width = '0%';
+          $('stability-text').textContent = '대기';
+          $('stability-bar').style.width = '0%';
+        } else {
+          handTag.classList.remove('hidden');
+          handTag.textContent = hand.handedness;
+          const confPct = Math.round(hand.confidence * 100);
+          const stabPct = Math.round(hand.stabilityProgress * 100);
+          $('confidence-value').textContent = `${confPct}%`;
+          $('confidence-bar').style.width = `${confPct}%`;
+          $('stability-bar').style.width = `${stabPct}%`;
+
+          if (hand.gesture === 'unknown') {
+            badge.className = 'detect-badge detect-badge--warn';
+            badge.textContent = '손 모양을 바위 · 가위 · 보로 정확히 만들어 주세요';
+            gIcon.textContent = '❓';
+            gName.textContent = '모양 불명확';
+            $('stability-text').textContent = '미인식';
+          } else {
+            const g = GESTURES[hand.gesture];
+            gIcon.textContent = g.icon;
+            gName.textContent = g.name;
+            if (hand.isStable) {
+              badge.className = 'detect-badge detect-badge--ok';
+              badge.textContent = `${g.icon} ${g.name} 인식 확정 준비 완료!`;
+              $('stability-text').textContent = '확정 가능';
+            } else {
+              badge.className = 'detect-badge';
+              badge.textContent = `${g.icon} ${g.name} 유지 중...`;
+              $('stability-text').textContent = `${stabPct}%`;
+            }
+          }
+        }
+
+        // 카운트다운 중 실시간 미리보기 (확정 전까지만)
+        if (state && state.mode !== 'practice' && (state.phase === 'countdown' || state.phase === 'locking')) {
+          if (hand.detected && hand.gesture !== 'unknown') {
+            $('player-choice-icon').textContent = GESTURES[hand.gesture].icon;
+            $('player-choice-label').textContent = `${GESTURES[hand.gesture].name} (조정 중)`;
+          } else {
+            $('player-choice-icon').textContent = '❔';
+            $('player-choice-label').textContent = '손을 보여 주세요';
+          }
+        }
+
+        // 연습 모드 실시간 피드백 및 체크리스트 갱신
+        if (state && state.mode === 'practice') {
+          if (!hand.detected) {
+            $('practice-live-icon').textContent = '❔';
+            $('practice-live-label').textContent = '손을 카메라에 보여 주세요';
+            $('practice-feedback-text').textContent = '카메라 화면 안에 손 전체가 들어오도록 위치를 맞춰 주세요.';
+          } else if (hand.gesture === 'unknown') {
+            $('practice-live-icon').textContent = '❓';
+            $('practice-live-label').textContent = '알 수 없는 손 모양';
+            $('practice-feedback-text').textContent = '손가락을 확실히 접거나 펼쳐서 바위, 가위, 보 중 하나를 만들어 주세요.';
+          } else {
+            const g = GESTURES[hand.gesture];
+            $('practice-live-icon').textContent = g.icon;
+            $('practice-live-label').textContent = `${g.name} (${hand.handedness})`;
+            if (hand.isStable) {
+              $('practice-feedback-text').textContent = `완벽합니다! '${g.name}' 모양이 안정적으로 인식되었습니다.`;
+              if (!practiceDone[hand.gesture]) {
+                practiceDone[hand.gesture] = true;
+                const item = $(`practice-check-${hand.gesture}`);
+                item.classList.add('done');
+                item.querySelector('.practice-check-item__status').textContent = '✅ 성공';
+                SoundEngine.playWin();
+                EffectsEngine.burst('win');
+              }
+            } else {
+              $('practice-feedback-text').textContent = `'${g.name}' 인식 중... 잠시 그대로 유지해 주세요.`;
+            }
+          }
+        }
+      }
+
+      function handleManualGesture(gestureId) {
+        if (!state || state.mode === 'practice') return;
+        if (state.phase === 'idle') {
+          startRound();
+          setTimeout(() => lockPlayerChoice(gestureId), 900);
+        } else if (state.phase === 'countdown' || state.phase === 'locking') {
+          lockPlayerChoice(gestureId);
+        }
+      }
+
+      function getCurrentConfig() {
+        return state ? { mode: state.mode, difficulty: state.difficulty, totalRounds: state.maxRounds } : null;
+      }
+
+      return {
+        startSession,
+        startRound,
+        nextRound,
+        finishMatch,
+        onHandUpdate,
+        resetPracticeChecklist,
+        handleManualGesture,
+        clearTimers,
+        getCurrentConfig
+      };
+    })();
+
+    /* =========================================================================
+       10. AppUI — 화면 전환, 모달, 설정 바인딩, 이벤트 초기화
+    ========================================================================= */
+    const AppUI = (() => {
+      let currentScreen = 'start';
+      let previousScreen = 'start';
+      let selectedModalMode = 'normal';
+      let selectedModalDifficulty = 'normal';
+      let confirmResolver = null;
+
+      function showToast(msg, type = 'info') {
+        const container = $('toast-container');
+        const el = document.createElement('div');
+        el.className = `toast ${type !== 'info' ? `toast--${type}` : ''}`;
+        el.textContent = msg;
+        container.appendChild(el);
+        setTimeout(() => {
+          el.style.opacity = '0';
+          el.style.transition = 'opacity 0.25s';
+          setTimeout(() => el.remove(), 260);
+        }, 2800);
+      }
+
+      function showConfirm(title, message) {
+        return new Promise((resolve) => {
+          confirmResolver = resolve;
+          $('confirm-title').textContent = title;
+          $('confirm-message').textContent = message;
+          $('modal-confirm').classList.remove('hidden');
+        });
+      }
+
+      function resolveConfirm(answer) {
+        $('modal-confirm').classList.add('hidden');
+        if (confirmResolver) {
+          confirmResolver(answer);
+          confirmResolver = null;
+        }
+      }
+
+      function showScreen(screenName) {
+        previousScreen = currentScreen;
+        currentScreen = screenName;
+
+        ['start', 'game', 'records', 'settings'].forEach((name) => {
+          $(`screen-${name}`).classList.toggle('hidden', name !== screenName);
+        });
+
+        // 카메라를 사용하지 않는 화면에서는 스트림 즉시 종료 (성능 및 개인정보 보호)
+        if (screenName !== 'game') {
+          GameEngine.clearTimers();
+          CameraManager.stop();
+        }
+
+        if (screenName === 'start') {
+          updateStartSummary();
+        } else if (screenName === 'records') {
+          StatsManager.renderDashboard();
+          StatsManager.renderHistory();
+          AchievementManager.render();
+        } else if (screenName === 'settings') {
+          syncSettingsToForm();
+          CameraManager.refreshDeviceList();
+        }
+      }
+
+      function goHome() {
+        $('modal-match-summary').classList.add('hidden');
+        showScreen('start');
+      }
+
+      function updateStartSummary() {
+        const s = AppStore.getStats();
+        const achCount = Object.keys(AppStore.getAchievements()).length;
+        $('start-total-wins').textContent = s.totalWins;
+        $('start-best-streak').textContent = s.bestStreak;
+        $('start-achievement-count').textContent = `${achCount} / ${ACHIEVEMENT_DEFS.length}`;
+      }
+
+      function openModeModal() {
+        const g = AppStore.getSettings().game;
+        selectedModalMode = g.defaultMode;
+        selectedModalDifficulty = g.defaultDifficulty;
+        $('input-normal-rounds').value = g.defaultRounds;
+        syncModeModalSelection();
+        $('modal-mode-select').classList.remove('hidden');
+      }
+
+      function syncModeModalSelection() {
+        document.querySelectorAll('#mode-select-grid .mode-option').forEach((btn) => {
+          btn.classList.toggle('active', btn.dataset.mode === selectedModalMode);
+        });
+        $('modal-normal-rounds-row').classList.toggle('hidden', selectedModalMode !== 'normal');
+
+        document.querySelectorAll('#difficulty-select-row .diff-option').forEach((btn) => {
+          btn.classList.toggle('active', btn.dataset.difficulty === selectedModalDifficulty);
+        });
+        $('modal-difficulty-desc').textContent = DIFFICULTY_META[selectedModalDifficulty].desc;
+      }
+
+      async function launchGame(config) {
+        $('modal-mode-select').classList.add('hidden');
+        $('modal-match-summary').classList.add('hidden');
+        showScreen('game');
+        CameraManager.syncVisualPrefs();
+        GameEngine.startSession(config);
+
+        if (AppStore.getSettings().camera.autoEnable) {
+          await CameraManager.start();
+        }
+      }
+
+      function syncSettingsToForm() {
+        const s = AppStore.getSettings();
+        $('setting-default-mode').value = s.game.defaultMode;
+        $('setting-default-rounds').value = s.game.defaultRounds;
+        $('setting-default-difficulty').value = s.game.defaultDifficulty;
+
+        $('setting-camera-enabled').checked = s.camera.autoEnable;
+        $('setting-camera-device').value = s.camera.deviceId;
+        $('setting-camera-mirror').checked = s.camera.mirror;
+        $('setting-camera-resolution').value = s.camera.resolution;
+        $('setting-sensitivity').value = s.camera.sensitivity;
+        $('setting-stabilization-time').value = s.camera.stabilizationTime;
+        $('stabilization-time-value').textContent = s.camera.stabilizationTime;
+        $('setting-show-landmarks').checked = s.camera.showLandmarks;
+        $('setting-show-status').checked = s.camera.showStatusPanel;
+        $('setting-camera-size').value = s.camera.size;
+
+        $('setting-effect-intensity').value = s.effects.intensity;
+        ['win', 'lose', 'draw', 'shake', 'particles', 'reveal', 'countdown', 'highlight'].forEach((k) => {
+          $(`setting-fx-${k}`).checked = s.effects[k];
+        });
+
+        ['master', 'bgm', 'start', 'countdown', 'win', 'lose', 'draw', 'button'].forEach((k) => {
+          $(`setting-vol-${k}`).value = s.sound[k];
+          $(`vol-${k}-value`).textContent = s.sound[k];
+        });
+
+        $('btn-quick-mute').textContent = s.sound.muted ? '🔇' : '🔊';
+      }
+
+      function bindSettingsEvents() {
+        const s = () => AppStore.getSettings();
+
+        $('setting-default-mode').addEventListener('change', (e) => { s().game.defaultMode = e.target.value; });
+        $('setting-default-rounds').addEventListener('change', (e) => {
+          s().game.defaultRounds = Math.max(1, Math.min(50, Number(e.target.value) || 3));
+          e.target.value = s().game.defaultRounds;
+        });
+        $('setting-default-difficulty').addEventListener('change', (e) => { s().game.defaultDifficulty = e.target.value; });
+
+        $('setting-camera-enabled').addEventListener('change', (e) => { s().camera.autoEnable = e.target.checked; });
+        $('setting-camera-device').addEventListener('change', (e) => { s().camera.deviceId = e.target.value; });
+        $('setting-camera-mirror').addEventListener('change', (e) => {
+          s().camera.mirror = e.target.checked;
+          CameraManager.syncVisualPrefs();
+        });
+        $('setting-camera-resolution').addEventListener('change', (e) => { s().camera.resolution = e.target.value; });
+        $('setting-sensitivity').addEventListener('change', (e) => {
+          s().camera.sensitivity = e.target.value;
+          CameraManager.applySensitivity();
+        });
+        $('setting-stabilization-time').addEventListener('input', (e) => {
+          s().camera.stabilizationTime = Number(e.target.value);
+          $('stabilization-time-value').textContent = e.target.value;
+        });
+        $('setting-show-landmarks').addEventListener('change', (e) => {
+          s().camera.showLandmarks = e.target.checked;
+          CameraManager.syncVisualPrefs();
+        });
+        $('setting-show-status').addEventListener('change', (e) => {
+          s().camera.showStatusPanel = e.target.checked;
+          CameraManager.syncVisualPrefs();
+        });
+        $('setting-camera-size').addEventListener('change', (e) => {
+          s().camera.size = e.target.value;
+          CameraManager.syncVisualPrefs();
+        });
+
+        $('btn-refresh-cameras').addEventListener('click', () => {
+          SoundEngine.playButton();
+          CameraManager.refreshDeviceList();
+          showToast('카메라 장치 목록을 새로고침했습니다.', 'success');
+        });
+
+        $('setting-effect-intensity').addEventListener('change', (e) => {
+          s().effects.intensity = e.target.value;
+          EffectsEngine.syncCssScale();
+        });
+        ['win', 'lose', 'draw', 'shake', 'particles', 'reveal', 'countdown', 'highlight'].forEach((k) => {
+          $(`setting-fx-${k}`).addEventListener('change', (e) => { s().effects[k] = e.target.checked; });
+        });
+
+        ['master', 'bgm', 'start', 'countdown', 'win', 'lose', 'draw', 'button'].forEach((k) => {
+          $(`setting-vol-${k}`).addEventListener('input', (e) => {
+            s().sound[k] = Number(e.target.value);
+            $(`vol-${k}-value`).textContent = e.target.value;
+          });
+        });
+
+        $('btn-test-sound').addEventListener('click', () => SoundEngine.playWin());
+        $('btn-toggle-bgm-preview').addEventListener('click', () => {
+          if (SoundEngine.isBgmPlaying()) {
+            SoundEngine.stopBgm();
+            showToast('배경음악이 꺼졌습니다.');
+          } else {
+            SoundEngine.startBgm();
+            showToast('배경음악이 켜졌습니다.', 'success');
+          }
+        });
+
+        // 데이터 초기화 버튼
+        $('btn-reset-history').addEventListener('click', async () => {
+          SoundEngine.playButton();
+          if (await showConfirm('기록 초기화', '저장된 모든 게임 기록과 통계를 삭제할까요?')) {
+            AppStore.resetStatsAndHistory();
+            StatsManager.renderDashboard();
+            StatsManager.renderHistory();
+            updateStartSummary();
+            showToast('게임 기록과 통계가 초기화되었습니다.', 'success');
+          }
+        });
+
+        $('btn-reset-achievements').addEventListener('click', async () => {
+          SoundEngine.playButton();
+          if (await showConfirm('업적 초기화', '달성한 모든 업적을 초기화할까요?')) {
+            AppStore.resetAchievements();
+            AchievementManager.render();
+            updateStartSummary();
+            showToast('업적이 초기화되었습니다.', 'success');
+          }
+        });
+
+        $('btn-reset-settings').addEventListener('click', async () => {
+          SoundEngine.playButton();
+          if (await showConfirm('설정 초기화', '모든 설정을 기본값으로 복원할까요?')) {
+            AppStore.resetSettings();
+            syncSettingsToForm();
+            EffectsEngine.syncCssScale();
+            CameraManager.syncVisualPrefs();
+            showToast('설정이 기본값으로 초기화되었습니다.', 'success');
+          }
+        });
+      }
+
+      function bindEvents() {
+        // 시작 화면 버튼
+        $('btn-start-game').addEventListener('click', () => { SoundEngine.playButton(); openModeModal(); });
+        $('btn-practice-mode').addEventListener('click', () => {
+          SoundEngine.playButton();
+          launchGame({ mode: 'practice', difficulty: 'normal', totalRounds: 0 });
+        });
+        $('btn-open-records').addEventListener('click', () => { SoundEngine.playButton(); showScreen('records'); });
+        $('btn-open-settings').addEventListener('click', () => { SoundEngine.playButton(); showScreen('settings'); });
+        $('btn-open-guide').addEventListener('click', () => { SoundEngine.playButton(); $('modal-guide').classList.remove('hidden'); });
+
+        // 게임 화면 HUD 및 컨트롤
+        $('btn-exit-game').addEventListener('click', () => { SoundEngine.playButton(); goHome(); });
+        $('btn-quick-mute').addEventListener('click', () => {
+          const snd = AppStore.getSettings().sound;
+          snd.muted = !snd.muted;
+          $('btn-quick-mute').textContent = snd.muted ? '🔇' : '🔊';
+          showToast(snd.muted ? '사운드 음소거' : '사운드 켜짐');
+        });
+        $('btn-quick-settings').addEventListener('click', () => { SoundEngine.playButton(); showScreen('settings'); });
+
+        $('btn-toggle-camera').addEventListener('click', async () => {
+          SoundEngine.playButton();
+          if (CameraManager.isRunning()) CameraManager.stop();
+          else await CameraManager.start();
+        });
+        $('btn-toggle-mirror').addEventListener('click', () => {
+          SoundEngine.playButton();
+          const c = AppStore.getSettings().camera;
+          c.mirror = !c.mirror;
+          CameraManager.syncVisualPrefs();
+        });
+        $('btn-toggle-landmarks').addEventListener('click', () => {
+          SoundEngine.playButton();
+          const c = AppStore.getSettings().camera;
+          c.showLandmarks = !c.showLandmarks;
+          CameraManager.syncVisualPrefs();
+        });
+
+        $('btn-retry-camera').addEventListener('click', () => { SoundEngine.playButton(); CameraManager.start(); });
+        $('btn-error-settings').addEventListener('click', () => { SoundEngine.playButton(); showScreen('settings'); });
+        $('btn-loading-cancel').addEventListener('click', () => {
+          $('loading-overlay').classList.add('hidden');
+          goHome();
+        });
+
+        $('btn-start-round').addEventListener('click', () => { SoundEngine.playButton(); GameEngine.startRound(); });
+        $('btn-next-round').addEventListener('click', () => { SoundEngine.playButton(); GameEngine.nextRound(); });
+        $('btn-finish-match').addEventListener('click', () => { SoundEngine.playButton(); GameEngine.finishMatch(); });
+
+        document.querySelectorAll('[data-manual-gesture]').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            SoundEngine.playButton();
+            GameEngine.handleManualGesture(btn.dataset.manualGesture);
+          });
+        });
+
+        $('btn-practice-reset').addEventListener('click', () => {
+          SoundEngine.playButton();
+          GameEngine.resetPracticeChecklist();
+          showToast('연습 체크리스트를 초기화했습니다.');
+        });
+        $('btn-practice-to-game').addEventListener('click', () => { SoundEngine.playButton(); openModeModal(); });
+
+        // 모드 선택 모달
+        document.querySelectorAll('#mode-select-grid .mode-option').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            SoundEngine.playButton();
+            selectedModalMode = btn.dataset.mode;
+            syncModeModalSelection();
+          });
+        });
+        document.querySelectorAll('#difficulty-select-row .diff-option').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            SoundEngine.playButton();
+            selectedModalDifficulty = btn.dataset.difficulty;
+            syncModeModalSelection();
+          });
+        });
+        $('btn-confirm-start-game').addEventListener('click', () => {
+          SoundEngine.playButton();
+          const totalRounds = Math.max(1, Math.min(50, Number($('input-normal-rounds').value) || 3));
+          launchGame({ mode: selectedModalMode, difficulty: selectedModalDifficulty, totalRounds });
+        });
+
+        // 경기 결과 모달
+        $('btn-summary-home').addEventListener('click', () => { SoundEngine.playButton(); goHome(); });
+        $('btn-summary-replay').addEventListener('click', () => {
+          SoundEngine.playButton();
+          const cfg = GameEngine.getCurrentConfig();
+          if (cfg) launchGame(cfg);
+          else openModeModal();
+        });
+
+        // 서브 화면 뒤로가기 & 탭 전환
+        $('btn-records-back').addEventListener('click', () => { SoundEngine.playButton(); showScreen('start'); });
+        $('btn-settings-back').addEventListener('click', () => {
+          SoundEngine.playButton();
+          if (previousScreen === 'game') {
+            const cfg = GameEngine.getCurrentConfig();
+            if (cfg) {
+              showScreen('game');
+              CameraManager.syncVisualPrefs();
+              if (AppStore.getSettings().camera.autoEnable) CameraManager.start();
+              return;
+            }
+          }
+          showScreen('start');
+        });
+
+        document.querySelectorAll('[data-records-tab]').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            SoundEngine.playButton();
+            const target = btn.dataset.recordsTab;
+            document.querySelectorAll('[data-records-tab]').forEach((b) => b.classList.toggle('active', b === btn));
+            ['stats', 'history', 'achievements'].forEach((panel) => {
+              $(`records-panel-${panel}`).classList.toggle('hidden', panel !== target);
+            });
+            if (target === 'stats') StatsManager.renderDashboard();
+            if (target === 'history') StatsManager.renderHistory();
+            if (target === 'achievements') AchievementManager.render();
+          });
+        });
+
+        document.querySelectorAll('[data-settings-tab]').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            SoundEngine.playButton();
+            const target = btn.dataset.settingsTab;
+            document.querySelectorAll('[data-settings-tab]').forEach((b) => b.classList.toggle('active', b === btn));
+            ['game', 'camera', 'effects', 'sound', 'data'].forEach((panel) => {
+              $(`settings-panel-${panel}`).classList.toggle('hidden', panel !== target);
+            });
+          });
+        });
+
+        // 기록 필터 및 삭제 위임
+        $('history-mode-filter').addEventListener('change', () => StatsManager.renderHistory());
+        $('history-list').addEventListener('click', (e) => {
+          const btn = e.target.closest('[data-delete-history]');
+          if (!btn) return;
+          SoundEngine.playButton();
+          AppStore.deleteHistoryItem(btn.dataset.deleteHistory);
+          StatsManager.renderHistory();
+          showToast('선택한 기록을 삭제했습니다.');
+        });
+        $('btn-clear-all-history').addEventListener('click', async () => {
+          SoundEngine.playButton();
+          if (await showConfirm('전체 기록 삭제', '저장된 모든 경기 기록과 통계를 초기화할까요?')) {
+            AppStore.resetStatsAndHistory();
+            StatsManager.renderDashboard();
+            StatsManager.renderHistory();
+            updateStartSummary();
+            showToast('전체 기록이 초기화되었습니다.', 'success');
+          }
+        });
+
+        // 모달 닫기 공통
+        document.querySelectorAll('[data-close-modal]').forEach((el) => {
+          el.addEventListener('click', () => {
+            SoundEngine.playButton();
+            $(el.dataset.closeModal).classList.add('hidden');
+          });
+        });
+
+        // 확인 모달 버튼
+        $('btn-confirm-cancel').addEventListener('click', () => resolveConfirm(false));
+        $('confirm-backdrop').addEventListener('click', () => resolveConfirm(false));
+        $('btn-confirm-ok').addEventListener('click', () => resolveConfirm(true));
+
+        // 페이지 이탈 시 카메라 스트림 정리
+        window.addEventListener('beforeunload', () => CameraManager.stop());
+
+        bindSettingsEvents();
+      }
+
+      function init() {
+        EffectsEngine.init();
+        CameraManager.setOnResult((hand) => GameEngine.onHandUpdate(hand));
+        bindEvents();
+        syncSettingsToForm();
+        CameraManager.syncVisualPrefs();
+        AchievementManager.render();
+        updateStartSummary();
+      }
+
+      return { init, showToast, goHome, updateStartSummary };
+    })();
+
+    // 페이지 로드 완료 후 앱 시작
+    window.onload = function () {
+      AppUI.init();
+    };
+  </script>
+</body>
+</html>
