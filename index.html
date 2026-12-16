@@ -40,6 +40,15 @@
   .loading { color: var(--muted); font-size: 14px; padding: 24px 0; }
   @media (max-width:850px) { .grid { grid-template-columns: repeat(4,minmax(0,1fr)); } }
   @media (max-width:600px) { .hero { padding: 42px 16px 34px; } .grid { grid-template-columns: repeat(2,minmax(0,1fr)); gap: 10px; } .slot { min-height: 118px; padding: 14px 12px; } .tabs { gap: 7px; } .tab { padding: 10px 14px; } }
+.hero { position: relative; }
+.hero-qr { position: absolute; top: 50%; right: 32px; transform: translateY(-50%); background: #fff; padding: 8px; border-radius: 8px; line-height: 0; }
+.hero-qr img { width: 130px; height: 130px; display: block; }
+.site-url { text-align: right; margin: 10px 0 0; font-size: 13px; }
+.site-url a { color: var(--muted); text-decoration: underline; }
+@media (max-width:1000px) {
+  .hero-qr { position: static; transform: none; display: inline-block; margin-top: 20px; }
+  .site-url { text-align: center; }
+}
 </style>
 </head>
 <body>
@@ -47,7 +56,13 @@
   <p class="eyebrow">HANGDO MIDDLE SCHOOL · VIBE CODING</p>
   <h1>항도중학교 바이브 코딩 작품 전시관</h1>
   <p>상상한 아이디어를 나만의 웹 작품으로 만들다</p>
+  <div class="hero-qr">
+    <img src="hangdo_exhibition_qr.png" alt="전시관 바로가기 QR코드">
+  </div>
 </header>
+  <div class="wrap">
+  <p class="site-url"><a href="https://jieun7371-pixel.github.io/hangdo-vibe-exhibition/">https://jieun7371-pixel.github.io/hangdo-vibe-exhibition/</a></p>
+</div>
 <main class="wrap">
   <section class="summary" aria-live="polite">
     <strong id="grade-heading">1학년 작품</strong>
