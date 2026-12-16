@@ -42,7 +42,7 @@
   @media (max-width:600px) { .hero { padding: 42px 16px 34px; } .grid { grid-template-columns: repeat(2,minmax(0,1fr)); gap: 10px; } .slot { min-height: 118px; padding: 14px 12px; } .tabs { gap: 7px; } .tab { padding: 10px 14px; } }
 .hero { position: relative; }
 .hero-qr { position: absolute; top: 50%; right: 32px; transform: translateY(-50%); background: #fff; padding: 8px; border-radius: 8px; line-height: 0; }
-.hero-qr img { width: 130px; height: 130px; display: block; }
+.hero-qr { position: absolute; top: 50%; right: calc((100% - min(1080px, 100% - 32px)) / 2); transform: translateY(-50%); background: #fff; padding: 8px; border-radius: 8px; line-height: 0; }
 .site-url { text-align: right; margin: 10px 0 0; font-size: 13px; }
 .site-url a { color: var(--muted); text-decoration: underline; }
 @media (max-width:1000px) {
