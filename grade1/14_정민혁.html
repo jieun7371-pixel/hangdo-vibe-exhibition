@@ -1,0 +1,748 @@
+<!-- ... existing code ... -->
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>화장실 안내 게임 (카메라 손가락 인식)</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- MediaPipe Hands 손가락 인식 라이브러리 -->
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils/camera_utils.js" crossorigin="anonymous"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands/hands.js" crossorigin="anonymous"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Jua&display=swap');
+
+        body {
+            font-family: 'Jua', sans-serif;
+            touch-action: none;
+            user-select: none;
+            -webkit-user-select: none;
+            overflow: hidden;
+            background-color: #0f172a;
+        }
+
+        /* 웹캠 배경 영상 (거울 모드 반전) */
+        #webcam-video {
+            position: fixed;
+            inset: 0;
+            width: 100vw;
+            height: 100vh;
+            object-fit: cover;
+            transform: scaleX(-1);
+            z-index: 0;
+            opacity: 0.45;
+        }
+
+        /* 화장실 문 애니메이션 및 스타일 */
+        .door-zone {
+            transition: transform 0.15s ease, filter 0.15s ease, box-shadow 0.15s ease;
+        }
+        .door-active {
+            transform: scale(1.08);
+            filter: brightness(1.2);
+            box-shadow: 0 0 40px rgba(255, 255, 255, 0.8);
+        }
+
+        /* 흔들림 및 팝업 애니메이션 */
+        @keyframes shake {
+            0%, 100% { transform: translateX(0); }
+            20%, 60% { transform: translateX(-10px); }
+            40%, 80% { transform: translateX(10px); }
+        }
+        .animate-shake {
+            animation: shake 0.35s ease-in-out;
+        }
+
+        @keyframes floatUp {
+            0% { opacity: 1; transform: translate(-50%, 0) scale(0.8); }
+            100% { opacity: 0; transform: translate(-50%, -60px) scale(1.2); }
+        }
+        .score-popup {
+            position: absolute;
+            top: 40%;
+            left: 50%;
+            font-size: 2rem;
+            font-weight: bold;
+            pointer-events: none;
+            z-index: 30;
+            animation: floatUp 0.7s ease-out forwards;
+        }
+
+        /* 손가락 따라다니는 점 스타일 */
+        #finger-dot {
+            position: fixed;
+            width: 44px;
+            height: 44px;
+            border-radius: 50%;
+            background: radial-gradient(circle, rgba(255,255,255,1) 0%, rgba(250,204,21,0.9) 55%, rgba(250,204,21,0) 100%);
+            box-shadow: 0 0 25px rgba(250, 204, 21, 1), 0 0 50px rgba(250, 204, 21, 0.6);
+            pointer-events: none;
+            transform: translate(-50%, -50%);
+            z-index: 50;
+            display: none;
+            transition: width 0.1s, height 0.1s;
+        }
+        #finger-dot.grabbing {
+            width: 56px;
+            height: 56px;
+            background: radial-gradient(circle, rgba(255,255,255,1) 0%, rgba(56,189,248,0.95) 55%, rgba(56,189,248,0) 100%);
+            box-shadow: 0 0 30px rgba(56, 189, 248, 1), 0 0 60px rgba(56, 189, 248, 0.8);
+        }
+    </style>
+</head>
+<body class="w-screen h-screen flex flex-col justify-between items-center relative text-white">
+
+    <!-- 카메라 영상 배경 -->
+    <video id="webcam-video" autoplay playsinline muted></video>
+    <!-- 화면 가독성을 위한 어두운 비네팅 오버레이 -->
+    <div class="fixed inset-0 bg-slate-900/40 pointer-events-none z-0"></div>
+
+    <!-- 카메라로 인식된 손가락(검지 끝)을 따라다니는 빛나는 점 -->
+    <div id="finger-dot"></div>
+
+    <!-- 상단 UI: 점수, 손 인식 상태 및 목숨 -->
+    <header class="w-full max-w-3xl px-4 sm:px-6 py-4 flex justify-between items-center z-20">
+        <div class="bg-slate-900/80 backdrop-blur-md px-5 py-2 rounded-2xl border border-slate-700 shadow-lg flex items-center gap-2">
+            <span class="text-slate-400 text-lg">점수</span>
+            <span id="score-display" class="text-3xl text-yellow-400 font-bold">0</span>
+        </div>
+
+        <!-- 손 인식 상태 배지 -->
+        <div id="hand-status" class="bg-slate-900/80 backdrop-blur-md px-4 py-1.5 rounded-full border border-slate-700 text-xs sm:text-sm text-amber-300 flex items-center gap-2 shadow-lg">
+            <span class="w-2.5 h-2.5 rounded-full bg-amber-400 animate-ping"></span>
+            <span>카메라 대기 중...</span>
+        </div>
+
+        <div id="lives-container" class="bg-slate-900/80 backdrop-blur-md px-4 py-2 rounded-2xl border border-slate-700 shadow-lg flex items-center gap-1.5 text-2xl">
+            <span class="heart transition-transform duration-300">❤️</span>
+            <span class="heart transition-transform duration-300">❤️</span>
+            <span class="heart transition-transform duration-300">❤️</span>
+        </div>
+    </header>
+
+    <!-- 메인 게임 영역 -->
+    <main id="game-area" class="w-full flex-1 flex items-center justify-between px-2 sm:px-8 relative overflow-hidden max-w-5xl z-10">
+        
+        <!-- 왼쪽: 남자 화장실 구역 -->
+        <div id="zone-male" class="door-zone w-28 sm:w-40 h-3/5 max-h-96 bg-gradient-to-b from-blue-500/90 to-blue-700/90 backdrop-blur-sm rounded-3xl border-4 border-blue-300 shadow-[0_0_30px_rgba(59,130,246,0.5)] flex flex-col items-center justify-center p-2 z-10">
+            <div class="w-14 h-14 sm:w-20 sm:h-20 bg-white rounded-full flex items-center justify-center mb-3 shadow-inner">
+                <!-- 남자 픽토그램 SVG -->
+                <svg class="w-10 h-10 sm:w-14 sm:h-14 text-blue-600" viewBox="0 0 24 24" fill="currentColor">
+                    <circle cx="12" cy="5" r="2.5"/>
+                    <path d="M15 9H9c-1.1 0-2 .9-2 2v5h2v6h6v-6h2v-5c0-1.1-.9-2-2-2z"/>
+                </svg>
+            </div>
+            <span class="text-xl sm:text-2xl font-bold tracking-wider">남자</span>
+            <span class="text-xs sm:text-sm text-blue-100 mt-1">◀ 손가락을 왼쪽으로!</span>
+        </div>
+
+        <!-- 중앙: 대기열 (사람들이 줄 서는 곳) -->
+        <div id="queue-container" class="flex-1 h-full flex flex-col items-center justify-center relative">
+            <!-- 안내 가이드 화살표 -->
+            <div class="absolute bottom-8 bg-slate-900/70 px-4 py-1.5 rounded-full text-slate-200 text-xs sm:text-sm pointer-events-none">
+                ☝️ 검지 손가락을 화면에 비추고 좌우로 움직이세요!
+            </div>
+
+            <!-- 캐릭터들이 렌더링되는 무대 -->
+            <div id="character-stage" class="relative w-48 h-80 flex items-center justify-center">
+                <!-- 자바스크립트로 캐릭터 카드가 생성됩니다 -->
+            </div>
+
+            <!-- 3초 제한 시간 게이지 바 -->
+            <div id="timer-container" class="w-44 sm:w-56 mt-3 bg-slate-900/85 p-1.5 rounded-full border border-slate-600 shadow-lg z-20">
+                <div class="w-full h-3 bg-slate-700 rounded-full overflow-hidden">
+                    <div id="timer-bar" class="h-full bg-gradient-to-r from-emerald-400 to-yellow-400 transition-none" style="width: 100%;"></div>
+                </div>
+                <div class="text-center text-[11px] text-slate-300 mt-0.5 font-bold">
+                    ⏱️ 제한시간 <span id="timer-text" class="text-yellow-300">3.0</span>초
+                </div>
+            </div>
+        </div>
+
+        <!-- 오른쪽: 여자 화장실 구역 -->
+        <div id="zone-female" class="door-zone w-28 sm:w-40 h-3/5 max-h-96 bg-gradient-to-b from-pink-500/90 to-rose-600/90 backdrop-blur-sm rounded-3xl border-4 border-pink-300 shadow-[0_0_30px_rgba(244,63,94,0.5)] flex flex-col items-center justify-center p-2 z-10">
+            <div class="w-14 h-14 sm:w-20 sm:h-20 bg-white rounded-full flex items-center justify-center mb-3 shadow-inner">
+                <!-- 여자 픽토그램 SVG -->
+                <svg class="w-10 h-10 sm:w-14 sm:h-14 text-rose-600" viewBox="0 0 24 24" fill="currentColor">
+                    <circle cx="12" cy="5" r="2.5"/>
+                    <path d="M16.45 14.63l-1.93-4.82C14.22 9.07 13.5 8.5 12.7 8.5h-1.4c-.8 0-1.52.57-1.82 1.31l-1.93 4.82c-.25.63.21 1.37.89 1.37H10v6h4v-6h1.56c.68 0 1.14-.74.89-1.37z"/>
+                </svg>
+            </div>
+            <span class="text-xl sm:text-2xl font-bold tracking-wider">여자</span>
+            <span class="text-xs sm:text-sm text-pink-100 mt-1">손가락을 오른쪽으로! ▶</span>
+        </div>
+
+    </main>
+
+    <!-- 시작 & 게임오버 모달 오버레이 -->
+    <div id="modal-overlay" class="fixed inset-0 bg-slate-950/85 backdrop-blur-md z-40 flex items-center justify-center p-4">
+        <div class="bg-slate-800 border-2 border-slate-600 rounded-3xl p-8 max-w-md w-full text-center shadow-2xl">
+            <div id="modal-icon" class="text-6xl mb-4">📷☝️</div>
+            <h1 id="modal-title" class="text-3xl sm:text-4xl font-bold text-white mb-3">카메라 손가락 안내</h1>
+            <p id="modal-desc" class="text-slate-300 text-base sm:text-lg mb-6 leading-relaxed">
+                카메라에 <span class="text-yellow-400 font-bold">검지 손가락</span>을 비추면 점이 따라다닙니다!<br>
+                캐릭터의 성별을 보고 손가락을<br>
+                <span class="text-blue-400 font-bold">왼쪽(남자)</span> 또는 <span class="text-pink-400 font-bold">오른쪽(여자)</span>으로 슬라이드하세요!
+            </p>
+            
+            <div id="camera-error-msg" class="hidden bg-red-900/60 border border-red-500 text-red-200 text-sm rounded-xl p-3 mb-4">
+                카메라 권한이 거부되었거나 장치를 찾을 수 없습니다. 브라우저 설정에서 카메라를 허용해주세요.
+            </div>
+
+            <div id="final-score-box" class="hidden bg-slate-900/80 rounded-2xl p-4 mb-6 border border-slate-700">
+                <p class="text-slate-400 text-sm">최종 안내 성공</p>
+                <p id="final-score" class="text-4xl font-bold text-yellow-400 mt-1">0점</p>
+            </div>
+
+            <button id="start-btn" class="w-full py-4 bg-gradient-to-r from-emerald-400 to-teal-500 hover:from-emerald-500 hover:to-teal-600 text-slate-900 font-bold text-xl rounded-2xl shadow-lg transform transition active:scale-95 cursor-pointer">
+                카메라 켜고 게임 시작
+            </button>
+        </div>
+    </div>
+
+    <script>
+        // --- 게임 상태 변수 ---
+        let score = 0;
+        let lives = 3;
+        let isPlaying = false;
+        let isCooldown = false; // 연속 판정 방지 쿨다운
+        let queue = []; // 대기열 배열 (앞사람이 index 0)
+        
+        // 3초 제한 시간 타이머 변수
+        const TIME_LIMIT = 3000; // 3초 (ms)
+        let turnStartTime = 0;
+        let timerAnimId = null;
+        
+        // 카메라 및 손 인식 상태
+        let cameraStarted = false;
+        let smoothedX = window.innerWidth / 2;
+        let smoothedY = window.innerHeight / 2;
+
+        // DOM 요소 참조
+        const videoElement = document.getElementById('webcam-video');
+        const fingerDot = document.getElementById('finger-dot');
+        const handStatus = document.getElementById('hand-status');
+        const scoreDisplay = document.getElementById('score-display');
+        const livesContainer = document.getElementById('lives-container');
+        const characterStage = document.getElementById('character-stage');
+        const timerBar = document.getElementById('timer-bar');
+        const timerText = document.getElementById('timer-text');
+        const zoneMale = document.getElementById('zone-male');
+        const zoneFemale = document.getElementById('zone-female');
+        const modalOverlay = document.getElementById('modal-overlay');
+        const modalIcon = document.getElementById('modal-icon');
+        const modalTitle = document.getElementById('modal-title');
+        const modalDesc = document.getElementById('modal-desc');
+        const cameraErrorMsg = document.getElementById('camera-error-msg');
+        const finalScoreBox = document.getElementById('final-score-box');
+        const finalScore = document.getElementById('final-score');
+        const startBtn = document.getElementById('start-btn');
+        const gameArea = document.getElementById('game-area');
+
+        // --- Web Audio API 효과음 생성 ---
+        const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        function playSound(type) {
+            try {
+                if (audioCtx.state === 'suspended') audioCtx.resume();
+                const osc = audioCtx.createOscillator();
+                const gain = audioCtx.createGain();
+                osc.connect(gain);
+                gain.connect(audioCtx.destination);
+
+                const now = audioCtx.currentTime;
+                if (type === 'success') {
+                    osc.type = 'sine';
+                    osc.frequency.setValueAtTime(523.25, now); // C5
+                    osc.frequency.setValueAtTime(659.25, now + 0.08); // E5
+                    osc.frequency.setValueAtTime(783.99, now + 0.16); // G5
+                    gain.gain.setValueAtTime(0.2, now);
+                    gain.gain.exponentialRampToValueAtTime(0.01, now + 0.3);
+                    osc.start(now);
+                    osc.stop(now + 0.3);
+                } else {
+                    osc.type = 'sawtooth';
+                    osc.frequency.setValueAtTime(160, now);
+                    osc.frequency.linearRampToValueAtTime(110, now + 0.25);
+                    gain.gain.setValueAtTime(0.25, now);
+                    gain.gain.exponentialRampToValueAtTime(0.01, now + 0.3);
+                    osc.start(now);
+                    osc.stop(now + 0.3);
+                }
+            } catch (e) {
+                console.warn('Audio play failed:', e);
+            }
+        }
+
+        // --- 목숨(하트) UI 업데이트 ---
+        function updateLivesUI() {
+            const hearts = livesContainer.querySelectorAll('.heart');
+            hearts.forEach((heart, idx) => {
+                if (idx < lives) {
+                    heart.textContent = '❤️';
+                    heart.style.opacity = '1';
+                    heart.style.transform = 'scale(1)';
+                } else {
+                    heart.textContent = '🖤';
+                    heart.style.opacity = '0.4';
+                    heart.style.transform = 'scale(0.85)';
+                }
+            });
+        }
+
+        // --- 점수/실수 팝업 표시 ---
+        function showScorePopup(offsetX, text, isError = false) {
+            const popup = document.createElement('div');
+            popup.className = `score-popup ${isError ? 'text-red-400' : 'text-yellow-300'}`;
+            popup.style.marginLeft = `${offsetX}px`;
+            popup.style.textShadow = '0 4px 12px rgba(0,0,0,0.8)';
+            popup.textContent = text;
+            characterStage.appendChild(popup);
+            setTimeout(() => popup.remove(), 700);
+        }
+
+        // --- 캐릭터 데이터 및 외형 SVG 생성 ---
+        const skinTones = ['#FFDFC4', '#F0C8A0', '#D8A47F', '#8D5524'];
+        const hairColors = ['#1E293B', '#4A2C2A', '#B45309', '#D97706', '#7C2D12'];
+        const maleShirts = ['#2563EB', '#0284C7', '#0D9488', '#4F46E5', '#334155'];
+        const femaleShirts = ['#E11D48', '#DB2777', '#9333EA', '#F43F5E', '#EC4899'];
+        const neutralShirts = ['#10B981', '#F59E0B', '#64748B', '#8B5CF6', '#06B6D4']; // 헷갈리는 중성 색상
+
+        function createCharacterData() {
+            const isMale = Math.random() < 0.5;
+            // 40% 확률로 성별이 애매하게 생긴(함정/중성적) 캐릭터 등장
+            const isAmbiguous = Math.random() < 0.4;
+
+            return {
+                gender: isMale ? 'male' : 'female',
+                isAmbiguous: isAmbiguous,
+                skin: skinTones[Math.floor(Math.random() * skinTones.length)],
+                hair: hairColors[Math.floor(Math.random() * hairColors.length)],
+                shirt: isAmbiguous
+                    ? neutralShirts[Math.floor(Math.random() * neutralShirts.length)]
+                    : (isMale
+                        ? maleShirts[Math.floor(Math.random() * maleShirts.length)]
+                        : femaleShirts[Math.floor(Math.random() * femaleShirts.length)]),
+                styleVariant: Math.floor(Math.random() * 3)
+            };
+        }
+
+        function getCharacterSVG(char) {
+            const { gender, isAmbiguous, skin, hair, shirt, styleVariant } = char;
+            let hairSVG = '';
+            let clothesSVG = '';
+            let accessorySVG = '';
+            let isLongHair = false;
+
+            if (isAmbiguous) {
+                // 애매하게 생긴 외형 (긴 머리 남자, 숏컷 여자, 비니/후드 중성 스타일 등)
+                if (gender === 'male') {
+                    if (styleVariant === 0) {
+                        // 장발 락커/예술가 스타일 남자 (머리는 길지만 굵은 눈썹 + 턱수염 자국/넥타이)
+                        isLongHair = true;
+                        hairSVG = `<path d="M30 45 C30 18, 90 18, 90 45 L93 90 L78 90 L78 55 L42 55 L42 90 L27 90 Z" fill="${hair}"/>`;
+                        clothesSVG = `
+                            <path d="M30 120 C30 92, 90 92, 90 120 Z" fill="${shirt}"/>
+                            <polygon points="60,96 56,115 60,120 64,115" fill="#1E293B"/>
+                        `;
+                        accessorySVG = `<path d="M48 72 Q60 76 72 72" stroke="#475569" stroke-width="1.5" stroke-dasharray="2,2" fill="none"/>`;
+                    } else if (styleVariant === 1) {
+                        // 단발 펌 + 핑크/보라 계열 옷을 입은 미소년 남자 (속눈썹은 없고 굵은 일자 눈썹 + 셔츠 카라)
+                        isLongHair = true;
+                        hairSVG = `<path d="M31 45 C31 18, 89 18, 89 45 L91 74 L29 74 Z" fill="${hair}"/>`;
+                        clothesSVG = `
+                            <path d="M30 120 C30 92, 90 92, 90 120 Z" fill="#EC4899"/>
+                            <polygon points="48,93 60,104 54,108" fill="#FFF"/>
+                            <polygon points="72,93 60,104 66,108" fill="#FFF"/>
+                        `;
+                    } else {
+                        // 비니 모자를 써서 머리카락이 안 보이는 남자 (굵은 눈썹 + 구레나룻)
+                        hairSVG = `<path d="M34 44 C34 16, 86 16, 86 44 Z" fill="#334155"/><rect x="33" y="38" width="54" height="8" rx="4" fill="#0F172A"/>`;
+                        clothesSVG = `<path d="M28 120 C28 92, 92 92, 92 120 Z" fill="${shirt}"/><path d="M45 94 L45 112 M75 94 L75 112" stroke="#FFF" stroke-width="2"/>`;
+                    }
+                } else {
+                    // 애매하게 생긴 여자 (숏컷 보이시 스타일, 캡모자 등)
+                    if (styleVariant === 0) {
+                        // 짧은 투블럭 숏컷 + 파란 옷을 입은 여자 (속눈썹 + 귀걸이/입술 포인트)
+                        hairSVG = `<path d="M34 48 C32 22, 88 22, 86 48 L80 36 L60 40 L40 36 Z" fill="${hair}"/>`;
+                        clothesSVG = `<path d="M30 120 C30 92, 90 92, 90 120 Z" fill="#2563EB"/><path d="M48 95 Q60 106 72 95" stroke="#FFF" stroke-width="2.5" fill="none"/>`;
+                        accessorySVG = `<circle cx="35" cy="60" r="3" fill="#FACC15"/><circle cx="85" cy="60" r="3" fill="#FACC15"/>`;
+                    } else if (styleVariant === 1) {
+                        // 모자를 써서 머리카락이 가려진 여자 (속눈썹 + 리본 브로치)
+                        hairSVG = `<path d="M34 44 C34 16, 86 16, 86 44 Z" fill="#475569"/><rect x="33" y="38" width="54" height="8" rx="4" fill="#1E293B"/>`;
+                        clothesSVG = `<path d="M28 120 C28 92, 92 92, 92 120 Z" fill="${shirt}"/>`;
+                        accessorySVG = `<polygon points="60,100 68,96 68,104" fill="#F43F5E"/><polygon points="60,100 52,96 52,104" fill="#F43F5E"/>`;
+                    } else {
+                        // 짧은 단발 숏컷 + 후드티 여자 (속눈썹 + 하트 목걸이)
+                        hairSVG = `<path d="M35 45 C35 20, 85 20, 85 45 C85 35, 35 35, 35 45 Z" fill="${hair}"/>`;
+                        clothesSVG = `<path d="M28 120 C28 92, 92 92, 92 120 Z" fill="${shirt}"/><circle cx="60" cy="103" r="3.5" fill="#F43F5E"/>`;
+                    }
+                }
+            } else if (gender === 'male') {
+                // 일반 남자 헤어스타일
+                if (styleVariant === 0) {
+                    hairSVG = `<path d="M35 45 C35 20, 85 20, 85 45 C85 35, 35 35, 35 45 Z" fill="${hair}"/>`;
+                } else if (styleVariant === 1) {
+                    hairSVG = `<path d="M34 48 C32 22, 88 22, 86 48 L80 36 L60 40 L40 36 Z" fill="${hair}"/>`;
+                } else {
+                    hairSVG = `<path d="M36 45 C36 22, 84 22, 84 45 Z" fill="${hair}"/><rect x="42" y="22" width="36" height="8" rx="4" fill="#3B82F6"/>`;
+                }
+                clothesSVG = `
+                    <path d="M30 120 C30 92, 90 92, 90 120 Z" fill="${shirt}"/>
+                    ${styleVariant === 1 ? '<polygon points="60,96 56,115 60,120 64,115" fill="#FACC15"/>' : ''}
+                `;
+            } else {
+                // 일반 여자 헤어스타일
+                isLongHair = true;
+                if (styleVariant === 0) {
+                    hairSVG = `
+                        <path d="M30 45 C30 18, 90 18, 90 45 L94 95 L78 95 L78 55 L42 55 L42 95 L26 95 Z" fill="${hair}"/>
+                    `;
+                } else if (styleVariant === 1) {
+                    hairSVG = `
+                        <circle cx="28" cy="42" r="12" fill="${hair}"/>
+                        <circle cx="92" cy="42" r="12" fill="${hair}"/>
+                        <path d="M35 45 C35 20, 85 20, 85 45 Z" fill="${hair}"/>
+                    `;
+                } else {
+                    hairSVG = `
+                        <path d="M32 45 C32 18, 88 18, 88 45 L90 75 L30 75 Z" fill="${hair}"/>
+                    `;
+                    accessorySVG = `<polygon points="75,26 88,20 85,33" fill="#F43F5E"/><polygon points="75,26 65,18 68,31" fill="#F43F5E"/>`;
+                }
+                clothesSVG = `
+                    <path d="M28 120 C28 92, 92 92, 92 120 Z" fill="${shirt}"/>
+                    <path d="M48 95 Q60 106 72 95" stroke="#FFF" stroke-width="3" fill="none"/>
+                `;
+            }
+
+            // 눈썹 & 속눈썹 디테일 (애매한 캐릭터도 자세히 보면 성별 단서가 있음!)
+            const browAndLashSVG = gender === 'male'
+                ? `<line x1="46" y1="48" x2="55" y2="49" stroke="#1E293B" stroke-width="2.5" stroke-linecap="round"/>
+                   <line x1="74" y1="48" x2="65" y2="49" stroke="#1E293B" stroke-width="2.5" stroke-linecap="round"/>`
+                : `<line x1="47" y1="51" x2="44" y2="48" stroke="#1E293B" stroke-width="1.8" stroke-linecap="round"/>
+                   <line x1="73" y1="51" x2="76" y2="48" stroke="#1E293B" stroke-width="1.8" stroke-linecap="round"/>`;
+
+            return `
+                <svg class="w-28 h-28 sm:w-32 sm:h-32" viewBox="0 0 120 125">
+                    ${isLongHair ? hairSVG : ''}
+                    <!-- 목 & 옷 -->
+                    <rect x="52" y="75" width="16" height="22" fill="${skin}"/>
+                    ${clothesSVG}
+                    <!-- 얼굴 -->
+                    <circle cx="60" cy="54" r="24" fill="${skin}"/>
+                    ${!isLongHair ? hairSVG : `<path d="M36 48 C38 25, 82 25, 84 48 C75 36, 45 36, 36 48 Z" fill="${hair}"/>`}
+                    ${accessorySVG}
+                    <!-- 눈 & 성별 단서(눈썹/속눈썹) -->
+                    ${browAndLashSVG}
+                    <circle cx="51" cy="54" r="3" fill="#1E293B"/>
+                    <circle cx="69" cy="54" r="3" fill="#1E293B"/>
+                    <!-- 볼터치 -->
+                    <ellipse cx="45" cy="60" rx="4" ry="2.5" fill="#FDA4AF" opacity="${gender === 'female' ? '0.75' : '0.35'}"/>
+                    <ellipse cx="75" cy="60" rx="4" ry="2.5" fill="#FDA4AF" opacity="${gender === 'female' ? '0.75' : '0.35'}"/>
+                    <!-- 입 -->
+                    <path d="M53 66 Q56.5 63 60 66 Q63.5 69 67 66" stroke="${gender === 'female' ? '#E11D48' : '#1E293B'}" stroke-width="2.5" fill="none" stroke-linecap="round"/>
+                    <!-- 식은땀 방울 -->
+                    <path d="M84 42 Q88 50 84 53 Q80 50 84 42 Z" fill="#38BDF8"/>
+                </svg>
+            `;
+        }
+
+        // --- 대기열 화면 렌더링 ---
+        function renderQueue() {
+            characterStage.innerHTML = '';
+
+            // 뒤에서부터 그려야 앞사람(index 0)이 가장 위에 보임
+            for (let i = queue.length - 1; i >= 0; i--) {
+                const char = queue[i];
+                const card = document.createElement('div');
+                
+                // 줄 서 있는 원근감 계산
+                const scale = 1 - (i * 0.14);
+                const translateY = -i * 38;
+                const opacity = 1 - (i * 0.22);
+                const zIndex = 10 - i;
+
+                card.className = `absolute flex flex-col items-center justify-center bg-white/95 backdrop-blur-sm rounded-3xl p-4 shadow-2xl border-4 border-slate-200 transition-all duration-200`;
+                card.style.transform = `translateY(${translateY}px) scale(${scale})`;
+                card.style.opacity = opacity;
+                card.style.zIndex = zIndex;
+
+                // 맨 앞사람(조작 대상) 표시
+                if (i === 0) {
+                    card.id = 'active-character';
+                    card.classList.add('border-yellow-400');
+                }
+
+                card.innerHTML = `
+                    ${getCharacterSVG(char)}
+                    <div class="mt-1 px-3 py-0.5 bg-slate-100 rounded-full text-slate-600 text-xs font-bold">
+                        ${i === 0 ? '💦 급해요!' : '대기중...'}
+                    </div>
+                `;
+
+                characterStage.appendChild(card);
+            }
+        }
+
+        // --- MediaPipe Hands 손가락 추적 설정 ---
+        const hands = new Hands({
+            locateFile: (file) => `https://cdn.jsdelivr.net/npm/@mediapipe/hands/${file}`
+        });
+
+        hands.setOptions({
+            maxNumHands: 1,
+            modelComplexity: 1,
+            minDetectionConfidence: 0.65,
+            minTrackingConfidence: 0.65
+        });
+
+        hands.onResults(onHandResults);
+
+        function onHandResults(results) {
+            if (results.multiHandLandmarks && results.multiHandLandmarks.length > 0) {
+                const landmarks = results.multiHandLandmarks[0];
+                // 8번 랜드마크 = 검지 손가락 끝 (INDEX_FINGER_TIP)
+                const indexTip = landmarks[8];
+
+                // 거울 모드이므로 X 좌표를 좌우 반전 (1 - x)
+                const targetX = (1 - indexTip.x) * window.innerWidth;
+                const targetY = indexTip.y * window.innerHeight;
+
+                // 떨림 방지를 위한 부드러운 보간 (Lerp)
+                smoothedX += (targetX - smoothedX) * 0.45;
+                smoothedY += (targetY - smoothedY) * 0.45;
+
+                // 손가락 점 표시 및 이동
+                fingerDot.style.display = 'block';
+                fingerDot.style.left = `${smoothedX}px`;
+                fingerDot.style.top = `${smoothedY}px`;
+
+                handStatus.innerHTML = `<span class="w-2.5 h-2.5 rounded-full bg-emerald-400"></span><span class="text-emerald-300">검지 인식됨!</span>`;
+
+                // 게임 진행 중일 때 손가락 위치로 캐릭터 슬라이드 처리
+                if (isPlaying && !isCooldown) {
+                    processFingerSlide(smoothedX);
+                }
+            } else {
+                // 손이 화면 밖으로 나갔을 때
+                fingerDot.style.display = 'none';
+                handStatus.innerHTML = `<span class="w-2.5 h-2.5 rounded-full bg-amber-400 animate-ping"></span><span>손가락을 보여주세요</span>`;
+
+                // 캐릭터 원위치 복귀
+                const activeCard = document.getElementById('active-character');
+                if (activeCard && !isCooldown) {
+                    activeCard.style.transition = 'transform 0.2s ease';
+                    activeCard.style.transform = `translateX(0px) rotate(0deg)`;
+                }
+                zoneMale.classList.remove('door-active');
+                zoneFemale.classList.remove('door-active');
+            }
+        }
+
+        // 손가락 X 좌표에 따라 캐릭터를 끌고 가고 양옆 화장실 도달 시 판정
+        function processFingerSlide(fingerX) {
+            const screenCenterX = window.innerWidth / 2;
+            const deltaX = fingerX - screenCenterX;
+            const activeCard = document.getElementById('active-character');
+
+            if (activeCard) {
+                activeCard.style.transition = 'none';
+                const maxMove = Math.min(window.innerWidth * 0.32, 220);
+                const clampedX = Math.max(-maxMove, Math.min(maxMove, deltaX));
+                const rotate = clampedX * 0.06;
+                activeCard.style.transform = `translateX(${clampedX}px) rotate(${rotate}deg)`;
+            }
+
+            // 판정 임계값 (화면 중앙에서 좌/우로 일정 거리 이상 이동 시 슬라이드 성공)
+            const threshold = Math.min(window.innerWidth * 0.22, 160);
+
+            if (deltaX < -threshold) {
+                zoneMale.classList.add('door-active');
+                zoneFemale.classList.remove('door-active');
+                fingerDot.classList.add('grabbing');
+                handleChoice('male');
+            } else if (deltaX > threshold) {
+                zoneFemale.classList.add('door-active');
+                zoneMale.classList.remove('door-active');
+                fingerDot.classList.add('grabbing');
+                handleChoice('female');
+            } else {
+                // 중앙 부근에서 이동 중일 때 시각적 힌트
+                if (deltaX < -40) {
+                    zoneMale.classList.add('door-active');
+                    zoneFemale.classList.remove('door-active');
+                    fingerDot.classList.add('grabbing');
+                } else if (deltaX > 40) {
+                    zoneFemale.classList.add('door-active');
+                    zoneMale.classList.remove('door-active');
+                    fingerDot.classList.add('grabbing');
+                } else {
+                    zoneMale.classList.remove('door-active');
+                    zoneFemale.classList.remove('door-active');
+                    fingerDot.classList.remove('grabbing');
+                }
+            }
+        }
+
+        // --- 3초 제한 시간 타이머 관리 ---
+        function startTurnTimer() {
+            stopTurnTimer();
+            turnStartTime = performance.now();
+
+            function updateTimer(now) {
+                if (!isPlaying || isCooldown) return;
+
+                const elapsed = now - turnStartTime;
+                const remaining = Math.max(0, TIME_LIMIT - elapsed);
+                const ratio = remaining / TIME_LIMIT;
+
+                timerBar.style.width = `${ratio * 100}%`;
+                timerText.textContent = (remaining / 1000).toFixed(1);
+
+                // 남은 시간에 따라 게이지 색상 변경
+                if (ratio > 0.5) {
+                    timerBar.className = 'h-full bg-gradient-to-r from-emerald-400 to-yellow-400';
+                } else if (ratio > 0.25) {
+                    timerBar.className = 'h-full bg-gradient-to-r from-yellow-400 to-orange-500';
+                } else {
+                    timerBar.className = 'h-full bg-gradient-to-r from-orange-500 to-red-600';
+                }
+
+                if (remaining <= 0) {
+                    // 2초 초과 시 시간 초과 실수 처리!
+                    handleChoice('timeout');
+                    return;
+                }
+
+                timerAnimId = requestAnimationFrame(updateTimer);
+            }
+
+            timerAnimId = requestAnimationFrame(updateTimer);
+        }
+
+        function stopTurnTimer() {
+            if (timerAnimId) {
+                cancelAnimationFrame(timerAnimId);
+                timerAnimId = null;
+            }
+        }
+
+        // --- 판정 및 점수/목숨 처리 ---
+        function handleChoice(selectedGender) {
+            if (isCooldown) return;
+            const currentPerson = queue[0];
+            if (!currentPerson) return;
+
+            isCooldown = true; // 한 번 판정 후 손가락을 중앙으로 되돌릴 시간 확보
+            stopTurnTimer(); // 현재 턴 타이머 정지
+            const activeCard = document.getElementById('active-character');
+            const isTimeout = selectedGender === 'timeout';
+            const isCorrect = !isTimeout && currentPerson.gender === selectedGender;
+
+            if (isCorrect) {
+                // 정답 처리
+                score += 1;
+                scoreDisplay.textContent = score;
+                playSound('success');
+                showScorePopup(selectedGender === 'male' ? -100 : 100, '+1');
+
+                if (activeCard) {
+                    activeCard.style.transition = 'all 0.2s ease-out';
+                    const targetX = selectedGender === 'male' ? -280 : 280;
+                    activeCard.style.transform = `translateX(${targetX}px) scale(0.5)`;
+                    activeCard.style.opacity = '0';
+                }
+            } else {
+                // 오답 또는 시간 초과 처리 (실수)
+                lives -= 1;
+                updateLivesUI();
+                playSound('error');
+                showScorePopup(0, isTimeout ? '시간초과! ⏰' : '실수! ❌', true);
+
+                gameArea.classList.remove('animate-shake');
+                void gameArea.offsetWidth;
+                gameArea.classList.add('animate-shake');
+            }
+
+            // 다음 사람으로 교체
+            queue.shift();
+            queue.push(createCharacterData());
+
+            setTimeout(() => {
+                zoneMale.classList.remove('door-active');
+                zoneFemale.classList.remove('door-active');
+                fingerDot.classList.remove('grabbing');
+
+                if (lives <= 0) {
+                    endGame();
+                    isCooldown = false;
+                } else {
+                    renderQueue();
+                    // 다음 사람 3초 타이머 즉시 시작
+                    setTimeout(() => {
+                        isCooldown = false;
+                        if (isPlaying) startTurnTimer();
+                    }, 300);
+                }
+            }, 180);
+        }
+<!-- ... existing code ... -->
+        // --- 카메라 초기화 및 게임 시작 ---
+        async function initCameraAndStart() {
+            startBtn.disabled = true;
+            startBtn.textContent = '카메라 연결 중...';
+            cameraErrorMsg.classList.add('hidden');
+
+            try {
+                if (!cameraStarted) {
+                    const camera = new Camera(videoElement, {
+                        onFrame: async () => {
+                            await hands.send({ image: videoElement });
+                        },
+                        width: 640,
+                        height: 480
+                    });
+                    await camera.start();
+                    cameraStarted = true;
+                }
+                startGame();
+            } catch (err) {
+                console.error('Camera Error:', err);
+                cameraErrorMsg.classList.remove('hidden');
+                startBtn.disabled = false;
+                startBtn.textContent = '다시 시도하기';
+            }
+        }
+
+        function startGame() {
+            score = 0;
+            lives = 3;
+            isPlaying = true;
+            isCooldown = false;
+            scoreDisplay.textContent = score;
+            updateLivesUI();
+
+            // 4명의 대기열 생성
+            queue = [];
+            for (let i = 0; i < 4; i++) {
+                queue.push(createCharacterData());
+            }
+
+            modalOverlay.classList.add('hidden');
+            startBtn.disabled = false;
+            renderQueue();
+            startTurnTimer();
+        }
+
+        function endGame() {
+            isPlaying = false;
+            stopTurnTimer();
+            modalIcon.textContent = '😱';
+            modalTitle.textContent = '게임 오버!';
+            modalDesc.textContent = '3번 실수해서 화장실이 대혼란에 빠졌어요!';
+            finalScore.textContent = `${score}점`;
+            finalScoreBox.classList.remove('hidden');
+            startBtn.textContent = '다시 도전하기';
+            modalOverlay.classList.remove('hidden');
+        }
+
+        startBtn.addEventListener('click', initCameraAndStart);
+    </script>
+</body>
+</html>
