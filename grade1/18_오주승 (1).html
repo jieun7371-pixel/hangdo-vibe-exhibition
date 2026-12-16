@@ -1,0 +1,848 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>웹캠 60초 샌드백 펀치 챌린지</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- MediaPipe Hands & Camera Utils -->
+  <script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils@0.3.1675466862/camera_utils.js" crossorigin="anonymous"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands@0.4.1675469240/hands.js" crossorigin="anonymous"></script>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Black+Han+Sans&family=Noto+Sans+KR:wght@400;700;900&display=swap');
+
+    body {
+      font-family: 'Noto Sans KR', sans-serif;
+      background: radial-gradient(circle at center, #1f2937 0%, #090d16 100%);
+      color: white;
+      user-select: none;
+      overflow-x: hidden;
+    }
+
+    .title-font {
+      font-family: 'Black Han Sans', sans-serif;
+    }
+
+    canvas {
+      display: block;
+      width: 100%;
+      height: auto;
+      border-radius: 16px;
+      box-shadow: 0 12px 35px rgba(0, 0, 0, 0.75);
+      background-color: #000;
+    }
+
+    .btn-diff {
+      transition: all 0.2s cubic-bezier(0.34, 1.56, 0.64, 1);
+    }
+    .btn-diff:hover {
+      transform: translateY(-4px) scale(1.03);
+    }
+    .btn-diff:active {
+      transform: translateY(1px);
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col items-center justify-center p-3 sm:p-5">
+
+  <!-- 상단 타이틀 -->
+  <header class="text-center mb-3">
+    <h1 class="title-font text-3xl sm:text-5xl tracking-wider text-transparent bg-clip-text bg-gradient-to-r from-red-500 via-amber-400 to-yellow-300">
+      🥊 60초 샌드백 펀치 챌린지
+    </h1>
+    <p class="text-xs sm:text-sm text-slate-300 mt-1">
+      카메라 앞에서 <span class="text-yellow-400 font-bold">주먹(✊)</span>을 쥐고 흔들어 샌드백을 빠르게 연타하세요! (1인 챌린지 & 2인 대전)
+    </p>
+  </header>
+
+  <!-- 메인 게임 영역 -->
+  <main class="w-full max-w-3xl relative">
+    <!-- 숨겨진 원본 웹캠 비디오 -->
+    <video id="webcam" class="hidden" playsinline></video>
+
+    <!-- 게임 캔버스 -->
+    <canvas id="gameCanvas" width="800" height="600" class="border-4 border-slate-700"></canvas>
+
+    <!-- 난이도 선택 및 결과 오버레이 -->
+    <div id="overlay" class="absolute inset-0 bg-slate-950/85 backdrop-blur-md rounded-2xl flex flex-col items-center justify-center p-5 text-center z-10">
+      <div id="resultBadge" class="hidden mb-2 px-5 py-1.5 rounded-full bg-amber-500/20 border border-amber-400 text-amber-300 font-black text-base animate-bounce">
+        TIME UP!
+      </div>
+
+      <h2 id="overlayTitle" class="title-font text-3xl sm:text-5xl text-white mb-2">
+        모드 및 난이도를 선택하세요!
+      </h2>
+      <p id="overlayDesc" class="text-slate-300 text-xs sm:text-sm mb-5 max-w-lg leading-relaxed">
+        제한 시간 <strong class="text-yellow-400">1분(60초)</strong> 동안 샌드백을 타격하세요!<br>
+        손바닥을 펴면 타격되지 않으니 반드시 <strong class="text-red-400">주먹</strong>을 쥐고 때려야 합니다.
+      </p>
+
+      <!-- 1인용 난이도 선택 버튼 3종 -->
+      <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 w-full max-w-xl mb-3">
+        <!-- 쉬움 -->
+        <button data-diff="EASY" class="btn-diff bg-gradient-to-br from-emerald-600 to-teal-800 hover:from-emerald-500 hover:to-teal-700 p-3.5 rounded-xl border border-emerald-400/50 shadow-lg cursor-pointer">
+          <div class="text-xl mb-1">🟢 1인: 쉬움</div>
+          <div class="font-bold text-white text-sm">목표: 50회 펀치</div>
+          <div class="text-xs text-emerald-200 mt-0.5">고정된 대형 샌드백</div>
+        </button>
+
+        <!-- 보통 -->
+        <button data-diff="NORMAL" class="btn-diff bg-gradient-to-br from-amber-600 to-orange-800 hover:from-amber-500 hover:to-orange-700 p-3.5 rounded-xl border border-amber-400/50 shadow-lg cursor-pointer">
+          <div class="text-xl mb-1">🟡 1인: 보통</div>
+          <div class="font-bold text-white text-sm">목표: 90회 펀치</div>
+          <div class="text-xs text-amber-200 mt-0.5">흔들리는 표준 샌드백</div>
+        </button>
+
+        <!-- 어려움 -->
+        <button data-diff="HARD" class="btn-diff bg-gradient-to-br from-rose-600 to-red-900 hover:from-rose-500 hover:to-red-800 p-3.5 rounded-xl border border-rose-400/50 shadow-lg cursor-pointer">
+          <div class="text-xl mb-1">🔴 1인: 어려움</div>
+          <div class="font-bold text-white text-sm">목표: 130회 펀치</div>
+          <div class="text-xs text-rose-200 mt-0.5">좌우로 움직이는 스피드백</div>
+        </button>
+      </div>
+
+      <!-- 2인용 대결 모드 버튼 (신규 추가) -->
+      <div class="w-full max-w-xl">
+        <button data-diff="VS_2P" class="btn-diff w-full bg-gradient-to-r from-blue-600 via-indigo-600 to-rose-600 hover:from-blue-500 hover:to-rose-500 p-3.5 rounded-xl border-2 border-yellow-400/70 shadow-xl cursor-pointer flex items-center justify-center gap-3">
+          <span class="text-2xl">⚔️</span>
+          <div class="text-left">
+            <div class="font-black text-white text-base sm:text-lg">2인용 펀치 대결 (1P vs 2P)</div>
+            <div class="text-xs text-yellow-200">왼쪽(파랑) vs 오른쪽(빨강) 각자 샌드백을 60초간 연타해 승부!</div>
+          </div>
+        </button>
+      </div>
+
+      <!-- 카메라 오류 메시지 -->
+      <div id="errorMessage" class="hidden mt-5 p-3 bg-red-950/90 border border-red-500 rounded-lg text-red-300 text-sm font-bold">
+        카메라를 켤 수 없어요. 주소창의 자물쇠 아이콘에서 카메라 권한을 허용해 주세요!
+      </div>
+    </div>
+  </main>
+
+  <!-- 하단 플레이 팁 -->
+  <section class="w-full max-w-3xl mt-4 bg-slate-900/90 border border-slate-800 rounded-xl p-3 sm:p-4 grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs sm:text-sm text-slate-300">
+    <div class="flex items-center gap-2">
+      <span class="text-xl">✊</span>
+      <div><strong class="text-white">주먹 인식:</strong> 손가락을 꽉 쥐어야 복싱 글러브가 활성화됩니다.</div>
+    </div>
+    <div class="flex items-center gap-2">
+      <span class="text-xl">⚡</span>
+      <div><strong class="text-yellow-400">연타 판정:</strong> 샌드백을 때린 뒤 주먹을 살짝 뺐다 다시 찌르세요!</div>
+    </div>
+    <div class="flex items-center gap-2">
+      <span class="text-xl">🥊</span>
+      <div><strong class="text-red-400">양손 콤보:</strong> 왼손·오른손 주먹을 번갈아 쓰면 기록이 폭발합니다!</div>
+    </div>
+  </section>
+
+  <script>
+    const videoElement = document.getElementById('webcam');
+    const canvas = document.getElementById('gameCanvas');
+    const ctx = canvas.getContext('2d');
+    const overlay = document.getElementById('overlay');
+    const overlayTitle = document.getElementById('overlayTitle');
+    const overlayDesc = document.getElementById('overlayDesc');
+    const resultBadge = document.getElementById('resultBadge');
+    const errorMessage = document.getElementById('errorMessage');
+    const diffButtons = document.querySelectorAll('.btn-diff');
+
+    // 난이도 설정 데이터
+    const DIFFICULTIES = {
+      EASY: {
+        name: '쉬움',
+        target: 50,
+        bagWidth: 160,
+        bagHeight: 280,
+        moveSpeed: 0,
+        color: '#10b981'
+      },
+      NORMAL: {
+        name: '보통',
+        target: 90,
+        bagWidth: 135,
+        bagHeight: 260,
+        moveSpeed: 0.025,
+        color: '#f59e0b'
+      },
+      HARD: {
+        name: '어려움',
+        target: 130,
+        bagWidth: 110,
+        bagHeight: 230,
+        moveSpeed: 0.055,
+        color: '#ef4444'
+      },
+      VS_2P: {
+        name: '2인용 대결',
+        target: 0,
+        bagWidth: 125,
+        bagHeight: 250,
+        moveSpeed: 0,
+        color: '#6366f1'
+      }
+    };
+
+    // 게임 상태 변수
+    let gameState = 'MENU'; // 'MENU', 'PLAYING', 'GAMEOVER'
+    let gameMode = 'SOLO';  // 'SOLO' 또는 'VS_2P'
+    let currentDiff = DIFFICULTIES.NORMAL;
+    let punchCount = 0;     // 1인용 점수
+    let p1PunchCount = 0;   // 2인용 1P 점수
+    let p2PunchCount = 0;   // 2인용 2P 점수
+    let timeLeft = 60;
+    let timerInterval = null;
+    let frameCount = 0;
+    let screenShake = 0;
+
+    // 샌드백 객체 생성 헬퍼
+    function createBag(baseX, theme = 'RED') {
+      return {
+        baseX,
+        topY: 75,
+        x: baseX,
+        y: 250,
+        width: 140,
+        height: 260,
+        angle: 0,       // 타격 시 흔들리는 각도
+        angularVel: 0,  // 각속도
+        hitFlash: 0,    // 맞았을 때 번쩍임 타이머
+        theme           // 'RED' 또는 'BLUE'
+      };
+    }
+
+    // 1인용 중앙 샌드백 & 2인용 좌/우 샌드백
+    const soloBag = createBag(400, 'RED');
+    const p1Bag = createBag(210, 'BLUE');
+    const p2Bag = createBag(590, 'RED');
+
+    // 각 손별 연속 타격 방지 상태 (샌드백 밖으로 나갔다 들어와야 재타격 인정)
+    const handStates = [
+      { wasInsideSolo: false, wasInsideP1: false, wasInsideP2: false, prevX: 0, prevY: 0 },
+      { wasInsideSolo: false, wasInsideP1: false, wasInsideP2: false, prevX: 0, prevY: 0 }
+    ];
+
+    // 타격 이펙트 파티클 및 팝업 텍스트 배열
+    let particles = [];
+    let popups = [];
+
+    // Web Audio API 타격 효과음 및 종료 벨 소리
+    const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+
+    // 가죽 글러브로 샌드백을 때리는 묵직하고 찰진 펀치 사운드
+    function playPunchSound(isStrong = false) {
+      if (audioCtx.state === 'suspended') audioCtx.resume();
+      const now = audioCtx.currentTime;
+
+      // 1. 샌드백 내부가 울리는 묵직한 저음 타격음 (펀치 임팩트)
+      const osc = audioCtx.createOscillator();
+      const oscGain = audioCtx.createGain();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(isStrong ? 145 : 115, now);
+      osc.frequency.exponentialRampToValueAtTime(32, now + 0.14);
+
+      oscGain.gain.setValueAtTime(isStrong ? 0.85 : 0.65, now);
+      oscGain.gain.exponentialRampToValueAtTime(0.01, now + 0.14);
+
+      osc.connect(oscGain);
+      oscGain.connect(audioCtx.destination);
+      osc.start(now);
+      osc.stop(now + 0.14);
+
+      // 2. 가죽 글러브가 샌드백 가죽 표면에 부딪히는 찰진 파열음 (노이즈)
+      const bufferSize = Math.floor(audioCtx.sampleRate * 0.12);
+      const noiseBuffer = audioCtx.createBuffer(1, bufferSize, audioCtx.sampleRate);
+      const data = noiseBuffer.getChannelData(0);
+      for (let i = 0; i < bufferSize; i++) {
+        data[i] = (Math.random() * 2 - 1) * Math.exp(-i / (bufferSize * 0.35));
+      }
+
+      const noiseSource = audioCtx.createBufferSource();
+      noiseSource.buffer = noiseBuffer;
+
+      const filter = audioCtx.createBiquadFilter();
+      filter.type = 'bandpass';
+      filter.frequency.setValueAtTime(isStrong ? 950 : 750, now);
+      filter.Q.setValueAtTime(1.2, now);
+
+      const noiseGain = audioCtx.createGain();
+      noiseGain.gain.setValueAtTime(isStrong ? 0.95 : 0.7, now);
+      noiseGain.gain.exponentialRampToValueAtTime(0.01, now + 0.11);
+
+      noiseSource.connect(filter);
+      filter.connect(noiseGain);
+      noiseGain.connect(audioCtx.destination);
+      noiseSource.start(now);
+    }
+
+    function playBellSound() {
+      if (audioCtx.state === 'suspended') audioCtx.resume();
+      const now = audioCtx.currentTime;
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(880, now);
+      gain.gain.setValueAtTime(0.4, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 1.2);
+      osc.connect(gain);
+      gain.connect(audioCtx.destination);
+      osc.start(now);
+      osc.stop(now + 1.2);
+    }
+
+    // 타격 시 불꽃 파티클 및 텍스트 이펙트 생성
+    function spawnHitEffects(x, y, speed) {
+      const isPowerHit = speed > 18;
+      const count = isPowerHit ? 16 : 9;
+      for (let i = 0; i < count; i++) {
+        const angle = Math.random() * Math.PI * 2;
+        const vel = Math.random() * 7 + 2;
+        particles.push({
+          x,
+          y,
+          vx: Math.cos(angle) * vel,
+          vy: Math.sin(angle) * vel,
+          size: Math.random() * 5 + 3,
+          color: isPowerHit ? '#facc15' : '#fb923c',
+          life: 1.0
+        });
+      }
+
+      popups.push({
+        x: x + (Math.random() - 0.5) * 40,
+        y: y - 20,
+        text: isPowerHit ? '💥 POWER +1!' : '👊 PUNCH +1!',
+        color: isPowerHit ? '#fde047' : '#ffffff',
+        life: 1.0
+      });
+    }
+
+    // 주먹 쥔 상태 판별 함수
+    function isFistClosed(landmarks) {
+      const wrist = landmarks[0];
+      const tips = [8, 12, 16, 20];  // 검지, 중지, 약지, 새끼 끝
+      const pips = [6, 10, 14, 18];  // 각 손가락 중간 마디
+      let folded = 0;
+
+      for (let i = 0; i < 4; i++) {
+        const dTip = Math.hypot(landmarks[tips[i]].x - wrist.x, landmarks[tips[i]].y - wrist.y);
+        const dPip = Math.hypot(landmarks[pips[i]].x - wrist.x, landmarks[pips[i]].y - wrist.y);
+        if (dTip < dPip * 1.15) {
+          folded++;
+        }
+      }
+      return folded >= 3; // 3개 이상 접혔으면 주먹으로 인정
+    }
+
+    // 샌드백 물리 업데이트 및 그리기 (개별 샌드백 객체 처리)
+    function updateAndDrawSingleBag(targetBag, labelText = 'HIT!') {
+      // 1인용 난이도에 따른 좌우 이동 (보통/어려움)
+      if (gameMode === 'SOLO' && gameState === 'PLAYING' && currentDiff.moveSpeed > 0) {
+        const moveRange = currentDiff === DIFFICULTIES.HARD ? 220 : 110;
+        targetBag.baseX = (canvas.width / 2) + Math.sin(frameCount * currentDiff.moveSpeed) * moveRange;
+      }
+
+      // 진자 운동(스프링 복원력) 계산
+      const spring = -0.06 * targetBag.angle;
+      targetBag.angularVel += spring;
+      targetBag.angularVel *= 0.88; // 감쇠
+      targetBag.angle += targetBag.angularVel;
+
+      if (targetBag.hitFlash > 0) targetBag.hitFlash--;
+
+      ctx.save();
+      // 천장 쇠사슬 고리 기준점
+      ctx.translate(targetBag.baseX, targetBag.topY);
+      ctx.rotate(targetBag.angle);
+
+      // 1. 천장 연결 쇠사슬
+      ctx.strokeStyle = '#94a3b8';
+      ctx.lineWidth = 6;
+      ctx.beginPath();
+      ctx.moveTo(0, -25);
+      ctx.lineTo(0, 45);
+      ctx.stroke();
+
+      // 2. 샌드백 본체 그리기
+      const w = currentDiff.bagWidth;
+      const h = currentDiff.bagHeight;
+      const bagY = 45;
+
+      // 입체감 있는 그라데이션 (파란색 1P 테마 vs 빨간색 기본/2P 테마)
+      const grad = ctx.createLinearGradient(-w / 2, 0, w / 2, 0);
+      if (targetBag.hitFlash > 0) {
+        grad.addColorStop(0, '#fef08a');
+        grad.addColorStop(0.5, targetBag.theme === 'BLUE' ? '#3b82f6' : '#ef4444');
+        grad.addColorStop(1, targetBag.theme === 'BLUE' ? '#1e3a8a' : '#991b1b');
+      } else if (targetBag.theme === 'BLUE') {
+        grad.addColorStop(0, '#1e3a8a');
+        grad.addColorStop(0.35, '#2563eb');
+        grad.addColorStop(0.7, '#1d4ed8');
+        grad.addColorStop(1, '#172554');
+      } else {
+        grad.addColorStop(0, '#7f1d1d');
+        grad.addColorStop(0.35, '#dc2626');
+        grad.addColorStop(0.7, '#b91c1c');
+        grad.addColorStop(1, '#450a0a');
+      }
+
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.roundRect(-w / 2, bagY, w, h, 36);
+      ctx.fill();
+
+      // 테두리 및 보강 테이프 라인
+      ctx.lineWidth = 4;
+      ctx.strokeStyle = targetBag.hitFlash > 0 ? '#ffffff' : (targetBag.theme === 'BLUE' ? '#172554' : '#450a0a');
+      ctx.stroke();
+
+      ctx.fillStyle = '#1e293b';
+      ctx.fillRect(-w / 2 + 2, bagY + 28, w - 4, 22);
+      ctx.fillRect(-w / 2 + 2, bagY + h - 50, w - 4, 22);
+
+      // 중앙 타겟 마크
+      ctx.beginPath();
+      ctx.arc(0, bagY + h / 2, w * 0.28, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.15)';
+      ctx.fill();
+      ctx.lineWidth = 3;
+      ctx.strokeStyle = '#facc15';
+      ctx.stroke();
+
+      ctx.fillStyle = '#ffffff';
+      ctx.font = '900 18px "Black Han Sans"';
+      ctx.textAlign = 'center';
+      ctx.fillText(labelText, 0, bagY + h / 2 + 6);
+
+      ctx.restore();
+
+      // 충돌 판정용 현재 샌드백 중심 좌표 갱신
+      targetBag.x = targetBag.baseX - Math.sin(targetBag.angle) * (45 + h / 2);
+      targetBag.y = targetBag.topY + Math.cos(targetBag.angle) * (45 + h / 2);
+      targetBag.width = w;
+      targetBag.height = h;
+    }
+
+    // 모드에 따른 전체 샌드백 렌더링
+    function updateAndDrawBags() {
+      frameCount++;
+      if (gameMode === 'VS_2P') {
+        // 중앙 코트 구분선
+        ctx.save();
+        ctx.setLineDash([10, 10]);
+        ctx.strokeStyle = 'rgba(255, 255, 255, 0.25)';
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.moveTo(canvas.width / 2, 72);
+        ctx.lineTo(canvas.width / 2, canvas.height);
+        ctx.stroke();
+        ctx.restore();
+
+        updateAndDrawSingleBag(p1Bag, '1P');
+        updateAndDrawSingleBag(p2Bag, '2P');
+      } else {
+        updateAndDrawSingleBag(soloBag, 'HIT!');
+      }
+    }
+
+    // 특정 샌드백과 주먹의 충돌 여부를 판별하는 헬퍼 함수
+    function checkBagHit(cx, cy, targetBag) {
+      const dx = cx - targetBag.baseX;
+      const dy = cy - targetBag.topY;
+      const cosA = Math.cos(-targetBag.angle);
+      const sinA = Math.sin(-targetBag.angle);
+
+      const localX = dx * cosA - dy * sinA;
+      const localY = dx * sinA + dy * cosA;
+
+      const gloveRadius = 34;
+      const bagTop = 45;
+      const bagBottom = bagTop + targetBag.height;
+      const halfW = targetBag.width / 2;
+
+      return (
+        localX >= -halfW - gloveRadius &&
+        localX <= halfW + gloveRadius &&
+        localY >= bagTop - gloveRadius &&
+        localY <= bagBottom + gloveRadius
+      );
+    }
+
+    // 주먹(글러브) 그리기 및 샌드백 충돌 체크
+    function processHand(landmarks, handIndex) {
+      const isFist = isFistClosed(landmarks);
+
+      // 주먹의 중심 좌표 계산 (손목 0번과 중지 뿌리 9번의 중간점, 좌우반전 적용)
+      const cx = (1 - (landmarks[0].x + landmarks[9].x) / 2) * canvas.width;
+      const cy = ((landmarks[0].y + landmarks[9].y) / 2) * canvas.height;
+
+      // handStates에 해당 인덱스가 없으면 안전하게 초기화 (에러 방지)
+      if (!handStates[handIndex]) {
+        handStates[handIndex] = { wasInsideSolo: false, wasInsideP1: false, wasInsideP2: false, prevX: cx, prevY: cy };
+      }
+
+      const state = handStates[handIndex];
+      const speed = Math.hypot(cx - state.prevX, cy - state.prevY);
+      state.prevX = cx;
+      state.prevY = cy;
+
+      // 2인용 모드일 때는 화면 왼쪽(cx < 400)이면 1P(파랑), 오른쪽이면 2P(빨강) 글러브 색상 적용
+      const isLeftSide = cx < canvas.width / 2;
+      const gloveColor = gameMode === 'VS_2P'
+        ? (isLeftSide ? 'rgba(59, 130, 246, 0.88)' : 'rgba(239, 68, 68, 0.88)')
+        : (handIndex === 0 ? 'rgba(239, 68, 68, 0.88)' : 'rgba(59, 130, 246, 0.88)');
+
+      // 복싱 글러브 그래픽 그리기
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(cx, cy, isFist ? 34 : 28, 0, Math.PI * 2);
+
+      if (isFist) {
+        // 주먹 쥔 상태: 강렬한 복싱 글러브 활성화
+        ctx.fillStyle = gloveColor;
+        ctx.fill();
+        ctx.lineWidth = 4;
+        ctx.strokeStyle = '#facc15';
+        ctx.stroke();
+
+        ctx.fillStyle = '#ffffff';
+        ctx.font = 'bold 14px "Noto Sans KR"';
+        ctx.textAlign = 'center';
+        const label = gameMode === 'VS_2P' ? (isLeftSide ? '1P ✊' : '2P ✊') : '✊ 펀치!';
+        ctx.fillText(label, cx, cy + 5);
+      } else {
+        // 손 편 상태: 주먹을 쥐라는 안내 표시
+        ctx.fillStyle = 'rgba(100, 116, 139, 0.45)';
+        ctx.fill();
+        ctx.lineWidth = 2;
+        ctx.setLineDash([5, 5]);
+        ctx.strokeStyle = '#cbd5e1';
+        ctx.stroke();
+
+        ctx.fillStyle = '#fde047';
+        ctx.font = 'bold 12px "Noto Sans KR"';
+        ctx.textAlign = 'center';
+        ctx.fillText('주먹 쥐기!', cx, cy + 4);
+      }
+      ctx.restore();
+
+      // 게임 진행 중이고 주먹을 쥔 상태일 때만 샌드백 충돌 체크
+      if (gameState !== 'PLAYING' || !isFist) {
+        state.wasInsideSolo = false;
+        state.wasInsideP1 = false;
+        state.wasInsideP2 = false;
+        return;
+      }
+
+      if (gameMode === 'VS_2P') {
+        // 2인용 모드: 왼쪽 코트는 1P 샌드백, 오른쪽 코트는 2P 샌드백 타격 판정
+        const insideP1 = isLeftSide && checkBagHit(cx, cy, p1Bag);
+        if (insideP1 && !state.wasInsideP1) {
+          p1PunchCount++;
+          p1Bag.hitFlash = 6;
+          screenShake = speed > 18 ? 9 : 4;
+          const pushDir = cx < p1Bag.x ? 1 : -1;
+          p1Bag.angularVel += pushDir * Math.min(0.18, 0.06 + speed * 0.004);
+          playPunchSound(speed > 18);
+          spawnHitEffects(cx, cy, speed);
+        }
+        state.wasInsideP1 = insideP1;
+
+        const insideP2 = !isLeftSide && checkBagHit(cx, cy, p2Bag);
+        if (insideP2 && !state.wasInsideP2) {
+          p2PunchCount++;
+          p2Bag.hitFlash = 6;
+          screenShake = speed > 18 ? 9 : 4;
+          const pushDir = cx < p2Bag.x ? 1 : -1;
+          p2Bag.angularVel += pushDir * Math.min(0.18, 0.06 + speed * 0.004);
+          playPunchSound(speed > 18);
+          spawnHitEffects(cx, cy, speed);
+        }
+        state.wasInsideP2 = insideP2;
+      } else {
+        // 1인용 모드: 중앙 샌드백 타격 판정
+        const insideSolo = checkBagHit(cx, cy, soloBag);
+        if (insideSolo && !state.wasInsideSolo) {
+          punchCount++;
+          soloBag.hitFlash = 6;
+          screenShake = speed > 18 ? 10 : 5;
+          const pushDir = cx < soloBag.x ? 1 : -1;
+          soloBag.angularVel += pushDir * Math.min(0.18, 0.06 + speed * 0.004);
+          playPunchSound(speed > 18);
+          spawnHitEffects(cx, cy, speed);
+        }
+        state.wasInsideSolo = insideSolo;
+      }
+    }
+
+    // 상단 HUD (남은 시간, 현재 펀치 수, 목표 달성률 / 2인용 실시간 스코어) 그리기
+    function drawHUD() {
+      // 반투명 상단 바
+      ctx.fillStyle = 'rgba(15, 23, 42, 0.88)';
+      ctx.fillRect(0, 0, canvas.width, 72);
+
+      if (gameMode === 'VS_2P') {
+        // 1P 점수 (왼쪽 파랑)
+        ctx.fillStyle = '#60a5fa';
+        ctx.font = '900 28px "Black Han Sans"';
+        ctx.textAlign = 'left';
+        ctx.fillText(`🔵 1P : ${p1PunchCount}회`, 24, 46);
+
+        // 2P 점수 (오른쪽 빨강)
+        ctx.fillStyle = '#f87171';
+        ctx.textAlign = 'right';
+        ctx.fillText(`${p2PunchCount}회 : 2P 🔴`, canvas.width - 24, 46);
+
+        // 중앙 타이머 및 우세 표시
+        ctx.fillStyle = timeLeft <= 10 ? '#ef4444' : '#facc15';
+        ctx.font = '900 32px "Black Han Sans"';
+        ctx.textAlign = 'center';
+        ctx.fillText(`⏱️ ${timeLeft}초`, canvas.width / 2, 42);
+
+        const diffText = p1PunchCount === p2PunchCount
+          ? '동점 접전 중!'
+          : (p1PunchCount > p2PunchCount ? `1P가 ${p1PunchCount - p2PunchCount}회 리드 중!` : `2P가 ${p2PunchCount - p1PunchCount}회 리드 중!`);
+        ctx.fillStyle = '#cbd5e1';
+        ctx.font = 'bold 12px "Noto Sans KR"';
+        ctx.fillText(diffText, canvas.width / 2, 62);
+        return;
+      }
+
+      // 1인용 모드 HUD
+      // 1. 남은 시간 (왼쪽)
+      ctx.fillStyle = timeLeft <= 10 ? '#ef4444' : '#38bdf8';
+      ctx.font = '900 28px "Black Han Sans"';
+      ctx.textAlign = 'left';
+      ctx.fillText(`⏱️ ${timeLeft}초`, 24, 46);
+
+      // 2. 현재 펀치 / 목표 펀치 (오른쪽)
+      const isCleared = punchCount >= currentDiff.target;
+      ctx.fillStyle = isCleared ? '#4ade80' : '#facc15';
+      ctx.textAlign = 'right';
+      ctx.fillText(`🥊 ${punchCount} / ${currentDiff.target}회`, canvas.width - 24, 46);
+
+      // 3. 중앙 난이도 배지 및 진행도 게이지
+      const barW = 280;
+      const barH = 18;
+      const barX = (canvas.width - barW) / 2;
+      const barY = 34;
+
+      ctx.fillStyle = '#ffffff';
+      ctx.font = 'bold 13px "Noto Sans KR"';
+      ctx.textAlign = 'center';
+      ctx.fillText(`난이도: ${currentDiff.name} (${isCleared ? '목표 달성! 추가 기록 도전!' : '목표까지 ' + (currentDiff.target - punchCount) + '회'})`, canvas.width / 2, 24);
+
+      ctx.fillStyle = '#1e293b';
+      ctx.beginPath();
+      ctx.roundRect(barX, barY, barW, barH, 9);
+      ctx.fill();
+
+      const progress = Math.min(1, punchCount / currentDiff.target);
+      ctx.fillStyle = isCleared ? '#22c55e' : currentDiff.color;
+      ctx.beginPath();
+      ctx.roundRect(barX, barY, barW * progress, barH, 9);
+      ctx.fill();
+    }
+
+    // 파티클 및 텍스트 업데이트/렌더링
+    function drawEffects() {
+      for (let i = particles.length - 1; i >= 0; i--) {
+        const p = particles[i];
+        p.x += p.vx;
+        p.y += p.vy;
+        p.life -= 0.05;
+        if (p.life <= 0) {
+          particles.splice(i, 1);
+          continue;
+        }
+        ctx.globalAlpha = p.life;
+        ctx.fillStyle = p.color;
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.globalAlpha = 1.0;
+
+      for (let i = popups.length - 1; i >= 0; i--) {
+        const pop = popups[i];
+        pop.y -= 1.5;
+        pop.life -= 0.03;
+        if (pop.life <= 0) {
+          popups.splice(i, 1);
+          continue;
+        }
+        ctx.globalAlpha = pop.life;
+        ctx.font = '22px "Black Han Sans"';
+        ctx.textAlign = 'center';
+        ctx.fillStyle = '#000000';
+        ctx.fillText(pop.text, pop.x + 2, pop.y + 2);
+        ctx.fillStyle = pop.color;
+        ctx.fillText(pop.text, pop.x, pop.y);
+      }
+      ctx.globalAlpha = 1.0;
+    }
+
+    // 1분 종료 처리
+    function finishGame() {
+      gameState = 'GAMEOVER';
+      clearInterval(timerInterval);
+      playBellSound();
+
+      if (gameMode === 'VS_2P') {
+        resultBadge.classList.remove('hidden');
+        if (p1PunchCount > p2PunchCount) {
+          resultBadge.textContent = '🏆 1P (왼쪽) 승리! 🏆';
+          resultBadge.className = 'mb-2 px-5 py-1.5 rounded-full bg-blue-500/20 border border-blue-400 text-blue-300 font-black text-base animate-bounce';
+          overlayTitle.textContent = `1P 승리! (${p1PunchCount}회 vs ${p2PunchCount}회)`;
+          overlayDesc.innerHTML = `왼쪽 <strong>1P</strong> 선수가 <strong>${p1PunchCount - p2PunchCount}회</strong> 차이로 승리했습니다!<br>다시 대결하거나 1인 챌린지에 도전해 보세요!`;
+        } else if (p2PunchCount > p1PunchCount) {
+          resultBadge.textContent = '🏆 2P (오른쪽) 승리! 🏆';
+          resultBadge.className = 'mb-2 px-5 py-1.5 rounded-full bg-rose-500/20 border border-rose-400 text-rose-300 font-black text-base animate-bounce';
+          overlayTitle.textContent = `2P 승리! (${p1PunchCount}회 vs ${p2PunchCount}회)`;
+          overlayDesc.innerHTML = `오른쪽 <strong>2P</strong> 선수가 <strong>${p2PunchCount - p1PunchCount}회</strong> 차이로 승리했습니다!<br>다시 대결하거나 1인 챌린지에 도전해 보세요!`;
+        } else {
+          resultBadge.textContent = '🤝 무승부 (DRAW)! 🤝';
+          resultBadge.className = 'mb-2 px-5 py-1.5 rounded-full bg-amber-500/20 border border-amber-400 text-amber-300 font-black text-base animate-bounce';
+          overlayTitle.textContent = `무승부! 나란히 ${p1PunchCount}회 펀치!`;
+          overlayDesc.innerHTML = `두 선수 모두 1분 동안 정확히 <strong>${p1PunchCount}회</strong>를 기록했습니다!<br>재대결로 진정한 승자를 가려보세요!`;
+        }
+        overlay.classList.remove('hidden');
+        return;
+      }
+
+      const isSuccess = punchCount >= currentDiff.target;
+      resultBadge.classList.remove('hidden');
+      resultBadge.textContent = isSuccess ? '🏆 CHALLENGE CLEAR! 🏆' : '🔥 TIME OVER! 🔥';
+      resultBadge.className = isSuccess
+        ? 'mb-2 px-5 py-1.5 rounded-full bg-emerald-500/20 border border-emerald-400 text-emerald-300 font-black text-base animate-bounce'
+        : 'mb-2 px-5 py-1.5 rounded-full bg-rose-500/20 border border-rose-400 text-rose-300 font-black text-base animate-bounce';
+
+      overlayTitle.textContent = `1분 최종 기록: ${punchCount}회 펀치!`;
+      overlayDesc.innerHTML = isSuccess
+        ? `대단합니다! <strong>[${currentDiff.name}]</strong> 난이도 목표(${currentDiff.target}회)를 달성했습니다!<br>더 높은 난이도에 도전해 보세요!`
+        : `아쉽네요! <strong>[${currentDiff.name}]</strong> 목표(${currentDiff.target}회)까지 <strong>${currentDiff.target - punchCount}회</strong> 부족했습니다.<br>다시 도전해 보세요!`;
+
+      overlay.classList.remove('hidden');
+    }
+
+    // 게임 시작 함수
+    function startGame(diffKey) {
+      if (audioCtx.state === 'suspended') audioCtx.resume();
+      currentDiff = DIFFICULTIES[diffKey];
+      gameMode = diffKey === 'VS_2P' ? 'VS_2P' : 'SOLO';
+
+      punchCount = 0;
+      p1PunchCount = 0;
+      p2PunchCount = 0;
+      timeLeft = 60;
+      particles = [];
+      popups = [];
+
+      soloBag.baseX = 400;
+      soloBag.angle = 0;
+      soloBag.angularVel = 0;
+      p1Bag.angle = 0;
+      p1Bag.angularVel = 0;
+      p2Bag.angle = 0;
+      p2Bag.angularVel = 0;
+
+      handStates.forEach((st) => {
+        st.wasInsideSolo = false;
+        st.wasInsideP1 = false;
+        st.wasInsideP2 = false;
+      });
+
+      // 2인용 대결일 때는 두 사람의 양손(최대 4개 손)까지 모두 추적하도록 확장
+      hands.setOptions({
+        maxNumHands: gameMode === 'VS_2P' ? 4 : 2,
+        modelComplexity: 0,
+        minDetectionConfidence: 0.5,
+        minTrackingConfidence: 0.5
+      });
+
+      gameState = 'PLAYING';
+      overlay.classList.add('hidden');
+      playBellSound();
+
+      clearInterval(timerInterval);
+      timerInterval = setInterval(() => {
+        if (gameState !== 'PLAYING') return;
+        timeLeft--;
+        if (timeLeft <= 0) {
+          finishGame();
+        }
+      }, 1000);
+    }
+
+    diffButtons.forEach((btn) => {
+      btn.addEventListener('click', () => {
+        startGame(btn.dataset.diff);
+      });
+    });
+
+    // MediaPipe 프레임 결과 처리
+    function onResults(results) {
+      ctx.save();
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+      // 타격 시 화면 흔들림 연출
+      if (screenShake > 0) {
+        ctx.translate((Math.random() - 0.5) * screenShake, (Math.random() - 0.5) * screenShake);
+        screenShake *= 0.8;
+        if (screenShake < 0.5) screenShake = 0;
+      }
+
+      // 1. 웹캠 영상을 거울처럼 좌우 반전해 그리기
+      ctx.save();
+      ctx.translate(canvas.width, 0);
+      ctx.scale(-1, 1);
+      ctx.drawImage(results.image, 0, 0, canvas.width, canvas.height);
+      ctx.restore();
+
+      // 2. 샌드백 그리기
+      updateAndDrawBags();
+
+      // 3. 인식된 손 주먹 판별 및 타격 처리
+      const handsList = results.multiHandLandmarks || [];
+      for (let i = 0; i < handsList.length; i++) {
+        processHand(handsList[i], i);
+      }
+
+      // 4. 타격 이펙트 및 상단 HUD 그리기
+      drawEffects();
+      if (gameState === 'PLAYING') {
+        drawHUD();
+      }
+
+      ctx.restore();
+    }
+
+    // MediaPipe Hands 초기화 (양손 펀치 가능하도록 maxNumHands: 2)
+    const hands = new Hands({
+      locateFile: (file) => `https://cdn.jsdelivr.net/npm/@mediapipe/hands@0.4.1675469240/${file}`
+    });
+
+    hands.setOptions({
+      maxNumHands: 2,
+      modelComplexity: 0,
+      minDetectionConfidence: 0.5,
+      minTrackingConfidence: 0.5
+    });
+
+    hands.onResults(onResults);
+
+    // 웹캠 시작
+    const camera = new Camera(videoElement, {
+      onFrame: async () => {
+        await hands.send({ image: videoElement });
+      },
+      width: 800,
+      height: 600
+    });
+
+    camera.start().catch((err) => {
+      console.error('카메라 오류:', err);
+      errorMessage.classList.remove('hidden');
+    });
+  </script>
+</body>
+</html>
