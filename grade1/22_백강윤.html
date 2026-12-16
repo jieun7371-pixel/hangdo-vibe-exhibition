@@ -1,0 +1,930 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>손 제스처 군사 지휘 대전</title>
+  
+  <!-- 화면을 예쁘게 꾸며주는 Tailwind CSS 불러오기 -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  
+  <!-- 게임 효과음을 만들어주는 Tone.js 불러오기 -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/tone/14.8.49/Tone.js"></script>
+  
+  <!-- MediaPipe 카메라 제어 및 손 인식 AI 스크립트 -->
+  <script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils@0.3.1675466862/camera_utils.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands@0.4.1675469240/hands.js"></script>
+</head>
+<body class="bg-slate-900 text-white min-h-screen flex flex-col items-center justify-center p-3 font-sans select-none">
+
+  <!-- 상단 제목 및 전황 상태바 -->
+  <div class="w-full max-w-[640px] flex flex-col sm:flex-row items-center justify-between mb-2 gap-2">
+    <div>
+      <h1 class="text-xl sm:text-2xl font-extrabold text-amber-400">⚔️ 손 제스처 군사 지휘 대전</h1>
+      <p class="text-slate-400 text-xs">손모양으로 병사를 소환하고 지휘해 적의 성(🏰)을 부수세요!</p>
+    </div>
+
+    <!-- 성 체력 및 마나(지휘력) 표시 -->
+    <div class="flex items-center gap-3 bg-slate-800 px-3 py-1.5 rounded-xl border border-slate-700 shadow-md text-xs sm:text-sm">
+      <div class="text-center">
+        <span class="text-slate-400 block text-[11px]">우리 성</span>
+        <span id="ally_hp_text" class="font-bold text-blue-400">1000</span>
+      </div>
+      <div class="w-[1px] h-6 bg-slate-700"></div>
+      <div class="text-center">
+        <span class="text-slate-400 block text-[11px]">⚡ 마나</span>
+        <span id="mana_text" class="font-extrabold text-yellow-400">50 / 100</span>
+      </div>
+      <div class="w-[1px] h-6 bg-slate-700"></div>
+      <div class="text-center">
+        <span class="text-slate-400 block text-[11px]">적의 성</span>
+        <span id="enemy_hp_text" class="font-bold text-rose-400">1000</span>
+      </div>
+      <div class="w-[1px] h-6 bg-slate-700"></div>
+      <div class="text-center">
+        <span class="text-slate-400 block text-[11px]">🌊 웨이브</span>
+        <span id="wave_text" class="font-bold text-purple-400">1</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- 카메라 화면(캔버스)과 게임 오버레이가 들어가는 액자 틀 -->
+  <div class="relative w-full max-w-[640px] bg-slate-800 rounded-2xl overflow-hidden shadow-2xl border-2 border-slate-700">
+    
+    <!-- 웹캠 원본 영상을 받아올 비디오 태그 (숨김) -->
+    <video id="input_video" class="hidden" playsinline></video>
+    
+    <!-- 게임 화면과 좌우반전된 카메라 화면이 그려질 캔버스 (가로 640, 세로 480) -->
+    <canvas id="output_canvas" width="640" height="480" class="w-full h-auto block"></canvas>
+
+    <!-- 게임 시작 / 종료 안내 화면 -->
+    <div id="game_overlay" class="hidden absolute inset-0 bg-slate-900/85 backdrop-blur-xs flex flex-col items-center justify-center p-5 text-center">
+      <div id="overlay_emoji" class="text-5xl mb-2">👑⚔️🛡️</div>
+      <h2 id="overlay_title" class="text-2xl sm:text-3xl font-extrabold text-amber-400 mb-2">지휘관님, 출격 준비 완료!</h2>
+      <div id="overlay_desc" class="text-slate-200 text-xs sm:text-sm mb-5 bg-slate-800/90 p-3.5 rounded-xl border border-slate-700 text-left space-y-1.5 max-w-md">
+        <p class="font-bold text-yellow-300 text-center mb-1">[ 손모양 지휘 명령표 ]</p>
+        <p>✌️ <b>브이(V)</b> : 검병 소환 (⚡25) - 튼튼한 근접 전사</p>
+        <p>☝️ <b>검지 1개</b> : 궁수 소환 (⚡35) - 멀리서 화살 발사</p>
+        <p>👌 <b>오케이(OK)</b> : <b>탱커 소환</b> (⚡40) - 초고체력 방패 수호자</p>
+        <p>🖖 <b>벌칸(손가락 벌림)</b> : <b>마법사 소환</b> (⚡45) - 광역 마법 구체 발사</p>
+        <p>🤟 <b>엄지+검지+새끼</b> : 기마병 소환 (⚡50) - 고속 돌격 & 밀치기</p>
+        <p>🤘 <b>검지+새끼(락앤롤)</b> : <b>메테오 폭격!</b> (⚡60) - 손가락 위치 광역 폭발</p>
+        <p>✊ <b>주먹 쥐기</b> : <b>전군 돌격!</b> / ✋ <b>손바닥</b> : <b>방어 태세!</b></p>
+      </div>
+      <button id="start_btn" class="px-8 py-3 bg-gradient-to-r from-amber-400 to-orange-500 hover:from-amber-300 hover:to-orange-400 text-slate-900 font-extrabold text-lg rounded-2xl shadow-lg transform transition active:scale-95 cursor-pointer">
+        전투 시작하기!
+      </button>
+    </div>
+
+    <!-- 카메라를 켤 수 없을 때 보여줄 에러 메시지 박스 -->
+    <div id="error_box" class="hidden absolute inset-0 bg-slate-900/95 flex flex-col items-center justify-center p-6 text-center">
+      <div class="text-4xl mb-3">📷🚫</div>
+      <p id="error_message" class="text-red-400 font-bold text-lg leading-relaxed mb-4">
+        카메라를 켤 수 없어요. 주소창의 자물쇠에서 카메라를 허용해 주세요
+      </p>
+      <button id="retry_btn" class="px-5 py-2.5 bg-yellow-400 hover:bg-yellow-300 text-slate-900 font-bold rounded-xl shadow-lg transition cursor-pointer">
+        카메라 다시 켜기
+      </button>
+    </div>
+
+    <!-- 처음에 AI 모델을 불러올 때 보여주는 로딩 안내 -->
+    <div id="loading_box" class="absolute inset-0 bg-slate-900/90 flex flex-col items-center justify-center p-4 text-center pointer-events-none">
+      <div class="w-10 h-10 border-4 border-amber-400 border-t-transparent rounded-full animate-spin mb-3"></div>
+      <p class="text-slate-200 font-medium">카메라와 손 인식 AI를 준비하고 있어요...</p>
+    </div>
+
+  </div>
+
+  <!-- 하단 손모양 가이드 바 -->
+  <div class="w-full max-w-[640px] grid grid-cols-4 sm:grid-cols-8 gap-1.5 mt-2 text-center text-[11px]">
+    <div class="bg-slate-800 border border-slate-700 rounded-lg py-1.5 px-1">
+      <span class="block font-bold text-amber-300">✌️ 브이</span>
+      <span class="text-slate-400">검병 (25)</span>
+    </div>
+    <div class="bg-slate-800 border border-slate-700 rounded-lg py-1.5 px-1">
+      <span class="block font-bold text-sky-300">☝️ 검지</span>
+      <span class="text-slate-400">궁수 (35)</span>
+    </div>
+    <div class="bg-slate-800 border border-slate-700 rounded-lg py-1.5 px-1">
+      <span class="block font-bold text-teal-300">👌 오케이</span>
+      <span class="text-slate-400">탱커 (40)</span>
+    </div>
+    <div class="bg-slate-800 border border-slate-700 rounded-lg py-1.5 px-1">
+      <span class="block font-bold text-indigo-300">🖖 벌칸</span>
+      <span class="text-slate-400">마법사 (45)</span>
+    </div>
+    <div class="bg-slate-800 border border-slate-700 rounded-lg py-1.5 px-1">
+      <span class="block font-bold text-orange-300">🤟 ILY</span>
+      <span class="text-slate-400">기마병 (50)</span>
+    </div>
+    <div class="bg-slate-800 border border-slate-700 rounded-lg py-1.5 px-1">
+      <span class="block font-bold text-purple-400">🤘 락앤롤</span>
+      <span class="text-slate-400">메테오 (60)</span>
+    </div>
+    <div class="bg-slate-800 border border-slate-700 rounded-lg py-1.5 px-1">
+      <span class="block font-bold text-rose-400">✊ 주먹</span>
+      <span class="text-slate-400">전군 돌격</span>
+    </div>
+    <div class="bg-slate-800 border border-slate-700 rounded-lg py-1.5 px-1">
+      <span class="block font-bold text-emerald-400">✋ 손바닥</span>
+      <span class="text-slate-400">방어 대형</span>
+    </div>
+  </div>
+
+  <script>
+    // 1. HTML 요소 가져오기
+    const videoElement = document.getElementById('input_video');
+    const canvasElement = document.getElementById('output_canvas');
+    const canvasCtx = canvasElement.getContext('2d');
+    const errorBox = document.getElementById('error_box');
+    const loadingBox = document.getElementById('loading_box');
+    const retryBtn = document.getElementById('retry_btn');
+
+    // 게임 UI 요소들
+    const allyHpText = document.getElementById('ally_hp_text');
+    const enemyHpText = document.getElementById('enemy_hp_text');
+    const manaText = document.getElementById('mana_text');
+    const waveText = document.getElementById('wave_text');
+    const gameOverlay = document.getElementById('game_overlay');
+    const overlayEmoji = document.getElementById('overlay_emoji');
+    const overlayTitle = document.getElementById('overlay_title');
+    const overlayDesc = document.getElementById('overlay_desc');
+    const startBtn = document.getElementById('start_btn');
+
+    // 2. 게임 기본 설정 및 상태 변수
+    const MAX_CASTLE_HP = 1000;
+    const MAX_MANA = 100;
+
+    let isCameraReady = false;
+    let isPlaying = false;
+    let allyCastleHp = MAX_CASTLE_HP;
+    let enemyCastleHp = MAX_CASTLE_HP;
+    let mana = 50;
+    let frameCount = 0;
+    let wave = 1;
+    let screenShake = 0;
+
+    // 지휘 상태 ('ATTACK': 돌격, 'DEFEND': 방어)
+    let armyCommand = 'ATTACK';
+    let summonCooldown = 0;
+    let meteorCooldown = 0;
+
+    // 전장 유닛 및 이펙트 배열
+    let allies = [];
+    let enemies = [];
+    let arrows = [];
+    let meteors = [];
+    let popEffects = [];
+
+    // 3. Tone.js 효과음 함수 (외부 파일 없이 신디사이저로 소리 생성)
+    function playSound(type) {
+      try {
+        if (typeof Tone === 'undefined') return;
+        if (Tone.context.state !== 'running') Tone.start();
+        const synth = new Tone.Synth().toDestination();
+        synth.volume.value = -12;
+
+        if (type === 'summon') {
+          synth.triggerAttackRelease('C5', '16n');
+        } else if (type === 'cavalry') {
+          synth.triggerAttackRelease('E5', '16n');
+        } else if (type === 'meteor') {
+          const noise = new Tone.NoiseSynth({ envelope: { attack: 0.01, decay: 0.4, sustain: 0 } }).toDestination();
+          noise.volume.value = -6;
+          noise.triggerAttackRelease('8n');
+        } else if (type === 'arrow') {
+          synth.triggerAttackRelease('G5', '32n');
+        } else if (type === 'hit') {
+          synth.triggerAttackRelease('A2', '32n');
+        } else if (type === 'command') {
+          synth.triggerAttackRelease('D4', '16n');
+        }
+      } catch (e) {
+        // 오디오 재생 오류 무시
+      }
+    }
+
+    // 4. 게임 초기화 및 시작 함수
+    function startGame() {
+      allyCastleHp = MAX_CASTLE_HP;
+      enemyCastleHp = 1500; // 적의 성 체력 상향 (난이도 업!)
+      mana = 60;
+      frameCount = 0;
+      wave = 1;
+      screenShake = 0;
+      armyCommand = 'ATTACK';
+      allies = [];
+      enemies = [];
+      arrows = [];
+      meteors = [];
+      popEffects = [];
+      isPlaying = true;
+      gameOverlay.classList.add('hidden');
+      playSound('command');
+    }
+
+    startBtn.addEventListener('click', startGame);
+
+    // 5. 손가락이 펴졌는지 접혔는지 판별하는 함수
+    function getFingerStates(landmarks) {
+      const wrist = landmarks[0];
+      // 손목과 각 손가락 끝/중간마디 사이의 거리를 비교해 펴짐 여부 확인
+      const isExtended = (tipIdx, pipIdx) => {
+        const tipDist = Math.hypot(landmarks[tipIdx].x - wrist.x, landmarks[tipIdx].y - wrist.y);
+        const pipDist = Math.hypot(landmarks[pipIdx].x - wrist.x, landmarks[pipIdx].y - wrist.y);
+        return tipDist > pipDist * 1.15;
+      };
+
+      // 엄지는 검지 뿌리(5번)와의 거리로 펴짐 확인
+      const thumbTip = landmarks[4];
+      const indexMcp = landmarks[5];
+      const thumbOpen = Math.hypot(thumbTip.x - indexMcp.x, thumbTip.y - indexMcp.y) > 0.08;
+
+      return {
+        thumb: thumbOpen,
+        index: isExtended(8, 6),
+        middle: isExtended(12, 10),
+        ring: isExtended(16, 14),
+        pinky: isExtended(20, 18)
+      };
+    }
+
+    // 6. 손가락 상태로 지휘 제스처 이름 판별하기
+    function detectHandGesture(landmarks) {
+      const f = getFingerStates(landmarks);
+
+      // 엄지 끝(4번)과 검지 끝(8번) 사이의 거리 (OK 제스처 판별용)
+      const pinchDist = Math.hypot(landmarks[4].x - landmarks[8].x, landmarks[4].y - landmarks[8].y);
+      // 중지 끝(12번)과 약지 끝(16번) 사이의 가로 거리 (벌칸 제스처 판별용)
+      const vulcanGap = Math.abs(landmarks[12].x - landmarks[16].x);
+
+      // 👌 오케이(OK) 포즈 (엄지와 검지 끝이 맞닿고 중지·약지·새끼 펴짐): 탱커 소환
+      if (pinchDist < 0.065 && f.middle && f.ring && f.pinky) {
+        return { code: 'TANK', label: '👌 탱커 소환! (⚡40)', color: '#2DD4BF' };
+      }
+      // 🤘 락앤롤 (검지 + 새끼만 펴짐): 메테오 폭격
+      if (f.index && !f.middle && !f.ring && f.pinky && !f.thumb) {
+        return { code: 'METEOR', label: '🤘 메테오 폭격! (⚡60)', color: '#C084FC' };
+      }
+      // 🤟 ILY 포즈 (엄지 + 검지 + 새끼 펴짐): 기마병 소환
+      if (f.thumb && f.index && !f.middle && !f.ring && f.pinky) {
+        return { code: 'CAVALRY', label: '🤟 기마병 출격! (⚡50)', color: '#FB923C' };
+      }
+      // ✌️ 브이 포즈 (검지 + 중지 펴짐): 검병 소환
+      if (f.index && f.middle && !f.ring && !f.pinky) {
+        return { code: 'SWORDSMAN', label: '✌️ 검병 소환 (⚡25)', color: '#FACC15' };
+      }
+      // ☝️ 검지 1개만 펴짐: 궁수 소환
+      if (f.index && !f.middle && !f.ring && !f.pinky) {
+        return { code: 'ARCHER', label: '☝️ 궁수 소환 (⚡35)', color: '#38BDF8' };
+      }
+      // 🖖 벌칸 포즈 (4손가락 모두 펴고 중지와 약지 사이를 넓게 벌림): 마법사 소환
+      if (f.index && f.middle && f.ring && f.pinky && vulcanGap > 0.075) {
+        return { code: 'MAGE', label: '🖖 마법사 소환! (⚡45)', color: '#818CF8' };
+      }
+      // ✋ 손바닥 펴기 (4개 이상 손가락 펴짐): 방어 대형
+      if (f.index && f.middle && f.ring && f.pinky) {
+        return { code: 'DEFEND', label: '✋ 전군 방어 대형!', color: '#34D399' };
+      }
+      // ✊ 주먹 쥐기 (손가락 모두 접힘): 전군 돌격
+      if (!f.index && !f.middle && !f.ring && !f.pinky) {
+        return { code: 'ATTACK', label: '✊ 전군 돌격 앞으로!', color: '#FB7185' };
+      }
+
+      return { code: 'NONE', label: '🖐️ 지휘 대기 중...', color: '#E2E8F0' };
+    }
+
+    // 7. 아군 병사 소환 함수 (전장 전체 높이에 고르게 퍼져서 소환되도록 개선)
+    function spawnAlly(type, pointerY) {
+      if (summonCooldown > 0) return;
+
+      // 손을 화면 위쪽에 들고 있더라도 병사들이 위·중간·아래 라인에 골고루 퍼져 나오도록 배치
+      const normalizedY = Math.max(0, Math.min(1, (pointerY - 40) / 300));
+      const baseLaneY = 325 + normalizedY * 110;
+      // 전장 전체 높이(325~445)에서 넓은 랜덤 분산을 섞어 한 줄로 몰리는 현상 방지
+      const randomSpread = (Math.random() - 0.5) * 90;
+      const laneY = Math.max(325, Math.min(445, baseLaneY * 0.4 + (325 + Math.random() * 120) * 0.6 + randomSpread * 0.2));
+
+      if (type === 'SWORDSMAN' && mana >= 25) {
+        mana -= 25;
+        summonCooldown = 28;
+        allies.push({
+          type: 'SWORDSMAN',
+          emoji: '⚔️',
+          x: 75,
+          y: laneY,
+          hp: 130,
+          maxHp: 130,
+          speed: 1.3,
+          damage: 18,
+          range: 32,
+          attackCooldown: 0
+        });
+        playSound('summon');
+        popEffects.push({ x: 85, y: laneY - 25, text: '⚔️ 검병 출격!', color: '#FACC15', life: 30 });
+      } else if (type === 'ARCHER' && mana >= 35) {
+        mana -= 35;
+        summonCooldown = 32;
+        allies.push({
+          type: 'ARCHER',
+          emoji: '🏹',
+          x: 70,
+          y: laneY,
+          hp: 75,
+          maxHp: 75,
+          speed: 1.0,
+          damage: 15,
+          range: 190,
+          attackCooldown: 0
+        });
+        playSound('summon');
+        popEffects.push({ x: 85, y: laneY - 25, text: '🏹 궁수 출격!', color: '#38BDF8', life: 30 });
+      } else if (type === 'TANK' && mana >= 40) {
+        mana -= 40;
+        summonCooldown = 35;
+        allies.push({
+          type: 'TANK',
+          emoji: '🛡️',
+          x: 75,
+          y: laneY,
+          hp: 340,
+          maxHp: 340,
+          speed: 0.85,
+          damage: 12,
+          range: 32,
+          attackCooldown: 0
+        });
+        playSound('summon');
+        popEffects.push({ x: 85, y: laneY - 25, text: '🛡️ 철벽 탱커 출격!', color: '#2DD4BF', life: 30 });
+      } else if (type === 'MAGE' && mana >= 45) {
+        mana -= 45;
+        summonCooldown = 36;
+        allies.push({
+          type: 'MAGE',
+          emoji: '🧙',
+          x: 70,
+          y: laneY,
+          hp: 85,
+          maxHp: 85,
+          speed: 0.95,
+          damage: 28,
+          range: 175,
+          attackCooldown: 0
+        });
+        playSound('summon');
+        popEffects.push({ x: 85, y: laneY - 25, text: '🧙 마법사 출격!', color: '#818CF8', life: 30 });
+      } else if (type === 'CAVALRY' && mana >= 50) {
+        mana -= 50;
+        summonCooldown = 40;
+        allies.push({
+          type: 'CAVALRY',
+          emoji: '🐎',
+          x: 75,
+          y: laneY,
+          hp: 165,
+          maxHp: 165,
+          speed: 2.3,
+          damage: 25,
+          range: 36,
+          attackCooldown: 0
+        });
+        playSound('cavalry');
+        popEffects.push({ x: 85, y: laneY - 25, text: '🐎 기마병 돌격!', color: '#FB923C', life: 30 });
+      }
+    }
+
+    // 8. 메테오 폭격 필살기 함수
+    function castMeteor(targetX) {
+      if (meteorCooldown > 0 || mana < 60) return;
+      mana -= 60;
+      meteorCooldown = 70;
+      const clampedX = Math.max(120, Math.min(560, targetX));
+      meteors.push({
+        x: clampedX,
+        y: -40,
+        targetY: 380,
+        speed: 14
+      });
+      popEffects.push({ x: clampedX, y: 280, text: '☄️ 메테오 낙하!', color: '#C084FC', life: 35 });
+    }
+
+    // 9. 적군 병사 자동 생성 함수 (웨이브가 오를수록 강해지고 다양한 정예 적군 출현!)
+    function spawnEnemy(isBoss = false) {
+      const laneY = 325 + Math.random() * 120;
+      if (isBoss) {
+        enemies.push({
+          emoji: '🐉',
+          x: 565,
+          y: 385,
+          hp: 650 + wave * 140,
+          maxHp: 650 + wave * 140,
+          speed: 0.9,
+          damage: 45 + wave * 5,
+          range: 52,
+          isBoss: true,
+          attackCooldown: 0
+        });
+        popEffects.push({ x: 480, y: 270, text: `🐉 WAVE ${wave} 광폭화 드래곤 출현!`, color: '#F43F5E', life: 60 });
+      } else {
+        const roll = Math.random();
+        // 웨이브가 오를수록 정예 오우거(👹) 및 고속 암살자(🐺) 등장 확률 증가
+        if (roll < Math.min(0.35, 0.1 + wave * 0.06)) {
+          // 정예 오우거 (높은 체력과 강력한 공격)
+          enemies.push({
+            emoji: '👹',
+            x: 575,
+            y: laneY,
+            hp: 210 + wave * 25,
+            maxHp: 210 + wave * 25,
+            speed: 1.05,
+            damage: 30 + wave * 3,
+            range: 36,
+            isBoss: false,
+            attackCooldown: 0
+          });
+        } else if (roll < Math.min(0.65, 0.25 + wave * 0.07)) {
+          // 고속 늑대 기수 (빠른 속도로 돌진)
+          enemies.push({
+            emoji: '🐺',
+            x: 575,
+            y: laneY,
+            hp: 110 + wave * 15,
+            maxHp: 110 + wave * 15,
+            speed: 2.2,
+            damage: 20 + wave * 2,
+            range: 30,
+            isBoss: false,
+            attackCooldown: 0
+          });
+        } else {
+          // 강화된 기본 고블린
+          enemies.push({
+            emoji: '👾',
+            x: 575,
+            y: laneY,
+            hp: 120 + wave * 18,
+            maxHp: 120 + wave * 18,
+            speed: 1.55,
+            damage: 18 + wave * 2,
+            range: 32,
+            isBoss: false,
+            attackCooldown: 0
+          });
+        }
+      }
+    }
+
+    // 10. MediaPipe Hands AI 설정 (지정된 옵션 그대로 사용)
+    const hands = new Hands({
+      locateFile: (file) => {
+        return `https://cdn.jsdelivr.net/npm/@mediapipe/hands@0.4.1675469240/${file}`;
+      }
+    });
+
+    hands.setOptions({
+      maxNumHands: 1,
+      modelComplexity: 0,
+      minDetectionConfidence: 0.6,
+      minTrackingConfidence: 0.6
+    });
+
+    // 11. 매 프레임마다 실행되는 AI 결과 및 게임 루프
+    hands.onResults((results) => {
+      if (!isCameraReady) {
+        isCameraReady = true;
+        loadingBox.classList.add('hidden');
+        gameOverlay.classList.remove('hidden');
+      }
+
+      canvasCtx.save();
+
+      // 화면 흔들림(메테오 폭발) 효과 적용
+      if (screenShake > 0) {
+        const dx = (Math.random() - 0.5) * screenShake;
+        const dy = (Math.random() - 0.5) * screenShake;
+        canvasCtx.translate(dx, dy);
+        screenShake *= 0.85;
+        if (screenShake < 0.5) screenShake = 0;
+      }
+
+      // (1) 웹캠 영상 거울처럼 좌우반전하여 그리기
+      canvasCtx.save();
+      canvasCtx.translate(640, 0);
+      canvasCtx.scale(-1, 1);
+      canvasCtx.drawImage(results.image, 0, 0, 640, 480);
+      canvasCtx.restore();
+
+      // 전장 배경이 잘 보이도록 반투명 어두운 필터와 잔디 전장 그리기
+      canvasCtx.fillStyle = 'rgba(15, 23, 42, 0.35)';
+      canvasCtx.fillRect(0, 0, 640, 480);
+
+      // 하단 전장 잔디밭 영역
+      canvasCtx.fillStyle = 'rgba(20, 83, 45, 0.72)';
+      canvasCtx.fillRect(0, 305, 640, 175);
+      canvasCtx.strokeStyle = '#4ADE80';
+      canvasCtx.lineWidth = 2;
+      canvasCtx.beginPath();
+      canvasCtx.moveTo(0, 305);
+      canvasCtx.lineTo(640, 305);
+      canvasCtx.stroke();
+
+      // 우리 성(왼쪽)과 적의 성(오른쪽) 그리기
+      canvasCtx.font = '56px sans-serif';
+      canvasCtx.textAlign = 'center';
+      canvasCtx.fillText('🏰', 42, 385);
+      canvasCtx.fillText('🏯', 598, 385);
+
+      // (2) 손 인식 처리 및 검지 끝(8번 랜드마크) 노란 점 그리기
+      let pointerX = 320;
+      let pointerY = 360;
+      let currentGesture = { code: 'NONE', label: '🖐️ 손을 카메라에 보여주세요', color: '#CBD5E1' };
+
+      if (results.multiHandLandmarks && results.multiHandLandmarks.length > 0) {
+        const landmarks = results.multiHandLandmarks[0];
+        const indexTip = landmarks[8];
+
+        // 좌우반전 좌표 계산: (1 - x)
+        pointerX = (1 - indexTip.x) * 640;
+        pointerY = indexTip.y * 480;
+
+        // 손모양 제스처 판별
+        currentGesture = detectHandGesture(landmarks);
+
+        // 게임 진행 중일 때 손 제스처 명령 실행
+        if (isPlaying) {
+          if (currentGesture.code === 'ATTACK' && armyCommand !== 'ATTACK') {
+            armyCommand = 'ATTACK';
+            playSound('command');
+          } else if (currentGesture.code === 'DEFEND' && armyCommand !== 'DEFEND') {
+            armyCommand = 'DEFEND';
+            playSound('command');
+          } else if (
+            currentGesture.code === 'SWORDSMAN' ||
+            currentGesture.code === 'ARCHER' ||
+            currentGesture.code === 'TANK' ||
+            currentGesture.code === 'MAGE' ||
+            currentGesture.code === 'CAVALRY'
+          ) {
+            spawnAlly(currentGesture.code, pointerY);
+          } else if (currentGesture.code === 'METEOR') {
+            castMeteor(pointerX);
+          }
+        }
+
+        // 메테오 조준 원 미리보기 (🤘 포즈일 때)
+        if (currentGesture.code === 'METEOR') {
+          canvasCtx.beginPath();
+          canvasCtx.arc(pointerX, 375, 65, 0, Math.PI * 2);
+          canvasCtx.fillStyle = 'rgba(192, 132, 252, 0.25)';
+          canvasCtx.fill();
+          canvasCtx.strokeStyle = '#C084FC';
+          canvasCtx.lineWidth = 2;
+          canvasCtx.stroke();
+        }
+
+        // 검지 손가락 끝(8번)을 따라다니는 노란 점 그리기
+        canvasCtx.beginPath();
+        canvasCtx.arc(pointerX, pointerY, 13, 0, Math.PI * 2);
+        canvasCtx.fillStyle = '#FACC15';
+        canvasCtx.fill();
+        canvasCtx.lineWidth = 3;
+        canvasCtx.strokeStyle = '#FFFFFF';
+        canvasCtx.stroke();
+
+        // 노란 점 위에 현재 인식된 손 제스처 이름 띄우기
+        canvasCtx.font = 'bold 14px sans-serif';
+        canvasCtx.fillStyle = currentGesture.color;
+        canvasCtx.fillText(currentGesture.label, pointerX, pointerY - 22);
+      }
+
+      // 상단 중앙에 현재 군대 지휘 상태 표시
+      canvasCtx.fillStyle = 'rgba(15, 23, 42, 0.78)';
+      canvasCtx.fillRect(195, 12, 250, 34);
+      canvasCtx.font = 'bold 15px sans-serif';
+      canvasCtx.fillStyle = armyCommand === 'ATTACK' ? '#FB7185' : '#34D399';
+      canvasCtx.fillText(
+        armyCommand === 'ATTACK' ? '⚔️ 현재 명령: 전군 돌격!' : '🛡️ 현재 명령: 방어 대형!',
+        320,
+        34
+      );
+
+      // (3) 실제 전투 시뮬레이션 업데이트 (게임 중일 때만)
+      if (isPlaying) {
+        frameCount++;
+        if (summonCooldown > 0) summonCooldown--;
+        if (meteorCooldown > 0) meteorCooldown--;
+
+        // 마나 자동 회복 (2프레임마다 1씩 빠르게 회복!)
+        if (frameCount % 2 === 0 && mana < MAX_MANA) {
+          mana++;
+        }
+
+        // 웨이브 상승 및 보스 드래곤 등장 (약 18초마다 더 빠르게 상승!)
+        if (frameCount % 550 === 0) {
+          wave++;
+          spawnEnemy(true);
+        }
+
+        // 일반 적군 자동 출격 (스폰 간격 단축 & 웨이브가 높으면 2마리씩 동시 출격)
+        const spawnInterval = Math.max(42, 105 - wave * 14);
+        if (frameCount % spawnInterval === 0) {
+          spawnEnemy(false);
+          if (wave >= 2 && Math.random() < 0.45) {
+            spawnEnemy(false);
+          }
+        }
+
+        // --- 아군 병사 업데이트 및 그리기 ---
+        for (let i = allies.length - 1; i >= 0; i--) {
+          const ally = allies[i];
+          if (ally.attackCooldown > 0) ally.attackCooldown--;
+
+          // 가장 가까운 적군 찾기
+          let targetEnemy = null;
+          let minDist = Infinity;
+          for (const enemy of enemies) {
+            const dist = Math.hypot(enemy.x - ally.x, (enemy.y - ally.y) * 0.5);
+            if (dist < minDist) {
+              minDist = dist;
+              targetEnemy = enemy;
+            }
+          }
+
+          // 적의 성까지의 거리
+          const distToEnemyCastle = 575 - ally.x;
+
+          if (targetEnemy && minDist <= ally.range) {
+            // 사거리 안에 적이 있으면 공격
+            if (ally.attackCooldown === 0) {
+              if (ally.type === 'ARCHER') {
+                ally.attackCooldown = 45;
+                arrows.push({ x: ally.x + 10, y: ally.y - 10, damage: ally.damage, isMagic: false });
+                playSound('arrow');
+              } else if (ally.type === 'MAGE') {
+                ally.attackCooldown = 55;
+                arrows.push({ x: ally.x + 12, y: ally.y - 12, damage: ally.damage, isMagic: true });
+                playSound('cavalry');
+              } else {
+                ally.attackCooldown = 32;
+                targetEnemy.hp -= ally.damage;
+                // 기마병은 적을 뒤로 밀쳐냄
+                if (ally.type === 'CAVALRY' && !targetEnemy.isBoss) {
+                  targetEnemy.x = Math.min(570, targetEnemy.x + 22);
+                }
+                playSound('hit');
+              }
+            }
+          } else if (distToEnemyCastle <= ally.range) {
+            // 적의 성에 도착하면 성 공격
+            if (ally.attackCooldown === 0) {
+              if (ally.type === 'ARCHER') {
+                ally.attackCooldown = 45;
+                arrows.push({ x: ally.x + 10, y: ally.y - 10, damage: ally.damage, isMagic: false });
+                playSound('arrow');
+              } else if (ally.type === 'MAGE') {
+                ally.attackCooldown = 55;
+                arrows.push({ x: ally.x + 12, y: ally.y - 12, damage: ally.damage, isMagic: true });
+                playSound('cavalry');
+              } else {
+                ally.attackCooldown = 35;
+                enemyCastleHp -= ally.damage;
+                playSound('hit');
+                popEffects.push({ x: 585, y: 350, text: `-${ally.damage}`, color: '#FACC15', life: 20 });
+              }
+            }
+          } else {
+            // 명령이 'ATTACK'(돌격)이거나 아직 앞쪽으로 이동할 여유가 있으면 전진
+            if (armyCommand === 'ATTACK' || ally.x < 180) {
+              ally.x += ally.speed;
+            }
+          }
+
+          // 아군 유닛 그리기 (탱커는 더 큼직하게, 방어 태세면 방패 이모지 추가 표시)
+          canvasCtx.font = ally.type === 'TANK' ? '34px sans-serif' : '28px sans-serif';
+          canvasCtx.fillText(ally.emoji, ally.x, ally.y);
+          if (armyCommand === 'DEFEND') {
+            canvasCtx.font = '16px sans-serif';
+            canvasCtx.fillText('🛡️', ally.x + 14, ally.y + 4);
+          }
+
+          // 아군 체력바
+          const hpRatio = Math.max(0, ally.hp / ally.maxHp);
+          const allyBarW = ally.type === 'TANK' ? 36 : 28;
+          canvasCtx.fillStyle = '#1E293B';
+          canvasCtx.fillRect(ally.x - allyBarW / 2, ally.y - 32, allyBarW, 4);
+          canvasCtx.fillStyle = ally.type === 'TANK' ? '#2DD4BF' : '#38BDF8';
+          canvasCtx.fillRect(ally.x - allyBarW / 2, ally.y - 32, allyBarW * hpRatio, 4);
+
+          // 체력이 다한 아군 제거
+          if (ally.hp <= 0) {
+            allies.splice(i, 1);
+          }
+        }
+
+        // --- 적군 병사 업데이트 및 그리기 ---
+        for (let i = enemies.length - 1; i >= 0; i--) {
+          const enemy = enemies[i];
+          if (enemy.attackCooldown > 0) enemy.attackCooldown--;
+
+          // 가장 가까운 아군 찾기
+          let targetAlly = null;
+          let minDist = Infinity;
+          for (const ally of allies) {
+            const dist = Math.hypot(enemy.x - ally.x, (enemy.y - ally.y) * 0.5);
+            if (dist < minDist) {
+              minDist = dist;
+              targetAlly = ally;
+            }
+          }
+
+          // 우리 성까지의 거리
+          const distToAllyCastle = enemy.x - 65;
+
+          if (targetAlly && minDist <= enemy.range) {
+            // 사거리 안의 아군 공격 (방어 태세일 때는 받는 피해 40% 감소!)
+            if (enemy.attackCooldown === 0) {
+              enemy.attackCooldown = enemy.isBoss ? 48 : 38;
+              const finalDamage = armyCommand === 'DEFEND' ? Math.round(enemy.damage * 0.6) : enemy.damage;
+              targetAlly.hp -= finalDamage;
+              playSound('hit');
+            }
+          } else if (distToAllyCastle <= enemy.range) {
+            // 우리 성 도착 시 성 공격
+            if (enemy.attackCooldown === 0) {
+              enemy.attackCooldown = 42;
+              allyCastleHp -= enemy.damage;
+              playSound('hit');
+              popEffects.push({ x: 55, y: 350, text: `-${enemy.damage}`, color: '#F43F5E', life: 20 });
+            }
+          } else {
+            // 아군 성을 향해 전진
+            enemy.x -= enemy.speed;
+          }
+
+          // 적군 유닛 그리기 (보스는 더 크고 위압감 있게 표시)
+          canvasCtx.font = enemy.isBoss ? '46px sans-serif' : '28px sans-serif';
+          canvasCtx.fillText(enemy.emoji, enemy.x, enemy.y);
+
+          // 적군 체력바
+          const hpRatio = Math.max(0, enemy.hp / enemy.maxHp);
+          const barW = enemy.isBoss ? 52 : 28;
+          canvasCtx.fillStyle = '#1E293B';
+          canvasCtx.fillRect(enemy.x - barW / 2, enemy.y - (enemy.isBoss ? 44 : 32), barW, 4);
+          canvasCtx.fillStyle = '#F43F5E';
+          canvasCtx.fillRect(enemy.x - barW / 2, enemy.y - (enemy.isBoss ? 44 : 32), barW * hpRatio, 4);
+
+          // 체력이 다한 적군 제거 및 보너스 마나 지급
+          if (enemy.hp <= 0) {
+            if (enemy.isBoss) {
+              mana = Math.min(MAX_MANA, mana + 35);
+              popEffects.push({ x: enemy.x, y: enemy.y - 30, text: '🎉 보스 처치! ⚡+35', color: '#FACC15', life: 50 });
+            } else {
+              mana = Math.min(MAX_MANA, mana + 4);
+            }
+            enemies.splice(i, 1);
+          }
+        }
+
+        // --- 궁수 화살 & 마법사 마법구체 업데이트 및 그리기 ---
+        for (let i = arrows.length - 1; i >= 0; i--) {
+          const arrow = arrows[i];
+          arrow.x += arrow.isMagic ? 6.0 : 7.5;
+
+          if (arrow.isMagic) {
+            // 보라빛 광역 마법 구체 그리기
+            canvasCtx.beginPath();
+            canvasCtx.arc(arrow.x, arrow.y, 8, 0, Math.PI * 2);
+            canvasCtx.fillStyle = '#A855F7';
+            canvasCtx.fill();
+            canvasCtx.lineWidth = 2;
+            canvasCtx.strokeStyle = '#E0E7FF';
+            canvasCtx.stroke();
+          } else {
+            canvasCtx.fillStyle = '#FEF08A';
+            canvasCtx.fillRect(arrow.x - 8, arrow.y - 1.5, 16, 3);
+          }
+
+          let hit = false;
+          for (const enemy of enemies) {
+            if (Math.abs(enemy.x - arrow.x) < 24 && Math.abs(enemy.y - arrow.y) < 38) {
+              if (arrow.isMagic) {
+                // 마법 구체는 주변 55px 반경 적들에게 광역 폭발 피해!
+                for (const splashEnemy of enemies) {
+                  if (Math.abs(splashEnemy.x - arrow.x) <= 55) {
+                    splashEnemy.hp -= arrow.damage;
+                  }
+                }
+                popEffects.push({ x: arrow.x, y: arrow.y - 18, text: `🔮 -${arrow.damage}`, color: '#C084FC', life: 22 });
+              } else {
+                enemy.hp -= arrow.damage;
+              }
+              hit = true;
+              break;
+            }
+          }
+
+          if (!hit && arrow.x >= 580) {
+            enemyCastleHp -= arrow.damage;
+            popEffects.push({
+              x: 585,
+              y: 350,
+              text: `-${arrow.damage}`,
+              color: arrow.isMagic ? '#C084FC' : '#38BDF8',
+              life: 18
+            });
+            hit = true;
+          }
+
+          if (hit || arrow.x > 640) {
+            arrows.splice(i, 1);
+          }
+        }
+
+        // --- 메테오(운석) 업데이트 및 광역 폭발 처리 ---
+        for (let i = meteors.length - 1; i >= 0; i--) {
+          const m = meteors[i];
+          m.y += m.speed;
+
+          canvasCtx.font = '48px sans-serif';
+          canvasCtx.fillText('☄️', m.x, m.y);
+
+          if (m.y >= m.targetY) {
+            playSound('meteor');
+            screenShake = 14;
+            popEffects.push({ x: m.x, y: m.targetY - 20, text: '💥 대폭발! -180', color: '#C084FC', life: 45 });
+
+            // 반경 85px 내 모든 적군에게 광역 피해
+            for (const enemy of enemies) {
+              if (Math.abs(enemy.x - m.x) <= 85) {
+                enemy.hp -= 180;
+              }
+            }
+            meteors.splice(i, 1);
+          }
+        }
+
+        // --- 떠오르는 데미지/알림 텍스트 업데이트 ---
+        for (let i = popEffects.length - 1; i >= 0; i--) {
+          const p = popEffects[i];
+          p.y -= 0.8;
+          p.life--;
+          canvasCtx.font = 'bold 14px sans-serif';
+          canvasCtx.fillStyle = p.color;
+          canvasCtx.fillText(p.text, p.x, p.y);
+          if (p.life <= 0) popEffects.splice(i, 1);
+        }
+
+        // --- 승패 판정 ---
+        if (enemyCastleHp <= 0 || allyCastleHp <= 0) {
+          isPlaying = false;
+          const isWin = enemyCastleHp <= 0;
+          overlayEmoji.textContent = isWin ? '🏆🎉👑' : '💀🔥🏰';
+          overlayTitle.textContent = isWin ? '승리! 적의 성을 함락했습니다!' : '패배... 우리 성이 무너졌습니다';
+          overlayDesc.innerHTML = `<p class="text-center font-bold text-base text-amber-300">도달한 웨이브: WAVE ${wave}</p><p class="text-center text-slate-300 mt-1">다시 도전하여 더 높은 웨이브를 돌파해 보세요!</p>`;
+          startBtn.textContent = '다시 전투하기';
+          gameOverlay.classList.remove('hidden');
+        }
+      }
+
+      // 상단 상태바 수치 최신화
+      allyHpText.textContent = Math.max(0, allyCastleHp);
+      enemyHpText.textContent = Math.max(0, enemyCastleHp);
+      manaText.textContent = `${mana} / ${MAX_MANA}`;
+      waveText.textContent = wave;
+
+      canvasCtx.restore();
+    });
+
+    // 12. 웹캠 켜기 및 에러 처리 함수
+    let cameraInstance = null;
+
+    async function startCamera() {
+      errorBox.classList.add('hidden');
+      loadingBox.classList.remove('hidden');
+
+      try {
+        // 브라우저가 카메라를 지원하는지 확인하고 권한 요청
+        const stream = await navigator.mediaDevices.getUserMedia({ video: true });
+        stream.getTracks().forEach(track => track.stop());
+
+        cameraInstance = new Camera(videoElement, {
+          onFrame: async () => {
+            await hands.send({ image: videoElement });
+          },
+          width: 640,
+          height: 480
+        });
+
+        await cameraInstance.start();
+      } catch (err) {
+        // 카메라를 켤 수 없으면 요청하신 안내 문구 표시
+        loadingBox.classList.add('hidden');
+        errorBox.classList.remove('hidden');
+      }
+    }
+
+    retryBtn.addEventListener('click', startCamera);
+    window.addEventListener('load', startCamera);
+  </script>
+</body>
+</html>
