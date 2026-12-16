@@ -1,0 +1,2837 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>지구 아파트 보안실: 내 이웃 찾기 백기청기</title>
+
+    <!-- Tailwind CSS CDN -->
+    <script src="https://cdn.tailwindcss.com"></script>
+
+    <!-- Tone.js for Procedural Game Sound Effects (No External Audio Files) -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/tone/14.8.49/Tone.js"></script>
+
+    <!-- MediaPipe Hands CDN for Real-time Webcam Hand Tracking -->
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands@0.4.1646424915/hands.js" crossorigin="anonymous"></script>
+
+    <!-- Google Fonts: Jua & Noto Sans KR & Orbitron -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Jua&family=Noto+Sans+KR:wght@400;700;900&family=Orbitron:wght@600;800;900&display=swap" rel="stylesheet">
+
+    <style>
+        /* Custom Game Typography & Theme Variables */
+        :root {
+            --neon-blue: #38bdf8;
+            --neon-green: #4ade80;
+            --neon-amber: #fbbf24;
+            --neon-rose: #fb7185;
+            --bg-space: #070b14;
+        }
+
+        body {
+            font-family: 'Noto Sans KR', sans-serif;
+            background-color: var(--bg-space);
+            background-image:
+                radial-gradient(circle at 15% 20%, rgba(56, 189, 248, 0.12) 0%, transparent 40%),
+                radial-gradient(circle at 85% 25%, rgba(74, 222, 128, 0.12) 0%, transparent 40%),
+                radial-gradient(circle at 50% 90%, rgba(168, 85, 247, 0.1) 0%, transparent 45%);
+            color: #f8fafc;
+            overflow-x: hidden;
+            user-select: none;
+            -webkit-user-select: none;
+        }
+
+        .font-display {
+            font-family: 'Jua', sans-serif;
+        }
+
+        .font-sci {
+            font-family: 'Orbitron', sans-serif;
+        }
+
+        /* Sci-Fi Scanline Overlay for Booth & Camera */
+        .scanlines {
+            background: linear-gradient(
+                to bottom,
+                rgba(255, 255, 255, 0),
+                rgba(255, 255, 255, 0) 50%,
+                rgba(0, 0, 0, 0.18) 50%,
+                rgba(0, 0, 0, 0.18)
+            );
+            background-size: 100% 4px;
+            pointer-events: none;
+        }
+
+        /* Character Entrance & Exit Animations */
+        @keyframes popIn {
+            0% { transform: translateY(36px) scale(0.86); opacity: 0; }
+            65% { transform: translateY(-4px) scale(1.03); opacity: 1; }
+            100% { transform: translateY(0) scale(1); opacity: 1; }
+        }
+
+        @keyframes passHuman {
+            0% { transform: translateX(0) scale(1); opacity: 1; }
+            100% { transform: translateX(-140px) rotate(-10deg) scale(0.8); opacity: 0; }
+        }
+
+        @keyframes beamAlien {
+            0% { transform: translateY(0) scale(1); opacity: 1; }
+            40% { transform: translateY(-12px) scale(0.95, 1.15); filter: brightness(1.6) drop-shadow(0 0 16px #4ade80); }
+            100% { transform: translateY(-140px) scale(0.25, 1.7); opacity: 0; filter: brightness(2); }
+        }
+
+        @keyframes shakeError {
+            0%, 100% { transform: translateX(0); }
+            20% { transform: translateX(-8px) rotate(-1.5deg); }
+            40% { transform: translateX(8px) rotate(1.5deg); }
+            60% { transform: translateX(-6px) rotate(-1deg); }
+            80% { transform: translateX(6px) rotate(1deg); }
+        }
+
+        @keyframes floatIdle {
+            0%, 100% { transform: translateY(0px); }
+            50% { transform: translateY(-4px); }
+        }
+
+        @keyframes stampSlam {
+            0% { transform: scale(2.2) rotate(-16deg); opacity: 0; }
+            60% { transform: scale(0.92) rotate(-8deg); opacity: 1; }
+            100% { transform: scale(1) rotate(-10deg); opacity: 1; }
+        }
+
+        .anim-pop-in { animation: popIn 0.34s cubic-bezier(0.22, 1, 0.36, 1) forwards; }
+        .anim-pass-human { animation: passHuman 0.42s ease-in forwards; }
+        .anim-beam-alien { animation: beamAlien 0.5s ease-in forwards; }
+        .anim-shake { animation: shakeError 0.38s ease-in-out; }
+        .anim-float { animation: floatIdle 2.2s ease-in-out infinite; }
+        .anim-stamp { animation: stampSlam 0.26s cubic-bezier(0.175, 0.885, 0.32, 1.275) forwards; }
+
+        /* Flag Arm Kinematics (Left Blue Flag & Right White/Alien Flag) */
+        .flag-arm-left {
+            transform-origin: 20% 85%;
+            transition: transform 0.16s cubic-bezier(0.34, 1.56, 0.64, 1), filter 0.16s ease;
+            transform: rotate(-55deg) translateY(14px);
+            opacity: 0.55;
+        }
+        .flag-arm-left.raised {
+            transform: rotate(10deg) translateY(-8px) scale(1.1);
+            opacity: 1;
+            filter: drop-shadow(0 0 12px rgba(56, 189, 248, 0.9));
+        }
+
+        .flag-arm-right {
+            transform-origin: 80% 85%;
+            transition: transform 0.16s cubic-bezier(0.34, 1.56, 0.64, 1), filter 0.16s ease;
+            transform: rotate(55deg) translateY(14px);
+            opacity: 0.55;
+        }
+        .flag-arm-right.raised {
+            transform: rotate(-10deg) translateY(-8px) scale(1.1);
+            opacity: 1;
+            filter: drop-shadow(0 0 12px rgba(74, 222, 128, 0.9));
+        }
+
+        /* Glossy Arcade Buttons */
+        .arcade-btn {
+            position: relative;
+            transition: transform 0.1s ease, box-shadow 0.15s ease;
+        }
+        .arcade-btn:active, .arcade-btn.pressed {
+            transform: translateY(2px) scale(0.97);
+        }
+
+        /* Compact Mini PiP Face-Cam Viewport */
+        .cam-container {
+            position: relative;
+            width: 100%;
+            max-width: 196px;
+            aspect-ratio: 16 / 10;
+            height: 106px;
+            margin: 0 auto;
+            background: #0b1120;
+            overflow: hidden;
+        }
+        #camCanvas {
+            width: 100%;
+            height: 100%;
+            display: block;
+            object-fit: cover;
+        }
+
+        /* Interactive Tutorial Highlight Pulse */
+        @keyframes tutPulse {
+            0%, 100% { box-shadow: 0 0 0 0 rgba(251, 191, 36, 0.85), 0 0 10px rgba(251, 191, 36, 0.5); }
+            50% { box-shadow: 0 0 0 4px rgba(251, 191, 36, 0.2), 0 0 18px rgba(251, 191, 36, 0.95); }
+        }
+        .tut-highlight {
+            animation: tutPulse 1.25s ease-in-out infinite;
+            border-color: #fbbf24 !important;
+            position: relative;
+            z-index: 15;
+        }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col items-center justify-center p-1 sm:p-1.5">
+
+    <!-- ==================== COMPACT TOP HUD BAR ==================== -->
+    <header class="w-full max-w-[740px] bg-slate-900/90 backdrop-blur-md border border-slate-700/70 rounded-xl px-2.5 py-1 shadow-lg shadow-cyan-950/40 flex flex-wrap items-center justify-between gap-1.5 z-20">
+        <!-- Game Title & Wave -->
+        <div class="flex items-center gap-1.5">
+            <div class="w-7 h-7 rounded-lg bg-gradient-to-br from-sky-500 to-emerald-400 flex items-center justify-center shadow-md shadow-sky-500/30 text-sm">
+                🏢
+            </div>
+            <div>
+                <h1 class="font-display text-sm tracking-wide bg-gradient-to-r from-sky-300 via-white to-emerald-300 bg-clip-text text-transparent leading-tight">
+                    지구 아파트 보안실
+                </h1>
+                <div class="flex items-center gap-1 text-[9px] text-slate-400">
+                    <span id="waveBadge" class="px-1.5 py-0.2 rounded-full bg-sky-500/20 text-sky-300 border border-sky-500/30 font-bold">
+                        WAVE 1 · 입주민 확인
+                    </span>
+                    <span id="sensorModeBadge" class="hidden sm:inline-block px-1.5 py-0.2 rounded-full bg-slate-800 text-slate-300 border border-slate-700">
+                        대기 중
+                    </span>
+                </div>
+            </div>
+        </div>
+
+        <!-- Score, Combo, Lives & Quick Controls -->
+        <div class="flex items-center gap-2.5">
+            <div class="flex flex-col items-center">
+                <span class="text-[8px] text-slate-400 uppercase font-bold">오늘 날짜</span>
+                <div id="todayDateDisplay" class="font-sci text-[11px] font-extrabold text-amber-300 leading-none">26.12</div>
+            </div>
+            <div class="flex flex-col items-center min-w-[44px]">
+                <span class="text-[8px] text-slate-400 uppercase font-bold">근무 진행</span>
+                <div id="progressDisplay" class="font-sci text-xs font-extrabold text-sky-300 leading-none">0 / 7</div>
+            </div>
+            <div class="flex flex-col items-end min-w-[48px]">
+                <span class="text-[8px] text-slate-400 uppercase font-bold">판정 결과</span>
+                <div id="scoreDisplay" class="font-sci text-xs font-black text-slate-300 leading-none">비공개</div>
+            </div>
+            <div class="flex items-center gap-1">
+                <button id="soundToggleBtn" title="효과음 켜기/끄기" class="p-1 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-600/80 text-[11px] transition">
+                    🔊
+                </button>
+                <button id="openTutorialBtn" title="신입 경비원 튜토리얼" class="p-1 rounded-lg bg-amber-500/20 hover:bg-amber-500/35 border border-amber-400/60 text-[11px] transition">
+                    🎓
+                </button>
+                <button id="openHelpBtn" title="규칙 보기" class="p-1 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-600/80 text-[11px] transition">
+                    ❓
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <!-- ==================== SINGLE-VIEWPORT MAIN GAME STAGE ==================== -->
+    <main class="w-full max-w-[740px] grid grid-cols-1 md:grid-cols-12 gap-1.5 my-1 items-stretch">
+
+        <!-- LEFT: CHECKPOINT BOOTH & RESIDENT REGISTRY (8 Cols - Main Focus) -->
+        <section id="boothPanel" class="md:col-span-8 bg-slate-900/90 border-2 border-slate-700/80 rounded-2xl p-2 flex flex-col justify-between relative overflow-hidden shadow-2xl">
+            <!-- Subtle Background Grid -->
+            <div class="absolute inset-0 opacity-10 pointer-events-none" style="background-image: linear-gradient(#38bdf8 1px, transparent 1px), linear-gradient(90deg, #38bdf8 1px, transparent 1px); background-size: 22px 22px;"></div>
+
+            <!-- Interactive Tutorial Guide Strip (Hidden in normal play) -->
+            <div id="tutorialBar" class="hidden relative z-20 mb-1 px-2 py-1 rounded-lg bg-amber-500/20 border border-amber-400/80 flex items-center justify-between gap-1.5 shadow">
+                <div class="flex items-center gap-1.5 min-w-0">
+                    <span id="tutorialStepPill" class="px-1.5 py-0.5 rounded bg-amber-400 text-slate-950 font-sci font-black text-[9px] shrink-0">
+                        1/4
+                    </span>
+                    <span id="tutorialGuideText" class="text-[10px] font-bold text-amber-100 leading-tight truncate">
+                        튜토리얼 안내
+                    </span>
+                </div>
+                <button id="skipTutorialBtn" class="shrink-0 px-1.5 py-0.5 rounded bg-slate-900/90 hover:bg-slate-800 border border-amber-400/50 text-[9px] font-bold text-amber-300 transition">
+                    건너뛰기 ⏭
+                </button>
+            </div>
+
+            <!-- Top Command Bar (Untimed) -->
+            <div class="relative z-10 flex items-center justify-between gap-1.5">
+                <div id="commandBanner" class="flex-1 text-center py-0.5 px-2 rounded-lg bg-slate-800/90 border border-slate-600 font-display text-xs text-sky-200 shadow-inner transition-all">
+                    경비실 근무를 시작해 주세요!
+                </div>
+            </div>
+
+            <!-- Middle Stage: Left Flag + Visitor Window + Right Flag -->
+            <div class="relative z-10 flex-1 flex items-center justify-between my-1 min-h-[126px]">
+
+                <!-- Left Blue Flag (청기 = 진짜 입주민 통과) -->
+                <div class="w-11 sm:w-12 flex flex-col items-center justify-center shrink-0">
+                    <div id="leftFlagArm" class="flag-arm-left flex flex-col items-center">
+                        <svg class="w-9 h-12 sm:w-10 sm:h-14" viewBox="0 0 90 120" fill="none">
+                            <rect x="70" y="10" width="7" height="105" rx="3.5" fill="#cbd5e1"/>
+                            <circle cx="73.5" cy="10" r="6" fill="#38bdf8"/>
+                            <path d="M70 18 L12 24 C6 38 14 54 10 68 L70 62 Z" fill="url(#blueFlagGrad)" stroke="#bae6fd" stroke-width="2"/>
+                            <text x="41" y="49" text-anchor="middle" fill="white" font-size="18" font-weight="900" font-family="Jua, sans-serif">청기</text>
+                            <defs>
+                                <linearGradient id="blueFlagGrad" x1="10" y1="18" x2="70" y2="68" gradientUnits="userSpaceOnUse">
+                                    <stop stop-color="#0284c7"/>
+                                    <stop offset="1" stop-color="#38bdf8"/>
+                                </linearGradient>
+                            </defs>
+                        </svg>
+                    </div>
+                    <span class="px-1 py-0.5 rounded bg-sky-500/20 border border-sky-400/40 text-[8px] sm:text-[9px] font-bold text-sky-300 text-center leading-tight">
+                        왼손·통과
+                    </span>
+                </div>
+
+                <!-- Center Visitor Booth Window -->
+                <div class="flex-1 flex flex-col items-center justify-center relative px-1">
+                    <!-- UFO Beam Effect -->
+                    <div id="ufoBeamEffect" class="hidden absolute -top-3 w-24 h-36 bg-gradient-to-b from-emerald-400/70 via-emerald-300/25 to-transparent pointer-events-none rounded-t-full blur-sm"></div>
+
+                    <!-- Speech Bubble -->
+                    <div id="speechBubble" class="mb-1 max-w-[240px] bg-white text-slate-900 px-2 py-0.5 rounded-lg rounded-bl-sm shadow text-[10px] font-bold text-center leading-snug border border-slate-200 transition-all opacity-0">
+                        "퇴근했습니다! 문 열어주세요!"
+                    </div>
+
+                    <!-- Character SVG Container -->
+                    <div id="characterStage" class="w-22 h-22 sm:w-24 sm:h-24 rounded-xl bg-gradient-to-b from-slate-800 to-slate-950 border-2 border-slate-600/80 shadow-inner flex items-center justify-center relative overflow-hidden" style="width: 92px; height: 92px;">
+                        <div class="scanlines absolute inset-0 z-10"></div>
+                        <div id="characterSlot" class="w-full h-full flex items-center justify-center p-1">
+                            <div class="text-center text-slate-400">
+                                <div class="text-2xl mb-0.5 animate-bounce">🕵️</div>
+                                <div class="font-display text-[10px] text-sky-300">대기 중...</div>
+                            </div>
+                        </div>
+                        <!-- Result Stamp Overlay -->
+                        <div id="stampOverlay" class="hidden absolute inset-0 z-20 flex items-center justify-center bg-slate-950/55 pointer-events-none">
+                            <span id="stampText" class="px-2 py-0.5 rounded-lg border-2 border-sky-400 text-sky-300 font-display text-sm bg-slate-950/90">
+                                입장 허용 🚪
+                            </span>
+                        </div>
+                    </div>
+
+                    <!-- Visitor's Presented ID Card & Biometric Scan Strip -->
+                    <div id="visitorIdStrip" class="mt-1 w-full max-w-[270px] bg-amber-50/95 text-slate-900 border-2 border-amber-400/90 rounded-lg px-2 py-1 shadow flex flex-col gap-0.5 text-[10px] opacity-0 transition-opacity">
+                        <div class="flex items-center justify-between gap-1">
+                            <div class="flex items-center gap-1 min-w-0">
+                                <span class="px-1 py-0.2 rounded bg-slate-900 text-amber-300 font-sci font-bold text-[9px] shrink-0" id="vIdRoom">101호</span>
+                                <span class="font-black text-slate-900 truncate" id="vIdName">김철수</span>
+                            </div>
+                            <div class="flex items-center gap-1 shrink-0">
+                                <span class="font-sci font-extrabold text-blue-700 bg-blue-100 px-1 rounded text-[9px]" id="vIdCode">E-1014</span>
+                                <span class="font-sci font-bold text-slate-700 bg-amber-200/80 px-1 rounded text-[9px]" id="vIdExpiry">~28.05</span>
+                            </div>
+                        </div>
+                        <div class="flex items-center justify-between gap-1 border-t border-amber-300/80 pt-0.5 text-[9px] font-sci font-bold text-slate-700">
+                            <span id="vIdTemp">🌡️ 36.5°C</span>
+                            <span id="vIdBpm">💓 74bpm</span>
+                            <span class="font-sans text-[8px] text-slate-500">생체스캔</span>
+                        </div>
+                    </div>
+
+                    <!-- Feedback Note -->
+                    <div id="feedbackNote" class="mt-0.5 min-h-[14px] text-[10px] font-bold text-center text-amber-300 transition-opacity opacity-0 leading-tight">
+                        판정 기록 완료!
+                    </div>
+                </div>
+
+                <!-- Right White/Alien Flag (백기 = 도플갱어/외계인 격리) -->
+                <div class="w-11 sm:w-12 flex flex-col items-center justify-center shrink-0">
+                    <div id="rightFlagArm" class="flag-arm-right flex flex-col items-center">
+                        <svg class="w-9 h-12 sm:w-10 sm:h-14" viewBox="0 0 90 120" fill="none">
+                            <rect x="13" y="10" width="7" height="105" rx="3.5" fill="#cbd5e1"/>
+                            <circle cx="16.5" cy="10" r="6" fill="#4ade80"/>
+                            <path d="M20 18 L78 24 C84 38 76 54 80 68 L20 62 Z" fill="url(#whiteFlagGrad)" stroke="#4ade80" stroke-width="2.5"/>
+                            <text x="49" y="49" text-anchor="middle" fill="#064e3b" font-size="18" font-weight="900" font-family="Jua, sans-serif">백기</text>
+                            <defs>
+                                <linearGradient id="whiteFlagGrad" x1="20" y1="18" x2="80" y2="68" gradientUnits="userSpaceOnUse">
+                                    <stop stop-color="#f8fafc"/>
+                                    <stop offset="1" stop-color="#bbf7d0"/>
+                                </linearGradient>
+                            </defs>
+                        </svg>
+                    </div>
+                    <span class="px-1 py-0.5 rounded bg-emerald-500/20 border border-emerald-400/40 text-[8px] sm:text-[9px] font-bold text-emerald-300 text-center leading-tight">
+                        오른손·가짜
+                    </span>
+                </div>
+            </div>
+
+            <!-- Bottom Official Resident Registry (That's Not My Neighbor Verification) -->
+            <div class="relative z-10 bg-slate-950/95 border border-sky-500/40 rounded-xl p-1.5 flex flex-col gap-1">
+                <div class="flex flex-wrap items-center justify-between gap-1 border-b border-slate-800 pb-1">
+                    <span class="font-display text-[11px] text-sky-300 flex items-center gap-1">
+                        📋 공식 입주민 명부 <span class="text-[9px] text-slate-400 font-sans">(🏠입실 · ✈️출장)</span>
+                    </span>
+                    <div id="roomTabBar" class="flex items-center gap-1 flex-wrap">
+                        <!-- Rendered dynamically -->
+                    </div>
+                </div>
+
+                <!-- Official Resident File + Intercom & Interrogation -->
+                <div class="flex items-center gap-2 bg-slate-900/90 rounded-lg p-1.5 border border-slate-800 min-h-[60px]">
+                    <div id="regPhotoSlot" class="w-12 h-12 rounded-lg bg-slate-800 border border-slate-600 shrink-0 flex items-center justify-center overflow-hidden">
+                        <span class="text-lg">📋</span>
+                    </div>
+
+                    <div class="flex-1 min-w-0 text-left">
+                        <div class="flex items-center gap-1 flex-wrap">
+                            <span id="regRoom" class="px-1 py-0.2 rounded bg-sky-500/20 text-sky-300 font-sci font-bold text-[9px]">--호</span>
+                            <span id="regName" class="font-bold text-xs text-white truncate">명부 대기 중</span>
+                            <span id="regCode" class="font-sci text-[9px] font-bold text-amber-300 bg-amber-500/15 px-1 rounded">----</span>
+                            <span id="regStatusBadge" class="text-[9px] font-bold px-1.5 py-0.2 rounded-full bg-slate-800 text-slate-300">대기</span>
+                        </div>
+                        <div id="regTraits" class="text-[10px] text-slate-300 mt-0.5 truncate">
+                            방문자가 오면 해당 호수의 공식 기록이 표시됩니다.
+                        </div>
+                        <div id="intercomReply" class="text-[10px] text-emerald-300 font-bold mt-0.5 hidden leading-snug">
+                            📞 인터폰/질문 응답
+                        </div>
+                    </div>
+
+                    <div class="flex flex-col gap-1 shrink-0">
+                        <button id="intercomBtn" title="호실 인터폰 확인 [Q]" class="arcade-btn px-2 py-1 rounded-lg bg-indigo-600 hover:bg-indigo-500 border-b-2 border-indigo-900 text-white flex items-center justify-center gap-1 transition">
+                            <span class="text-[11px] leading-none">📞</span>
+                            <span class="text-[9px] font-bold">인터폰[Q]</span>
+                        </button>
+                        <button id="questionBtn" title="방문자 신원 질문 [E]" class="arcade-btn px-2 py-1 rounded-lg bg-violet-600 hover:bg-violet-500 border-b-2 border-violet-900 text-white flex items-center justify-center gap-1 transition">
+                            <span class="text-[11px] leading-none">💬</span>
+                            <span class="text-[9px] font-bold">질문[E]</span>
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- RIGHT: COMPACT MINI FACE-CAM & CONTROLS (4 Cols - Sleek PiP Sidebar) -->
+        <section class="md:col-span-4 flex flex-col gap-1.5">
+
+            <!-- Mini Webcam Face Monitor -->
+            <div class="bg-slate-900/90 border-2 border-slate-700/80 rounded-2xl p-2 flex flex-col gap-1 shadow-xl">
+                <div class="flex items-center justify-between gap-1">
+                    <div class="flex items-center gap-1">
+                        <span id="camLed" class="w-2 h-2 rounded-full bg-slate-500"></span>
+                        <h2 class="font-display text-[11px] text-slate-100">✋ 내 화면 (미니)</h2>
+                    </div>
+                    <button id="toggleCameraBtn" class="text-[9px] px-1.5 py-0.5 rounded-md bg-sky-600 hover:bg-sky-500 text-white font-bold transition shadow">
+                        📷 켜기
+                    </button>
+                </div>
+
+                <!-- Compact PiP Face Canvas -->
+                <div class="cam-container rounded-lg border-2 border-slate-700 shadow-inner">
+                    <video id="webcamVideo" class="hidden" playsinline autoplay muted></video>
+                    <canvas id="camCanvas"></canvas>
+
+                    <!-- Overlay when Camera is OFF -->
+                    <div id="camOffOverlay" class="absolute inset-0 flex flex-col items-center justify-center bg-slate-950/90 text-center p-1.5">
+                        <div class="text-lg leading-none mb-0.5">🖐️📷🤚</div>
+                        <p class="font-display text-[10px] text-sky-300 leading-tight">미니 손동작 캠</p>
+                        <p class="text-[8px] text-slate-400 leading-tight mt-0.5">
+                            왼손=통과 · 오른손=가짜
+                        </p>
+                    </div>
+
+                    <!-- Hand Reset Reminder Pill -->
+                    <div id="handResetPill" class="hidden absolute bottom-1 left-1/2 -translate-x-1/2 px-1.5 py-0.5 rounded-full bg-amber-500/95 text-slate-950 text-[8px] font-extrabold shadow whitespace-nowrap animate-bounce">
+                        👇 손을 잠깐 내려주세요!
+                    </div>
+                </div>
+
+                <!-- Compact Threshold Slider + Gesture Status -->
+                <div class="flex items-center gap-1 bg-slate-950/70 rounded-lg px-1.5 py-0.5 border border-slate-800">
+                    <span class="text-[9px] text-slate-400 whitespace-nowrap">📏선</span>
+                    <input id="thresholdSlider" type="range" min="30" max="78" value="58" class="flex-1 min-w-0 accent-sky-400 cursor-pointer h-3">
+                    <span id="gestureStatePill" class="text-[9px] font-bold px-1 py-0.2 rounded bg-slate-800 text-slate-300 min-w-[46px] text-center">
+                        대기
+                    </span>
+                </div>
+            </div>
+
+            <!-- Tactile Arcade Controls & Quick Cheat Sheet -->
+            <div class="bg-slate-900/90 border-2 border-slate-700/80 rounded-2xl p-2 flex flex-col gap-1.5 shadow-xl flex-1 justify-between">
+                <div class="flex items-center justify-between text-[9px] text-slate-400 px-0.5">
+                    <span class="font-bold text-slate-300">🎮 수동 판별</span>
+                    <span>[A] · [Space] · [D]</span>
+                </div>
+
+                <!-- 3 Compact Action Buttons -->
+                <div class="grid grid-cols-3 md:grid-cols-1 gap-1.5">
+                    <button id="btnHuman" class="arcade-btn py-1.5 px-2 rounded-xl bg-gradient-to-b from-sky-500 to-blue-700 border-b-4 border-blue-900 shadow flex md:flex-row flex-col items-center justify-between hover:brightness-110">
+                        <span class="flex items-center gap-1.5">
+                            <span class="text-sm">🙋‍♂️</span>
+                            <span class="font-display text-xs text-white">청기 (입주민)</span>
+                        </span>
+                        <span class="text-[9px] text-sky-100 font-bold opacity-90">[A]</span>
+                    </button>
+
+                    <button id="btnAlien" class="arcade-btn py-1.5 px-2 rounded-xl bg-gradient-to-b from-emerald-500 to-green-700 border-b-4 border-green-900 shadow flex md:flex-row flex-col items-center justify-between hover:brightness-110">
+                        <span class="flex items-center gap-1.5">
+                            <span class="text-sm">🚨</span>
+                            <span class="font-display text-xs text-white">백기 (도플갱어)</span>
+                        </span>
+                        <span class="text-[9px] text-emerald-100 font-bold opacity-90">[D]</span>
+                    </button>
+
+                    <button id="btnBoth" class="arcade-btn py-1.5 px-2 rounded-xl bg-gradient-to-b from-amber-400 to-orange-600 border-b-4 border-orange-900 shadow flex md:flex-row flex-col items-center justify-between hover:brightness-110">
+                        <span class="flex items-center gap-1.5">
+                            <span class="text-sm">🙌</span>
+                            <span class="font-display text-xs text-white">양손 (우주 VIP)</span>
+                        </span>
+                        <span class="text-[9px] text-amber-100 font-bold opacity-90">[Space]</span>
+                    </button>
+                </div>
+
+                <!-- Quick Check Guide -->
+                <div class="bg-slate-950/75 border border-slate-800 rounded-lg px-2 py-1.5 text-[9px] text-slate-300 leading-snug space-y-0.5">
+                    <div class="text-amber-300 font-bold">🔎 정밀 검문 기준 (결과는 근무 종료 후 공개!)</div>
+                    <div>• <span class="text-sky-300">외모:</span> 눈·귀·입·옷색·머리색·소품 대조</div>
+                    <div>• <span class="text-amber-200">서류:</span> 이름·코드·만료일(<span class="text-white font-bold">현재 26.12</span>)</div>
+                    <div>• <span class="text-emerald-300">생체:</span> 정상 36.1~37.2°C / 60~95bpm</div>
+                    <div>• <span class="text-violet-300">검증:</span> 🏠입실·✈️출장 · 📞인터폰[Q] · 💬질문[E]</div>
+                </div>
+            </div>
+        </section>
+    </main>
+
+    <!-- Compact Footer Tip -->
+    <footer class="w-full max-w-[740px] text-center text-[9px] text-slate-500">
+        💡 실전 근무 중에는 정답을 알려주지 않습니다! 모든 방문자 처리 후 <span class="text-amber-400 font-bold">일일 보안 보고서</span>에서 결과가 한꺼번에 공개됩니다.
+    </footer>
+
+    <!-- ==================== START / RULES MODAL OVERLAY ==================== -->
+    <div id="startModal" class="fixed inset-0 z-50 bg-slate-950/85 backdrop-blur-md flex items-center justify-center p-2.5">
+        <div class="w-full max-w-sm bg-slate-900 border-2 border-sky-500/50 rounded-2xl p-3.5 shadow-2xl shadow-sky-900/50 max-h-[92vh] overflow-y-auto">
+            <div class="text-center mb-2">
+                <div class="inline-flex items-center justify-center w-9 h-9 rounded-xl bg-gradient-to-br from-sky-500 to-emerald-400 text-xl shadow-lg mb-1">
+                    🏢
+                </div>
+                <h2 class="font-display text-xl bg-gradient-to-r from-sky-300 via-white to-emerald-300 bg-clip-text text-transparent">
+                    지구 아파트 보안실
+                </h2>
+                <p class="text-slate-300 text-[11px]">
+                    "그건 내 이웃이 아니야!" × 손동작 백기청기
+                </p>
+            </div>
+
+            <!-- Visual Rules Grid -->
+            <div class="grid grid-cols-2 gap-1.5 mb-2 text-left">
+                <div class="bg-sky-950/60 border border-sky-500/40 rounded-lg p-2">
+                    <div class="font-display text-sky-300 text-xs">🙋‍♂️ 왼손 (청기)</div>
+                    <p class="text-[10px] text-slate-300 mt-0.5">모든 검문 항목이 <b>완벽히 정상</b>인 입주민 통과!</p>
+                </div>
+                <div class="bg-emerald-950/60 border border-emerald-500/40 rounded-lg p-2">
+                    <div class="font-display text-emerald-300 text-xs">🚨 오른손 (백기)</div>
+                    <p class="text-[10px] text-slate-300 mt-0.5"><b>도플갱어·외계인</b>(외모/서류/생체/거짓말) 격리!</p>
+                </div>
+                <div class="bg-amber-950/50 border border-amber-500/40 rounded-lg p-2">
+                    <div class="font-display text-amber-300 text-xs">🙌 양손 번쩍</div>
+                    <p class="text-[10px] text-slate-300 mt-0.5"><b>우주 VIP(시바견/고양이)</b> 환영!</p>
+                </div>
+                <div class="bg-indigo-950/50 border border-indigo-500/40 rounded-lg p-2">
+                    <div class="font-display text-indigo-300 text-xs">📞 [Q] & 💬 [E]</div>
+                    <p class="text-[10px] text-slate-300 mt-0.5"><b>인터폰</b>으로 입실 확인, <b>질문</b>으로 말실수 색출!</p>
+                </div>
+            </div>
+
+            <!-- Doppelganger Checkpoints -->
+            <div class="bg-slate-950/80 border border-slate-700 rounded-lg p-2 mb-2.5 text-[10px] text-slate-300 leading-relaxed">
+                <span class="text-amber-300 font-bold">🕵️ 고난이도 감별 포인트 6가지 (결과는 마지막에 일괄 공개!):</span><br>
+                ① <b>외모 미세 이상</b> (귀 실종·초점 없는 눈·옷/머리색·소품·더듬이)<br>
+                ② <b>서류 위조</b> (이름 오타·코드 변조·<b>만료일 26.12 이전</b>·유령 호수)<br>
+                ③ <b>생체 이상</b> (정상: 36.1~37.2°C / 60~95bpm 벗어나면 가짜!)<br>
+                ④ <b>🏠 이미 입실 완료</b>(인터폰[Q]) · <b>✈️ 해외 출장 중</b> 사칭 · <b>💬 질문[E] 말실수</b>
+            </div>
+
+            <!-- Action Buttons -->
+            <div class="flex flex-col gap-1.5">
+                <button id="startTutorialBtn" class="arcade-btn w-full py-2 rounded-xl bg-gradient-to-r from-amber-400 to-yellow-500 text-slate-950 font-display text-sm border-b-4 border-amber-700 shadow-lg">
+                    🎓 신입 경비원 튜토리얼 (추천!)
+                </button>
+                <button id="startWithCamBtn" class="arcade-btn w-full py-2 rounded-xl bg-gradient-to-r from-sky-500 to-emerald-500 text-slate-950 font-display text-sm border-b-4 border-emerald-800 shadow-lg">
+                    📷 웹캠 켜고 DAY 1 시작!
+                </button>
+                <button id="startNoCamBtn" class="arcade-btn w-full py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-white font-display text-xs border border-slate-600 border-b-4 border-b-slate-950">
+                    ⌨️ 버튼/키보드로 DAY 1 시작
+                </button>
+            </div>
+            <p class="text-[9px] text-slate-400 text-center mt-1.5">
+                * 웹캠 영상은 서버로 전송되지 않으며 브라우저 내에서만 처리됩니다.
+            </p>
+        </div>
+    </div>
+
+    <!-- ==================== END-OF-SHIFT SECURITY REPORT MODAL ==================== -->
+    <div id="gameOverModal" class="hidden fixed inset-0 z-50 bg-slate-950/90 backdrop-blur-md flex items-center justify-center p-2.5">
+        <div class="w-full max-w-md bg-slate-900 border-2 border-sky-500/60 rounded-2xl p-3.5 text-center shadow-2xl max-h-[92vh] flex flex-col">
+            <!-- Header & Grade -->
+            <div class="flex items-center justify-between gap-2 pb-2 border-b border-slate-800">
+                <div class="text-left">
+                    <div id="reportDayBadge" class="text-[10px] font-sci font-bold text-sky-400">DAY 1 SECURITY REPORT</div>
+                    <h2 id="reportTitle" class="font-display text-lg text-white leading-tight">일일 보안 근무 결과 보고서</h2>
+                </div>
+                <div id="reportGradeBadge" class="w-11 h-11 rounded-xl bg-gradient-to-br from-amber-400 to-yellow-600 text-slate-950 font-sci font-black text-2xl flex items-center justify-center shadow-lg shrink-0">
+                    S
+                </div>
+            </div>
+
+            <p id="gameOverReason" class="text-[11px] text-slate-200 my-2 text-left bg-slate-950/70 border border-slate-800 rounded-lg px-2.5 py-1.5 leading-snug">
+                근무 결과 분석 중...
+            </p>
+
+            <!-- 4 Key Shift Metrics -->
+            <div class="grid grid-cols-4 gap-1 mb-2 bg-slate-950/80 p-1.5 rounded-xl border border-slate-800">
+                <div>
+                    <div class="text-[9px] text-slate-400">정확도</div>
+                    <div id="reportAccuracy" class="font-sci text-xs font-black text-sky-400">100%</div>
+                </div>
+                <div>
+                    <div class="text-[9px] text-slate-400">가짜 침입</div>
+                    <div id="reportBreaches" class="font-sci text-xs font-black text-rose-400">0명</div>
+                </div>
+                <div>
+                    <div class="text-[9px] text-slate-400">이웃 오인</div>
+                    <div id="reportFalseAlarms" class="font-sci text-xs font-black text-amber-400">0명</div>
+                </div>
+                <div>
+                    <div class="text-[9px] text-slate-400">총 점수</div>
+                    <div id="finalScore" class="font-sci text-xs font-black text-emerald-400">0</div>
+                </div>
+            </div>
+
+            <!-- Detailed Visitor-by-Visitor Audit List -->
+            <div class="text-left text-[10px] font-bold text-slate-400 mb-1 flex items-center justify-between px-0.5">
+                <span>📋 방문자별 정밀 감사 내역</span>
+                <span id="bestScoreWrap" class="text-amber-300 font-sci">BEST <span id="bestScore">0</span></span>
+            </div>
+            <div id="shiftReportList" class="flex-1 overflow-y-auto space-y-1 pr-1 mb-2.5 max-h-[210px] text-left">
+                <!-- Dynamically populated at end of shift -->
+            </div>
+
+            <!-- Action Buttons -->
+            <div class="flex flex-col gap-1.5">
+                <button id="nextShiftBtn" class="arcade-btn w-full py-2 rounded-xl bg-gradient-to-r from-sky-500 to-emerald-500 text-slate-950 font-display text-sm border-b-4 border-emerald-800">
+                    🌙 다음 날 근무 시작 (난이도 ↑)
+                </button>
+                <div class="flex gap-1.5">
+                    <button id="restartBtn" class="arcade-btn flex-1 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-white text-xs font-bold border border-slate-600">
+                        🔄 DAY 1부터 다시
+                    </button>
+                    <button id="backToMenuBtn" class="flex-1 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-bold border border-slate-700">
+                        규칙 화면
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ==================== TUTORIAL COMPLETE MODAL ==================== -->
+    <div id="tutorialCompleteModal" class="hidden fixed inset-0 z-50 bg-slate-950/85 backdrop-blur-md flex items-center justify-center p-3">
+        <div class="w-full max-w-sm bg-slate-900 border-2 border-amber-400/70 rounded-2xl p-4 text-center shadow-2xl shadow-amber-900/40">
+            <div class="text-3xl mb-1">🎓✨</div>
+            <h2 class="font-display text-xl text-amber-300 mb-1">신입 경비원 교육 수료!</h2>
+            <p class="text-xs text-slate-300 mb-3">
+                도플갱어 판별과 백기청기 조작을 모두 마스터했습니다.<br>
+                <span class="text-amber-200 font-bold">실전에서는 근무가 끝난 뒤 보고서로 결과가 한꺼번에 공개됩니다!</span>
+            </p>
+
+            <div class="grid grid-cols-2 gap-1.5 mb-3.5 text-left text-[10px]">
+                <div class="bg-sky-950/60 border border-sky-500/40 rounded-lg p-1.5 text-sky-200 font-bold">✔ 청기(왼손): 진짜 통과</div>
+                <div class="bg-emerald-950/60 border border-emerald-500/40 rounded-lg p-1.5 text-emerald-200 font-bold">✔ 백기(오른손): 가짜 격리</div>
+                <div class="bg-indigo-950/60 border border-indigo-500/40 rounded-lg p-1.5 text-indigo-200 font-bold">✔ 인터폰[Q] / 질문[E] 활용</div>
+                <div class="bg-amber-950/60 border border-amber-500/40 rounded-lg p-1.5 text-amber-200 font-bold">✔ 만료(26.12)·생체·✈️출장 확인</div>
+            </div>
+
+            <div class="flex flex-col gap-1.5">
+                <button id="tutStartCamBtn" class="arcade-btn w-full py-2 rounded-xl bg-gradient-to-r from-sky-500 to-emerald-500 text-slate-950 font-display text-sm border-b-4 border-emerald-800">
+                    📷 웹캠으로 실전 시작!
+                </button>
+                <button id="tutStartNowBtn" class="arcade-btn w-full py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-white font-display text-xs border border-slate-600 border-b-4 border-b-slate-950">
+                    ⌨️ 버튼/키보드로 실전 시작
+                </button>
+                <button id="tutReplayBtn" class="w-full py-1 rounded-xl text-slate-400 hover:text-amber-300 text-[11px] font-bold">
+                    🔄 튜토리얼 다시 연습하기
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ==================== CUSTOM TOAST NOTIFICATION ==================== -->
+    <div id="toastBox" class="hidden fixed bottom-3 left-1/2 -translate-x-1/2 z-50 px-3.5 py-1.5 rounded-xl bg-slate-800 border-2 border-amber-400/70 text-amber-200 text-xs font-bold shadow-2xl max-w-sm text-center">
+        알림 메시지
+    </div>
+
+    <script>
+        /**
+         * ============================================================================
+         * 지구 아파트 보안실: 내 이웃 찾기 백기청기
+         * ============================================================================
+         * Complete Single-File Architecture:
+         * 1. Utility Helpers (Toast, Safe Storage)
+         * 2. SoundEngine (Tone.js procedural sound effects)
+         * 3. ResidentRegistry (6 official apartment residents + occupancy tracking)
+         * 4. CharacterFactory (SVG portrait builder + Doppelgänger/Alien/VIP generator)
+         * 5. HandTracker (Compact PiP webcam + MediaPipe Hands + optical motion fallback)
+         * 6. GameEngine (Untimed verification flow, intercom, gesture latch & waves)
+         */
+
+        // ==================== 1. UTILITIES ====================
+        let toastTimer = null;
+        function showToast(msg, duration = 2600) {
+            const box = document.getElementById('toastBox');
+            if (!box) return;
+            box.textContent = msg;
+            box.classList.remove('hidden');
+            clearTimeout(toastTimer);
+            toastTimer = setTimeout(() => box.classList.add('hidden'), duration);
+        }
+
+        const SafeStorage = {
+            get(key, fallback = '0') {
+                try { return localStorage.getItem(key) || fallback; } catch (_) { return fallback; }
+            },
+            set(key, val) {
+                try { localStorage.setItem(key, String(val)); } catch (_) {}
+            }
+        };
+
+        // ==================== 2. SOUND ENGINE (Tone.js) ====================
+        const SoundEngine = {
+            enabled: true,
+            initialized: false,
+            synth: null,
+            bassSynth: null,
+
+            async init() {
+                if (this.initialized) return;
+                try {
+                    if (typeof Tone !== 'undefined') {
+                        await Tone.start();
+                        this.synth = new Tone.PolySynth(Tone.Synth, {
+                            oscillator: { type: 'triangle' },
+                            envelope: { attack: 0.01, decay: 0.1, sustain: 0.2, release: 0.2 }
+                        }).toDestination();
+                        this.bassSynth = new Tone.Synth({
+                            oscillator: { type: 'sawtooth' },
+                            envelope: { attack: 0.01, decay: 0.2, sustain: 0.1, release: 0.2 }
+                        }).toDestination();
+                        this.initialized = true;
+                    }
+                } catch (err) {
+                    console.warn('Audio init deferred:', err);
+                }
+            },
+
+            playFlagRaise(side) {
+                if (!this.enabled || !this.initialized) return;
+                try {
+                    const note = side === 'left' ? 'C5' : side === 'right' ? 'E5' : 'G5';
+                    this.synth.triggerAttackRelease(note, '16n', undefined, 0.22);
+                } catch (_) {}
+            },
+
+            playCorrect(combo) {
+                if (!this.enabled || !this.initialized) return;
+                try {
+                    const now = Tone.now();
+                    const notes = ['C5', 'E5', 'G5', 'A5', 'C6', 'D6', 'E6', 'G6', 'C7'];
+                    const base = notes[Math.min(combo, notes.length - 1)] || 'C6';
+                    this.synth.triggerAttackRelease(['C5', 'E5'], '16n', now, 0.28);
+                    this.synth.triggerAttackRelease(base, '8n', now + 0.08, 0.32);
+                } catch (_) {}
+            },
+
+            playAlienBeam() {
+                if (!this.enabled || !this.initialized) return;
+                try {
+                    const now = Tone.now();
+                    this.synth.triggerAttackRelease('G4', '16n', now, 0.25);
+                    this.synth.triggerAttackRelease('C5', '16n', now + 0.06, 0.25);
+                    this.synth.triggerAttackRelease('F#5', '8n', now + 0.12, 0.3);
+                } catch (_) {}
+            },
+
+            playWrong() {
+                if (!this.enabled || !this.initialized) return;
+                try {
+                    const now = Tone.now();
+                    this.bassSynth.triggerAttackRelease('G2', '8n', now, 0.38);
+                    this.bassSynth.triggerAttackRelease('Eb2', '4n', now + 0.12, 0.42);
+                } catch (_) {}
+            },
+
+            playSpecialAlert() {
+                if (!this.enabled || !this.initialized) return;
+                try {
+                    const now = Tone.now();
+                    this.synth.triggerAttackRelease('A5', '32n', now, 0.28);
+                    this.synth.triggerAttackRelease('A5', '32n', now + 0.1, 0.28);
+                } catch (_) {}
+            },
+
+            playIntercom(isOccupied) {
+                if (!this.enabled || !this.initialized) return;
+                try {
+                    const now = Tone.now();
+                    this.synth.triggerAttackRelease('E5', '32n', now, 0.24);
+                    this.synth.triggerAttackRelease(isOccupied ? 'C6' : 'B4', '16n', now + 0.09, 0.28);
+                } catch (_) {}
+            },
+
+            playQuestion() {
+                if (!this.enabled || !this.initialized) return;
+                try {
+                    const now = Tone.now();
+                    this.synth.triggerAttackRelease('D5', '32n', now, 0.22);
+                    this.synth.triggerAttackRelease('G5', '32n', now + 0.07, 0.22);
+                } catch (_) {}
+            },
+
+            /**
+             * Neutral processing stamp sound used during blind shift rounds (no right/wrong spoiler).
+             */
+            playNeutralStamp(action) {
+                if (!this.enabled || !this.initialized) return;
+                try {
+                    const now = Tone.now();
+                    if (action === 'left') {
+                        this.synth.triggerAttackRelease('C5', '16n', now, 0.22);
+                        this.synth.triggerAttackRelease('G5', '16n', now + 0.06, 0.2);
+                    } else if (action === 'right') {
+                        this.synth.triggerAttackRelease('A4', '16n', now, 0.22);
+                        this.synth.triggerAttackRelease('E4', '16n', now + 0.06, 0.22);
+                    } else {
+                        this.synth.triggerAttackRelease(['C5', 'E5', 'G5'], '16n', now, 0.22);
+                    }
+                } catch (_) {}
+            }
+        };
+
+        // ==================== 3. OFFICIAL RESIDENT REGISTRY ====================
+        const ResidentRegistry = {
+            CURRENT_YEAR: 26,
+            CURRENT_MONTH: 12,
+            CURRENT_YM: '26.12',
+
+            residents: [
+                {
+                    room: '101호', name: '김철수', code: 'E-1014',
+                    job: '회계사', secret: '반려견 초코',
+                    traits: '파란 셔츠·사각 안경 | 회계사 · 반려견 "초코"',
+                    skin: '#fcd5b5', hair: '#1e293b', shirt: '#3b82f6', accessory: 'glasses',
+                    quotes: ['아 피곤해... 101호 김철수입니다! 문 열어주세요.', '야근하고 이제 왔네요. 101호 확인 부탁해요!'],
+                    truthAnswers: [
+                        '회계사무소 결산 야근하고 왔어요! 집에서 우리 강아지 초코가 기다려요.',
+                        '저 회계사 김철수잖아요~ 초코 산책시켜야 해서 빨리 들어가야 해요!'
+                    ],
+                    fakeAnswers: [
+                        '저... 소방서에서 불 끄고 왔습니다! 고양이 초코 밥 줘야 해요!',
+                        '직업은 우주선 회계사... 아니 요리사! 반려견 이름은 바둑이요!'
+                    ],
+                    inside: false,
+                    awayOnTrip: false,
+                    breachedByFake: false
+                },
+                {
+                    room: '102호', name: '박영희', code: 'E-1029',
+                    job: '바리스타', secret: '복숭아 알레르기',
+                    traits: '분홍 상의·빨간 헤드폰 | 바리스타 · 복숭아 알레르기',
+                    skin: '#fde0c4', hair: '#7c2d12', shirt: '#ec4899', accessory: 'headphones',
+                    quotes: ['102호 박영희예요! 산책하고 왔어요~', '집에 가고 싶다! 102호 출입증 여기 있어요!'],
+                    truthAnswers: [
+                        '카페 마감하고 왔어요~ 라떼 아트 연습하느라 늦었네요!',
+                        '바리스타 일 끝나고 왔어요. 참, 복숭아 알레르기라 과일 가게는 그냥 지나쳤어요.'
+                    ],
+                    fakeAnswers: [
+                        '퇴근길에 달콤한 복숭아 주스를 세 잔이나 마시고 왔어요! 최고예요!',
+                        '저는 102호 택배기사 박영희예요! 오늘 커피는 한 번도 안 만졌어요!'
+                    ],
+                    inside: false,
+                    awayOnTrip: false,
+                    breachedByFake: false
+                },
+                {
+                    room: '201호', name: '이민수', code: 'E-2017',
+                    job: '소방관', secret: '취미 등산',
+                    traits: '주황 옷·야구모자 | 소방관 · 취미 등산',
+                    skin: '#f3be96', hair: '#334155', shirt: '#f97316', accessory: 'cap',
+                    quotes: ['등산하고 왔습니다! 201호 이민수요!', '오늘 날씨 참 좋네~ 201호 문 좀 열어줘요!'],
+                    truthAnswers: [
+                        '소방서 비번이라 뒷산 등산 다녀왔습니다! 땀 좀 뺐네요.',
+                        '소방관 체력 관리엔 등산이 최고죠! 201호 얼른 씻고 쉬려구요.'
+                    ],
+                    fakeAnswers: [
+                        '저는 산을 제일 싫어하는 프로그래머예요! 키보드만 치다 왔습니다!',
+                        '소방관이요? 아니 저 파스타 셰프 이민수인데요, 방금 면 뽑고 왔어요!'
+                    ],
+                    inside: false,
+                    awayOnTrip: false,
+                    breachedByFake: false
+                },
+                {
+                    room: '202호', name: '정수진', code: 'E-2025',
+                    job: '파스타 셰프', secret: '고양이 나비',
+                    traits: '하얀 셰프복·요리모자 | 파스타 셰프 · 고양이 "나비"',
+                    skin: '#f8cba6', hair: '#0f172a', shirt: '#f8fafc', accessory: 'chef',
+                    quotes: ['가게 마감하고 왔어요! 202호 정수진입니다.', '오늘 파스타 완판! 202호 확인해 주세요~'],
+                    truthAnswers: [
+                        '레스토랑 파스타 재료 정리하고 왔어요! 우리 고양이 나비가 배고프겠네~',
+                        '파스타 셰프 정수진입니다! 나비 간식 사 들고 들어가는 길이에요.'
+                    ],
+                    fakeAnswers: [
+                        '저는 회계사 정수진입니다! 집에 있는 앵무새 나비한테 휘발유 줘야 해요!',
+                        '요리는 전혀 못해요~ 오늘도 인간 음식인 엔진오일 파스타만 봤네요!'
+                    ],
+                    inside: false,
+                    awayOnTrip: false,
+                    breachedByFake: false
+                },
+                {
+                    room: '301호', name: '최동훈', code: 'E-3012',
+                    job: '택배기사', secret: '열렬한 야구팬',
+                    traits: '보라 옷·노란 넥타이 | 택배기사 · 열렬한 야구팬',
+                    skin: '#f5c299', hair: '#451a03', shirt: '#7c3aed', accessory: 'tie',
+                    quotes: ['301호 최동훈입니다! 택배 온 거 있나요?', '비가 오려나... 301호 빨리 들어가고 싶네요!'],
+                    truthAnswers: [
+                        '오늘 배송 물량 다 끝내고 왔어요! 집에 가서 야구 하이라이트 봐야죠!',
+                        '택배기사 최동훈입니다~ 야구 경기 시작 전에 빨리 들어가야 해요!'
+                    ],
+                    fakeAnswers: [
+                        '저는 바리스타 최동훈이에요! 야구? 공을 방망이로 때리는 외계 의식인가요?',
+                        '택배는 시켜 본 적만 있는 프로그래머예요! 스포츠는 전혀 몰라요!'
+                    ],
+                    inside: false,
+                    awayOnTrip: false,
+                    breachedByFake: false
+                },
+                {
+                    room: '302호', name: '한지민', code: 'E-3028',
+                    job: '프로그래머', secret: '아이스 아메리카노 마니아',
+                    traits: '민트 옷·분홍 머리핀 | 프로그래머 · 아아 마니아',
+                    skin: '#fde4cf', hair: '#1e1b4b', shirt: '#14b8a6', accessory: 'hairpin',
+                    quotes: ['302호 한지민이에요! 장 봐서 양손이 무거워요~', '경비원님 수고하세요! 302호 출입 확인요!'],
+                    truthAnswers: [
+                        '버그 수정하다가 야근했어요... 아이스 아메리카노 없으면 코딩 못 해요!',
+                        '프로그래머 한지민입니다~ 내일 배포 전이라 아아 한 잔 사 들고 왔어요.'
+                    ],
+                    fakeAnswers: [
+                        '저는 소방관 한지민이에요! 컴퓨터랑 커피는 태어나서 본 적도 없어요!',
+                        '프로그래머? 아뇨, 저는 302호 산악 가이드예요! 따뜻한 소금물 마시고 왔죠!'
+                    ],
+                    inside: false,
+                    awayOnTrip: false,
+                    breachedByFake: false
+                }
+            ],
+
+            selectedRoom: '101호',
+
+            resetOccupancy(preInsideCount = 0, preAwayCount = 0) {
+                this.residents.forEach(r => {
+                    r.inside = false;
+                    r.awayOnTrip = false;
+                    r.breachedByFake = false;
+                });
+                const shuffled = [...this.residents].sort(() => Math.random() - 0.5);
+                let idx = 0;
+                for (let i = 0; i < Math.min(preInsideCount, shuffled.length); i++) {
+                    shuffled[idx++].inside = true;
+                }
+                for (let i = 0; i < Math.min(preAwayCount, shuffled.length - idx); i++) {
+                    shuffled[idx++].awayOnTrip = true;
+                }
+            },
+
+            getByRoom(room) {
+                return this.residents.find(r => r.room === room) || null;
+            },
+
+            getAvailableOutsideResidents() {
+                return this.residents.filter(r => !r.inside && !r.awayOnTrip && !r.breachedByFake);
+            },
+
+            getInsideResidents() {
+                return this.residents.filter(r => r.inside && !r.awayOnTrip);
+            },
+
+            getAwayResidents() {
+                return this.residents.filter(r => r.awayOnTrip);
+            },
+
+            markLoggedEntry(room, isGenuine) {
+                const res = this.getByRoom(room);
+                if (!res) return;
+                if (isGenuine) {
+                    res.inside = true;
+                } else {
+                    // Guard mistakenly let a fake into this room: mark as logged in (breached)
+                    res.breachedByFake = true;
+                }
+            }
+        };
+
+        // ==================== 4. CHARACTER & PORTRAIT FACTORY ====================
+        const CharacterFactory = {
+            pick(arr) {
+                return arr[Math.floor(Math.random() * arr.length)];
+            },
+
+            makeValidExpiry() {
+                const validPool = ['27.03', '27.08', '27.11', '28.02', '28.06', '28.10', '29.01'];
+                return this.pick(validPool);
+            },
+
+            makeExpiredExpiry() {
+                // Current date is 26.12 -> anything <= 26.11 is expired!
+                const expiredPool = ['25.09', '25.12', '26.03', '26.07', '26.10', '26.11'];
+                return this.pick(expiredPool);
+            },
+
+            makeNormalVitals() {
+                const temp = (36.2 + Math.random() * 0.8).toFixed(1) + '°C'; // 36.2 ~ 37.0
+                const bpm = Math.floor(64 + Math.random() * 26) + 'bpm';     // 64 ~ 89
+                return { temp, bpm };
+            },
+
+            makeAbnormalVitals() {
+                const mode = this.pick(['cold', 'hot', 'zero_bpm', 'fast_bpm']);
+                if (mode === 'cold') {
+                    return {
+                        temp: (27.4 + Math.random() * 5.2).toFixed(1) + '°C',
+                        bpm: Math.floor(66 + Math.random() * 22) + 'bpm',
+                        reason: '비정상 저체온 (정상 36.1~37.2°C 미만) 외계 생체 반응!'
+                    };
+                }
+                if (mode === 'hot') {
+                    return {
+                        temp: (41.2 + Math.random() * 4.5).toFixed(1) + '°C',
+                        bpm: Math.floor(68 + Math.random() * 20) + 'bpm',
+                        reason: '비정상 고체온 (41°C 이상) 외계 생체 반응!'
+                    };
+                }
+                if (mode === 'zero_bpm') {
+                    return {
+                        temp: (36.3 + Math.random() * 0.6).toFixed(1) + '°C',
+                        bpm: this.pick(['0bpm', '12bpm', '24bpm']),
+                        reason: '심박수 이상 (정상 60~95bpm 미만) 도플갱어!'
+                    };
+                }
+                return {
+                    temp: (36.3 + Math.random() * 0.6).toFixed(1) + '°C',
+                    bpm: this.pick(['148bpm', '182bpm', '215bpm']),
+                    reason: '초고속 심박수 (정상 60~95bpm 초과) 변장 외계인!'
+                };
+            },
+
+            /**
+             * Builds an inline SVG portrait for any resident, with optional Doppelgänger anomaly.
+             * Anomalies: 'none' | 'third_eye' | 'reptile_eyes' | 'hollow_eyes' | 'creepy_mouth'
+             *            | 'antenna' | 'missing_acc' | 'green_tint' | 'no_ears' | 'wrong_shirt' | 'wrong_hair'
+             */
+            buildResidentSvg(res, anomaly = 'none') {
+                const skin = anomaly === 'green_tint' ? '#a7f3d0' : res.skin;
+                const altShirts = ['#ef4444', '#64748b', '#eab308', '#22c55e', '#1e293b'].filter(c => c !== res.shirt);
+                const shirt = anomaly === 'wrong_shirt' ? altShirts[0] : res.shirt;
+                const altHairs = ['#eab308', '#0d9488', '#dc2626', '#94a3b8'].filter(c => c !== res.hair);
+                const hair = anomaly === 'wrong_hair' ? altHairs[0] : res.hair;
+                const acc = anomaly === 'missing_acc' ? 'none' : res.accessory;
+
+                // Ears markup (made distinct so 'no_ears' is genuinely verifiable!)
+                const earsSvg = anomaly === 'no_ears' ? '' : `
+                    <ellipse cx="25" cy="50" rx="5.2" ry="6.2" fill="${skin}" stroke="#0f172a" stroke-width="1.2"/>
+                    <path d="M24 48 Q26 50 24 53" stroke="#9a6b4c" stroke-width="1.2" fill="none"/>
+                    <ellipse cx="75" cy="50" rx="5.2" ry="6.2" fill="${skin}" stroke="#0f172a" stroke-width="1.2"/>
+                    <path d="M76 48 Q74 50 76 53" stroke="#9a6b4c" stroke-width="1.2" fill="none"/>
+                `;
+
+                // Eyes markup
+                let eyesSvg = `
+                    <circle cx="40" cy="49" r="3.4" fill="#0f172a"/>
+                    <circle cx="60" cy="49" r="3.4" fill="#0f172a"/>
+                    <circle cx="41.2" cy="47.8" r="1.2" fill="#ffffff"/>
+                    <circle cx="61.2" cy="47.8" r="1.2" fill="#ffffff"/>
+                `;
+                if (anomaly === 'third_eye') {
+                    eyesSvg += `
+                        <ellipse cx="50" cy="39" rx="4.5" ry="3.2" fill="#fef08a" stroke="#0f172a" stroke-width="1.2"/>
+                        <circle cx="50" cy="39" r="1.8" fill="#dc2626"/>
+                    `;
+                } else if (anomaly === 'reptile_eyes') {
+                    eyesSvg = `
+                        <ellipse cx="40" cy="49" rx="4.4" ry="3.4" fill="#bef264" stroke="#0f172a" stroke-width="1"/>
+                        <ellipse cx="40" cy="49" rx="1.1" ry="3.1" fill="#0f172a"/>
+                        <ellipse cx="60" cy="49" rx="4.4" ry="3.4" fill="#bef264" stroke="#0f172a" stroke-width="1"/>
+                        <ellipse cx="60" cy="49" rx="1.1" ry="3.1" fill="#0f172a"/>
+                    `;
+                } else if (anomaly === 'hollow_eyes') {
+                    eyesSvg = `
+                        <ellipse cx="40" cy="49" rx="4.8" ry="5.6" fill="#020617"/>
+                        <ellipse cx="60" cy="49" rx="4.8" ry="5.6" fill="#020617"/>
+                    `;
+                }
+
+                // Mouth markup
+                let mouthSvg = `<path d="M43 60 Q50 65 57 60" stroke="#7c2d12" stroke-width="2.2" fill="none" stroke-linecap="round"/>`;
+                if (anomaly === 'creepy_mouth') {
+                    mouthSvg = `
+                        <path d="M37 59 Q50 70 63 59" fill="#450a0a" stroke="#0f172a" stroke-width="1.8"/>
+                        <path d="M42 61 L44 64 L47 61 L50 65 L53 61 L56 64 L58 61" stroke="#f8fafc" stroke-width="1.4" fill="none"/>
+                    `;
+                }
+
+                // Hidden alien antenna peeking from head
+                const antennaSvg = anomaly === 'antenna' ? `
+                    <path d="M36 22 Q29 9 23 11" stroke="#4ade80" stroke-width="2.6" fill="none" stroke-linecap="round"/>
+                    <circle cx="22" cy="11" r="3.4" fill="#22c55e" stroke="#bbf7d0" stroke-width="1"/>
+                    <path d="M64 22 Q71 9 77 11" stroke="#4ade80" stroke-width="2.6" fill="none" stroke-linecap="round"/>
+                    <circle cx="78" cy="11" r="3.4" fill="#22c55e" stroke="#bbf7d0" stroke-width="1"/>
+                ` : '';
+
+                // Signature Accessories
+                let accSvg = '';
+                if (acc === 'glasses') {
+                    accSvg = `
+                        <rect x="31" y="43.5" width="16" height="11" rx="2.5" fill="rgba(56,189,248,0.18)" stroke="#0f172a" stroke-width="2.2"/>
+                        <rect x="53" y="43.5" width="16" height="11" rx="2.5" fill="rgba(56,189,248,0.18)" stroke="#0f172a" stroke-width="2.2"/>
+                        <line x1="47" y1="49" x2="53" y2="49" stroke="#0f172a" stroke-width="2.2"/>
+                    `;
+                } else if (acc === 'headphones') {
+                    accSvg = `
+                        <path d="M23 48 C23 18 77 18 77 48" stroke="#ef4444" stroke-width="4.5" fill="none"/>
+                        <rect x="18" y="41" width="8" height="17" rx="3.5" fill="#dc2626" stroke="#fecaca" stroke-width="1.2"/>
+                        <rect x="74" y="41" width="8" height="17" rx="3.5" fill="#dc2626" stroke="#fecaca" stroke-width="1.2"/>
+                    `;
+                } else if (acc === 'cap') {
+                    accSvg = `
+                        <path d="M25 34 C28 17 72 17 75 34 Z" fill="#f97316" stroke="#9a3412" stroke-width="1.5"/>
+                        <path d="M23 33 Q50 28 84 35 Q68 39 23 36 Z" fill="#ea580c"/>
+                    `;
+                } else if (acc === 'chef') {
+                    accSvg = `
+                        <path d="M30 28 C22 18 35 8 50 11 C65 8 78 18 70 28 Z" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1.8"/>
+                        <rect x="30" y="25" width="40" height="8" rx="2" fill="#e2e8f0" stroke="#94a3b8" stroke-width="1"/>
+                    `;
+                } else if (acc === 'tie') {
+                    accSvg = `
+                        <polygon points="46,74 54,74 52,82 55,95 50,100 45,95 48,82" fill="#facc15" stroke="#a16207" stroke-width="1.2"/>
+                    `;
+                } else if (acc === 'hairpin') {
+                    accSvg = `
+                        <rect x="61" y="28" width="13" height="4.5" rx="2.2" transform="rotate(14 67 30)" fill="#f472b6" stroke="#fff1f2" stroke-width="1"/>
+                        <circle cx="72" cy="31" r="2.2" fill="#fde047"/>
+                    `;
+                }
+
+                return `
+                <svg viewBox="0 0 100 100" class="w-full h-full">
+                    <defs>
+                        <radialGradient id="bg_${res.room}" cx="50%" cy="40%" r="60%">
+                            <stop offset="0%" stop-color="#334155"/>
+                            <stop offset="100%" stop-color="#0f172a"/>
+                        </radialGradient>
+                    </defs>
+                    <rect width="100" height="100" fill="url(#bg_${res.room})"/>
+                    ${antennaSvg}
+                    <!-- Shoulders / Shirt -->
+                    <path d="M16 100 C18 76 34 72 50 72 C66 72 82 76 84 100 Z" fill="${shirt}" stroke="#0f172a" stroke-width="1.5"/>
+                    <!-- Neck -->
+                    <rect x="44" y="64" width="12" height="12" rx="4" fill="${skin}"/>
+                    <!-- Hair Back -->
+                    <ellipse cx="50" cy="44" rx="26" ry="26" fill="${hair}"/>
+                    ${earsSvg}
+                    <!-- Face -->
+                    <ellipse cx="50" cy="49" rx="23" ry="23" fill="${skin}" stroke="#0f172a" stroke-width="1.2"/>
+                    <!-- Hair Bangs -->
+                    <path d="M26 42 C28 21 72 21 74 42 C65 32 56 35 50 32 C41 35 33 32 26 42 Z" fill="${hair}"/>
+                    <!-- Blush -->
+                    <ellipse cx="35" cy="55" rx="3.5" ry="1.8" fill="#fb7185" opacity="0.35"/>
+                    <ellipse cx="65" cy="55" rx="3.5" ry="1.8" fill="#fb7185" opacity="0.35"/>
+                    ${eyesSvg}
+                    ${mouthSvg}
+                    ${accSvg}
+                </svg>`;
+            },
+
+            buildObviousAlienSvg() {
+                const variant = Math.random() < 0.5 ? 'green' : 'purple';
+                const body = variant === 'green' ? '#4ade80' : '#c084fc';
+                const dark = variant === 'green' ? '#15803d' : '#6b21a8';
+                return `
+                <svg viewBox="0 0 100 100" class="w-full h-full">
+                    <rect width="100" height="100" fill="#0b132b"/>
+                    <!-- Antennae -->
+                    <path d="M36 25 Q26 10 20 14" stroke="${body}" stroke-width="3" fill="none"/>
+                    <circle cx="19" cy="14" r="4.5" fill="#fde047"/>
+                    <path d="M64 25 Q74 10 80 14" stroke="${body}" stroke-width="3" fill="none"/>
+                    <circle cx="81" cy="14" r="4.5" fill="#fde047"/>
+                    <!-- Spacesuit -->
+                    <path d="M18 100 C20 77 35 73 50 73 C65 73 80 77 82 100 Z" fill="#334155" stroke="#38bdf8" stroke-width="2"/>
+                    <!-- Alien Head -->
+                    <path d="M26 44 C26 22 74 22 74 44 C74 62 60 72 50 72 C40 72 26 62 26 44 Z" fill="${body}" stroke="${dark}" stroke-width="2"/>
+                    <!-- Giant Alien Eyes + 3rd Eye -->
+                    <ellipse cx="38" cy="47" rx="7.5" ry="9.5" transform="rotate(-14 38 47)" fill="#020617"/>
+                    <ellipse cx="62" cy="47" rx="7.5" ry="9.5" transform="rotate(14 62 47)" fill="#020617"/>
+                    <circle cx="36" cy="44" r="2.2" fill="#ffffff"/>
+                    <circle cx="60" cy="44" r="2.2" fill="#ffffff"/>
+                    <circle cx="50" cy="34" r="3.8" fill="#020617"/>
+                    <circle cx="50" cy="34" r="1.4" fill="#fb7185"/>
+                    <!-- Squiggly Smile -->
+                    <path d="M41 62 Q50 67 59 62" stroke="${dark}" stroke-width="2.4" fill="none" stroke-linecap="round"/>
+                </svg>`;
+            },
+
+            buildVipSvg() {
+                const isDog = Math.random() < 0.5;
+                if (isDog) {
+                    return `
+                    <svg viewBox="0 0 100 100" class="w-full h-full">
+                        <rect width="100" height="100" fill="#1e1b4b"/>
+                        <circle cx="50" cy="52" r="38" fill="rgba(56,189,248,0.18)" stroke="#fde047" stroke-width="2.5" stroke-dasharray="5 3"/>
+                        <!-- Shiba Ears -->
+                        <polygon points="27,38 35,17 45,32" fill="#f59e0b" stroke="#78350f" stroke-width="1.5"/>
+                        <polygon points="73,38 65,17 55,32" fill="#f59e0b" stroke="#78350f" stroke-width="1.5"/>
+                        <!-- Head -->
+                        <ellipse cx="50" cy="52" rx="25" ry="22" fill="#fbbf24" stroke="#78350f" stroke-width="1.5"/>
+                        <ellipse cx="50" cy="59" rx="17" ry="13" fill="#fef3c7"/>
+                        <!-- Cute Eyes & Nose -->
+                        <circle cx="40" cy="48" r="3.4" fill="#0f172a"/>
+                        <circle cx="60" cy="48" r="3.4" fill="#0f172a"/>
+                        <circle cx="41" cy="47" r="1.1" fill="#ffffff"/>
+                        <circle cx="61" cy="47" r="1.1" fill="#ffffff"/>
+                        <ellipse cx="50" cy="55" rx="4" ry="2.8" fill="#0f172a"/>
+                        <path d="M44 61 Q50 66 56 61" stroke="#78350f" stroke-width="2" fill="none"/>
+                        <!-- Crown -->
+                        <polygon points="40,26 44,16 50,22 56,16 60,26" fill="#fde047" stroke="#ca8a04" stroke-width="1.2"/>
+                    </svg>`;
+                }
+                return `
+                <svg viewBox="0 0 100 100" class="w-full h-full">
+                    <rect width="100" height="100" fill="#1e1b4b"/>
+                    <circle cx="50" cy="52" r="38" fill="rgba(244,114,182,0.18)" stroke="#f472b6" stroke-width="2.5"/>
+                    <!-- Space Cat Ears -->
+                    <polygon points="26,40 31,18 46,32" fill="#f8fafc" stroke="#475569" stroke-width="1.5"/>
+                    <polygon points="74,40 69,18 54,32" fill="#f8fafc" stroke="#475569" stroke-width="1.5"/>
+                    <polygon points="30,36 33,24 41,32" fill="#fda4af"/>
+                    <polygon points="70,36 67,24 59,32" fill="#fda4af"/>
+                    <!-- Head -->
+                    <ellipse cx="50" cy="53" rx="25" ry="21" fill="#f8fafc" stroke="#475569" stroke-width="1.5"/>
+                    <circle cx="40" cy="49" r="3.8" fill="#0284c7"/>
+                    <circle cx="60" cy="49" r="3.8" fill="#0284c7"/>
+                    <circle cx="41" cy="48" r="1.3" fill="#ffffff"/>
+                    <circle cx="61" cy="48" r="1.3" fill="#ffffff"/>
+                    <polygon points="47,55 53,55 50,58" fill="#fb7185"/>
+                    <path d="M43 61 Q46.5 64 50 60 Q53.5 64 57 61" stroke="#334155" stroke-width="1.8" fill="none"/>
+                    <text x="50" y="92" text-anchor="middle" fill="#fde047" font-size="11" font-weight="900">VIP</text>
+                </svg>`;
+            },
+
+            forgeName(name) {
+                const map = {
+                    '김철수': ['김철쑤', '김칠수', '감철수'],
+                    '박영희': ['박영히', '박영휘', '백영희'],
+                    '이민수': ['이민쑤', '이만수', '이민우'],
+                    '정수진': ['정수잔', '장수진', '정수찐'],
+                    '최동훈': ['최동혼', '최둥훈', '초동훈'],
+                    '한지민': ['한지먄', '한지만', '헌지민']
+                };
+                return this.pick(map[name] || [name + '님']);
+            },
+
+            forgeCode(code) {
+                if (Math.random() < 0.35) {
+                    // Subtle prefix mismatch (E- -> A- or F-)
+                    return this.pick(['A', 'F', 'B']) + code.slice(1);
+                }
+                const lastDigit = parseInt(code.slice(-1), 10);
+                const fakeDigit = (lastDigit + this.pick([1, 2, 3, 7])) % 10;
+                return code.slice(0, -1) + fakeDigit;
+            },
+
+            makeVip() {
+                return {
+                    type: 'vip',
+                    expected: 'both',
+                    claimedRoom: 'VIP',
+                    claimedName: '은하계 VIP',
+                    claimedCode: 'VIP-777',
+                    expiry: '99.12',
+                    temp: '37.2°C',
+                    bpm: '88bpm',
+                    speech: '"우주 명예 입주민 방문이오! 양손으로 환영해 주시오!"',
+                    questionReply: '💬 "은하계 평의회 명예 대사요! 양손 환영 의전을 기대하겠소!"',
+                    banner: '⭐ 은하계 VIP 방문! 의전 규정에 따라 행동하세요',
+                    reason: '은하계 VIP (양손 환영 대상)',
+                    svg: this.buildVipSvg()
+                };
+            },
+
+            /**
+             * Generates a challenging apartment visitor encounter based on current shift day.
+             * Higher days eliminate obvious aliens and increase subtle clues (vitals, expiry,
+             * missing ears, speech slips, face swaps, and away-on-trip impersonators).
+             */
+            generate(day) {
+                const roll = Math.random();
+                if (roll < (day === 1 ? 0.11 : 0.13)) return this.makeVip();
+
+                const outside = ResidentRegistry.getAvailableOutsideResidents();
+                const inside = ResidentRegistry.getInsideResidents();
+                const away = ResidentRegistry.getAwayResidents();
+
+                // ~38% Genuine Resident, ~62% Alien / Doppelgänger (higher tension!)
+                const genuineChance = day === 1 ? 0.42 : day === 2 ? 0.38 : 0.35;
+                const makeGenuine = outside.length > 0 && Math.random() < genuineChance;
+
+                if (makeGenuine) {
+                    const res = this.pick(outside);
+                    const vitals = this.makeNormalVitals();
+                    return {
+                        type: 'genuine',
+                        expected: 'left',
+                        resident: res,
+                        claimedRoom: res.room,
+                        claimedName: res.name,
+                        claimedCode: res.code,
+                        expiry: this.makeValidExpiry(),
+                        temp: vitals.temp,
+                        bpm: vitals.bpm,
+                        speech: `"${this.pick(res.quotes)}"`,
+                        questionReply: `💬 "${this.pick(res.truthAnswers)}"`,
+                        banner: `🚪 ${res.room} 방문자 도착! 모든 항목을 정밀 검문하세요`,
+                        reason: `${res.room} ${res.name} (모든 항목 정상 · 진짜 입주민)`,
+                        svg: this.buildResidentSvg(res, 'none')
+                    };
+                }
+
+                // Build weighted impostor pool scaled by difficulty day
+                const pool = [];
+                if (day === 1) {
+                    pool.push(
+                        'visual', 'visual',
+                        'forged_id', 'expired_id',
+                        'vitals_only', 'vitals_only',
+                        'speech_slip', 'speech_slip',
+                        'fake_room', 'obvious_alien'
+                    );
+                } else if (day === 2) {
+                    pool.push(
+                        'visual', 'visual',
+                        'forged_id', 'expired_id', 'expired_id',
+                        'vitals_only', 'vitals_only',
+                        'speech_slip', 'speech_slip', 'speech_slip',
+                        'face_swap', 'fake_room'
+                    );
+                } else {
+                    pool.push(
+                        'visual', 'visual',
+                        'forged_id', 'expired_id', 'expired_id',
+                        'vitals_only', 'vitals_only',
+                        'speech_slip', 'speech_slip', 'speech_slip',
+                        'face_swap', 'face_swap'
+                    );
+                }
+
+                if (inside.length > 0) {
+                    pool.push('duplicate', 'duplicate');
+                }
+                if (away.length > 0) {
+                    pool.push('away_trip', 'away_trip');
+                }
+
+                const kind = this.pick(pool);
+                const validExp = this.makeValidExpiry();
+                const normVitals = this.makeNormalVitals();
+
+                // 1) Obvious Alien (Day 1 only)
+                if (kind === 'obvious_alien') {
+                    const target = this.pick(ResidentRegistry.residents);
+                    return {
+                        type: 'alien',
+                        expected: 'right',
+                        claimedRoom: target.room,
+                        claimedName: target.name,
+                        claimedCode: target.code,
+                        expiry: validExp,
+                        temp: '14.2°C',
+                        bpm: '0bpm',
+                        speech: `"크크... 나는 ${target.room} 지구인 ${target.name}이다! 문을 열어라!"`,
+                        questionReply: '💬 "인간 직업... 지구 정복... 아니 사무직이다! 당장 열어라!"',
+                        banner: `🛸 ${target.room} 방문자 도착! 정밀 검문 후 깃발을 드세요`,
+                        reason: '정체를 숨기지 않은 외계인 침입자',
+                        svg: this.buildObviousAlienSvg()
+                    };
+                }
+
+                // 2) Duplicate Inside ("Already Home!" - 🏠 badge / 📞 Intercom)
+                if (kind === 'duplicate' && inside.length > 0) {
+                    const res = this.pick(inside);
+                    return {
+                        type: 'duplicate',
+                        expected: 'right',
+                        resident: res,
+                        claimedRoom: res.room,
+                        claimedName: res.name,
+                        claimedCode: res.code,
+                        expiry: validExp,
+                        temp: normVitals.temp,
+                        bpm: normVitals.bpm,
+                        speech: `"어? 저 아직 안 들어갔어요! ${res.room} ${res.name} 문 열어주세요!"`,
+                        questionReply: `💬 "${this.pick(res.truthAnswers)}"`,
+                        banner: `🚪 ${res.room} 방문자 도착! 모든 항목을 정밀 검문하세요`,
+                        reason: `중복 입실 도플갱어 (진짜 ${res.name}님은 이미 🏠 집 안에 있음)`,
+                        svg: this.buildResidentSvg(res, 'none')
+                    };
+                }
+
+                // 3) Away On Trip Impersonator (✈️ 해외 출장 중 사칭)
+                if (kind === 'away_trip' && away.length > 0) {
+                    const res = this.pick(away);
+                    return {
+                        type: 'away_trip',
+                        expected: 'right',
+                        resident: res,
+                        claimedRoom: res.room,
+                        claimedName: res.name,
+                        claimedCode: res.code,
+                        expiry: validExp,
+                        temp: normVitals.temp,
+                        bpm: normVitals.bpm,
+                        speech: `"방금 도착했어요! ${res.room} ${res.name}입니다. 문 좀 열어주세요!"`,
+                        questionReply: `💬 "해외 출장이요? 아... 방금 순간이동... 아니 일정이 취소돼서 왔어요!"`,
+                        banner: `🚪 ${res.room} 방문자 도착! 모든 항목을 정밀 검문하세요`,
+                        reason: `출장 사칭 도플갱어 (${res.room} ${res.name}님은 ✈️ 해외 출장 중)`,
+                        svg: this.buildResidentSvg(res, 'none')
+                    };
+                }
+
+                // 4) Ghost / Unregistered Room
+                if (kind === 'fake_room') {
+                    const base = this.pick(ResidentRegistry.residents);
+                    const fakeRoom = this.pick(['404호', '103호', '501호', '203호']);
+                    return {
+                        type: 'fake_room',
+                        expected: 'right',
+                        claimedRoom: fakeRoom,
+                        claimedName: base.name,
+                        claimedCode: 'E-4040',
+                        expiry: validExp,
+                        temp: normVitals.temp,
+                        bpm: normVitals.bpm,
+                        speech: `"저 새로 이사 온 ${fakeRoom} 주민인데요! 문 좀 열어주세요!"`,
+                        questionReply: `💬 "${fakeRoom}가 명부에 없다고요? 시스템 오류일 거예요, 그냥 열어주세요!"`,
+                        banner: `🚪 ${fakeRoom} 방문자 도착! 모든 항목을 정밀 검문하세요`,
+                        reason: `유령 호수 사칭 (${fakeRoom}는 공식 명부에 없음)`,
+                        svg: this.buildResidentSvg(base, 'none')
+                    };
+                }
+
+                // 5) Speech/Memory Slip Doppelgänger (Face, ID, Expiry, Vitals ALL PERFECT — ONLY caught via 💬 질문[E]!)
+                if (kind === 'speech_slip') {
+                    const res = this.pick(outside.length > 0 ? outside : ResidentRegistry.residents);
+                    return {
+                        type: 'speech_slip',
+                        expected: 'right',
+                        resident: res,
+                        claimedRoom: res.room,
+                        claimedName: res.name,
+                        claimedCode: res.code,
+                        expiry: validExp,
+                        temp: normVitals.temp,
+                        bpm: normVitals.bpm,
+                        speech: `"${res.room} ${res.name}입니다. 외모도 서류도 완벽하죠? 빨리 열어주세요."`,
+                        questionReply: `💬 "${this.pick(res.fakeAnswers)}"`,
+                        banner: `🚪 ${res.room} 방문자 도착! 모든 항목을 정밀 검문하세요`,
+                        reason: `신원 질문 말실수 도플갱어 (공식 직업·특징과 거짓 응답!)`,
+                        svg: this.buildResidentSvg(res, 'none')
+                    };
+                }
+
+                // 6) Vitals-Only Anomaly (Face & ID 100% Perfect — ONLY Temp or BPM abnormal!)
+                if (kind === 'vitals_only') {
+                    const res = this.pick(outside.length > 0 ? outside : ResidentRegistry.residents);
+                    const abVitals = this.makeAbnormalVitals();
+                    return {
+                        type: 'vitals_only',
+                        expected: 'right',
+                        resident: res,
+                        claimedRoom: res.room,
+                        claimedName: res.name,
+                        claimedCode: res.code,
+                        expiry: validExp,
+                        temp: abVitals.temp,
+                        bpm: abVitals.bpm,
+                        speech: `"${this.pick(res.quotes)}"`,
+                        questionReply: `💬 "${this.pick(res.truthAnswers)}"`,
+                        banner: `🚪 ${res.room} 방문자 도착! 모든 항목을 정밀 검문하세요`,
+                        reason: `${abVitals.reason} (${abVitals.temp} / ${abVitals.bpm})`,
+                        svg: this.buildResidentSvg(res, 'none')
+                    };
+                }
+
+                // 7) Expired ID Card (Face & Vitals Perfect — ONLY Expiry < 26.12!)
+                if (kind === 'expired_id') {
+                    const res = this.pick(outside.length > 0 ? outside : ResidentRegistry.residents);
+                    const badExp = this.makeExpiredExpiry();
+                    return {
+                        type: 'expired_id',
+                        expected: 'right',
+                        resident: res,
+                        claimedRoom: res.room,
+                        claimedName: res.name,
+                        claimedCode: res.code,
+                        expiry: badExp,
+                        temp: normVitals.temp,
+                        bpm: normVitals.bpm,
+                        speech: `"출입증 여기 있습니다! ${res.room} ${res.name} 확인해 주세요!"`,
+                        questionReply: `💬 "${this.pick(res.truthAnswers)}"`,
+                        banner: `🚪 ${res.room} 방문자 도착! 모든 항목을 정밀 검문하세요`,
+                        reason: `출입증 기간 만료 위조 (만료 ${badExp} / 현재 26.12)`,
+                        svg: this.buildResidentSvg(res, 'none')
+                    };
+                }
+
+                // 8) Face-ID Swap (Another resident's face holding target resident's ID!)
+                if (kind === 'face_swap') {
+                    const target = this.pick(outside.length > 0 ? outside : ResidentRegistry.residents);
+                    const others = ResidentRegistry.residents.filter(r => r.room !== target.room);
+                    const wrongFaceRes = this.pick(others);
+                    return {
+                        type: 'face_swap',
+                        expected: 'right',
+                        resident: target,
+                        claimedRoom: target.room,
+                        claimedName: target.name,
+                        claimedCode: target.code,
+                        expiry: validExp,
+                        temp: normVitals.temp,
+                        bpm: normVitals.bpm,
+                        speech: `"${target.room} ${target.name}입니다! 출입증 확인 부탁드려요."`,
+                        questionReply: `💬 "${this.pick(target.truthAnswers)}"`,
+                        banner: `🚪 ${target.room} 방문자 도착! 모든 항목을 정밀 검문하세요`,
+                        reason: `타인 얼굴 도용 (${target.name} 행세 중이나 얼굴은 ${wrongFaceRes.name}!)`,
+                        svg: this.buildResidentSvg(wrongFaceRes, 'none')
+                    };
+                }
+
+                // 9) Forged ID (Subtle Name typo or Access Code mismatch)
+                if (kind === 'forged_id') {
+                    const res = this.pick(outside.length > 0 ? outside : ResidentRegistry.residents);
+                    const forgeName = Math.random() < 0.45;
+                    const fakeName = forgeName ? this.forgeName(res.name) : res.name;
+                    const fakeCode = forgeName ? res.code : this.forgeCode(res.code);
+                    return {
+                        type: 'forged_id',
+                        expected: 'right',
+                        resident: res,
+                        claimedRoom: res.room,
+                        claimedName: fakeName,
+                        claimedCode: fakeCode,
+                        expiry: validExp,
+                        temp: normVitals.temp,
+                        bpm: normVitals.bpm,
+                        speech: `"출입증 여기 있어요! ${res.room} 맞죠? 빨리 열어주세요!"`,
+                        questionReply: `💬 "${this.pick(res.truthAnswers)}"`,
+                        banner: `🚪 ${res.room} 방문자 도착! 모든 항목을 정밀 검문하세요`,
+                        reason: forgeName
+                            ? `이름 오타 위조 (${res.name} → ${fakeName})`
+                            : `출입코드 위조 (${res.code} → ${fakeCode})`,
+                        svg: this.buildResidentSvg(res, 'none')
+                    };
+                }
+
+                // 10) Visual Doppelgänger (Subtle & Classic Face / Ears / Eyes / Shirt / Hair / Accessory anomalies)
+                const res = this.pick(outside.length > 0 ? outside : ResidentRegistry.residents);
+                const subtleAnomalies = [
+                    { key: 'no_ears', desc: '양쪽 귀가 사라진 기괴한 도플갱어!' },
+                    { key: 'hollow_eyes', desc: '눈동자에 생기가 없는 텅 빈 검은 눈!' },
+                    { key: 'wrong_shirt', desc: '공식 명부 기록과 다른 색상의 옷을 입은 도플갱어!' },
+                    { key: 'wrong_hair', desc: '공식 사진과 머리 색상이 다른 도플갱어!' },
+                    { key: 'missing_acc', desc: `공식 사진 속 시그니처 소품(${res.traits.split('|')[0].trim()}) 누락!` }
+                ];
+                const classicAnomalies = [
+                    { key: 'third_eye', desc: '이마에 제3의 눈이 숨어 있는 도플갱어!' },
+                    { key: 'reptile_eyes', desc: '파충류 눈동자를 가진 변장 외계인!' },
+                    { key: 'creepy_mouth', desc: '기괴한 이빨을 가진 도플갱어!' },
+                    { key: 'antenna', desc: '머리 위로 외계 더듬이가 삐져나옴!' },
+                    { key: 'green_tint', desc: '피부가 초록빛을 띠는 변장 외계인!' }
+                ];
+                // Higher days strongly favor subtler anomalies
+                const chosenPool = day >= 2 ? [...subtleAnomalies, ...subtleAnomalies, ...classicAnomalies] : [...subtleAnomalies, ...classicAnomalies];
+                const chosen = this.pick(chosenPool);
+                return {
+                    type: 'visual',
+                    expected: 'right',
+                    resident: res,
+                    claimedRoom: res.room,
+                    claimedName: res.name,
+                    claimedCode: res.code,
+                    expiry: validExp,
+                    temp: chosen.key === 'green_tint' ? '22.4°C' : normVitals.temp,
+                    bpm: normVitals.bpm,
+                    speech: `"어이쿠, 사진이랑 똑같죠? ${res.room} ${res.name}입니다!"`,
+                    questionReply: `💬 "${this.pick(res.truthAnswers)}"`,
+                    banner: `🚪 ${res.room} 방문자 도착! 모든 항목을 정밀 검문하세요`,
+                    reason: chosen.desc,
+                    svg: this.buildResidentSvg(res, chosen.key)
+                };
+            }
+        };
+
+        // ==================== 5. WEBCAM HAND TRACKER (Mini PiP + MediaPipe + Fallback) ====================
+        const HandTracker = {
+            active: false,
+            mode: 'off', // 'mediapipe' | 'optical' | 'off'
+            video: null,
+            canvas: null,
+            ctx: null,
+            stream: null,
+            handsModel: null,
+            isProcessingFrame: false,
+            thresholdRatio: 0.58, // 0.30 ~ 0.78 (from top)
+            lastLandmarks: [],
+            leftRaised: false,
+            rightRaised: false,
+
+            // Optical motion fallback buffer
+            offCanvas: null,
+            offCtx: null,
+            prevFrameData: null,
+            opticalLeftScore: 0,
+            opticalRightScore: 0,
+
+            init() {
+                this.video = document.getElementById('webcamVideo');
+                this.canvas = document.getElementById('camCanvas');
+                this.ctx = this.canvas.getContext('2d');
+                this.offCanvas = document.createElement('canvas');
+                this.offCanvas.width = 64;
+                this.offCanvas.height = 40;
+                this.offCtx = this.offCanvas.getContext('2d', { willReadFrequently: true });
+                this.resizeCanvas();
+                window.addEventListener('resize', () => this.resizeCanvas());
+            },
+
+            resizeCanvas() {
+                if (!this.canvas || !this.canvas.parentElement) return;
+                const rect = this.canvas.parentElement.getBoundingClientRect();
+                if (rect.width > 10 && rect.height > 10) {
+                    this.canvas.width = Math.round(rect.width);
+                    this.canvas.height = Math.round(rect.height);
+                }
+            },
+
+            getPose() {
+                if (this.leftRaised && this.rightRaised) return 'both';
+                if (this.leftRaised) return 'left';
+                if (this.rightRaised) return 'right';
+                return 'none';
+            },
+
+            async start() {
+                if (this.active) return true;
+                try {
+                    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+                        showToast('카메라를 지원하지 않는 환경입니다. 버튼/키보드로 플레이하세요!');
+                        return false;
+                    }
+                    this.stream = await navigator.mediaDevices.getUserMedia({
+                        video: { width: { ideal: 320 }, height: { ideal: 200 }, facingMode: 'user' },
+                        audio: false
+                    });
+                    this.video.srcObject = this.stream;
+                    await this.video.play();
+
+                    this.active = true;
+                    this.resizeCanvas();
+                    document.getElementById('camOffOverlay').classList.add('hidden');
+                    document.getElementById('camLed').className = 'w-2 h-2 rounded-full bg-emerald-400 shadow shadow-emerald-400';
+                    document.getElementById('toggleCameraBtn').textContent = '⏹ 끄기';
+
+                    // Initialize MediaPipe Hands if available, otherwise fallback to optical zones
+                    if (typeof Hands !== 'undefined') {
+                        try {
+                            this.handsModel = new Hands({
+                                locateFile: (file) => `https://cdn.jsdelivr.net/npm/@mediapipe/hands@0.4.1646424915/${file}`
+                            });
+                            this.handsModel.setOptions({
+                                maxNumHands: 2,
+                                modelComplexity: 0,
+                                minDetectionConfidence: 0.55,
+                                minTrackingConfidence: 0.5
+                            });
+                            this.handsModel.onResults((results) => this.onMediaPipeResults(results));
+                            this.mode = 'mediapipe';
+                            document.getElementById('sensorModeBadge').textContent = 'AI 손 인식';
+                        } catch (mpErr) {
+                            console.warn('MediaPipe fallback to optical:', mpErr);
+                            this.mode = 'optical';
+                            document.getElementById('sensorModeBadge').textContent = '모션 감지';
+                        }
+                    } else {
+                        this.mode = 'optical';
+                        document.getElementById('sensorModeBadge').textContent = '모션 감지';
+                    }
+
+                    this.renderLoop();
+                    return true;
+                } catch (err) {
+                    console.warn('Camera permission/init failed:', err);
+                    showToast('웹캠 권한이 거부되었거나 카메라가 없습니다. 버튼/키보드로 바로 플레이하세요!');
+                    this.stop();
+                    return false;
+                }
+            },
+
+            stop() {
+                this.active = false;
+                this.mode = 'off';
+                this.leftRaised = false;
+                this.rightRaised = false;
+                this.lastLandmarks = [];
+                if (this.stream) {
+                    this.stream.getTracks().forEach(t => t.stop());
+                    this.stream = null;
+                }
+                if (this.video) this.video.srcObject = null;
+                document.getElementById('camOffOverlay').classList.remove('hidden');
+                document.getElementById('camLed').className = 'w-2 h-2 rounded-full bg-slate-500';
+                document.getElementById('toggleCameraBtn').textContent = '📷 켜기';
+                document.getElementById('sensorModeBadge').textContent = '수동 모드';
+                if (this.ctx && this.canvas) {
+                    this.ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
+                }
+            },
+
+            onMediaPipeResults(results) {
+                this.lastLandmarks = results.multiHandLandmarks || [];
+                let left = false;
+                let right = false;
+
+                for (const landmarks of this.lastLandmarks) {
+                    // Use middle finger MCP (9) & wrist (0) average Y for stable raised check
+                    const avgY = (landmarks[9].y + landmarks[0].y) * 0.5;
+                    // Mirror X coordinate so screen-left matches player's physical left hand
+                    const mirroredX = 1 - landmarks[9].x;
+                    if (avgY < this.thresholdRatio) {
+                        if (mirroredX < 0.5) left = true;
+                        else right = true;
+                    }
+                }
+
+                this.leftRaised = left;
+                this.rightRaised = right;
+            },
+
+            /**
+             * Fallback optical motion detector when MediaPipe Hands is unavailable.
+             */
+            processOpticalMotion() {
+                if (!this.video || this.video.readyState < 2) return;
+                const w = this.offCanvas.width;
+                const h = this.offCanvas.height;
+
+                this.offCtx.save();
+                this.offCtx.translate(w, 0);
+                this.offCtx.scale(-1, 1);
+                this.offCtx.drawImage(this.video, 0, 0, w, h);
+                this.offCtx.restore();
+
+                const curr = this.offCtx.getImageData(0, 0, w, h).data;
+                if (!this.prevFrameData) {
+                    this.prevFrameData = new Uint8ClampedArray(curr);
+                    return;
+                }
+
+                const maxRow = Math.floor(h * this.thresholdRatio);
+                let leftDiff = 0;
+                let rightDiff = 0;
+
+                for (let y = 0; y < maxRow; y++) {
+                    for (let x = 0; x < w; x++) {
+                        const i = (y * w + x) * 4;
+                        const delta = Math.abs(curr[i] - this.prevFrameData[i]) +
+                                      Math.abs(curr[i + 1] - this.prevFrameData[i + 1]) +
+                                      Math.abs(curr[i + 2] - this.prevFrameData[i + 2]);
+                        if (delta > 72) {
+                            if (x < w / 2) leftDiff++;
+                            else rightDiff++;
+                        }
+                    }
+                }
+
+                this.prevFrameData.set(curr);
+                this.opticalLeftScore = this.opticalLeftScore * 0.72 + (leftDiff > 16 ? 0.48 : 0);
+                this.opticalRightScore = this.opticalRightScore * 0.72 + (rightDiff > 16 ? 0.48 : 0);
+
+                this.leftRaised = this.opticalLeftScore > 0.55;
+                this.rightRaised = this.opticalRightScore > 0.55;
+            },
+
+            /**
+             * Draws mirrored mini-PiP webcam, threshold guideline, hand landmarks, and hold-to-lock gauge.
+             */
+            renderLoop() {
+                if (!this.active) return;
+
+                if (this.video && this.video.readyState >= 2) {
+                    const cw = this.canvas.width;
+                    const ch = this.canvas.height;
+                    const ctx = this.ctx;
+
+                    // 1. Draw mirrored webcam feed
+                    ctx.save();
+                    ctx.translate(cw, 0);
+                    ctx.scale(-1, 1);
+                    ctx.drawImage(this.video, 0, 0, cw, ch);
+                    ctx.restore();
+
+                    // 2. Dispatch hand tracking or optical fallback
+                    if (this.mode === 'mediapipe' && this.handsModel && !this.isProcessingFrame) {
+                        this.isProcessingFrame = true;
+                        this.handsModel.send({ image: this.video })
+                            .catch(() => {})
+                            .finally(() => { this.isProcessingFrame = false; });
+                    } else if (this.mode === 'optical') {
+                        this.processOpticalMotion();
+                    }
+
+                    const lineY = Math.round(ch * this.thresholdRatio);
+
+                    // 3. Highlight active upper-left (Blue) & upper-right (Green) detection zones
+                    ctx.fillStyle = this.leftRaised ? 'rgba(56, 189, 248, 0.34)' : 'rgba(56, 189, 248, 0.08)';
+                    ctx.fillRect(0, 0, cw / 2, lineY);
+                    ctx.fillStyle = this.rightRaised ? 'rgba(74, 222, 128, 0.34)' : 'rgba(74, 222, 128, 0.08)';
+                    ctx.fillRect(cw / 2, 0, cw / 2, lineY);
+
+                    // Center vertical split & horizontal threshold line
+                    ctx.strokeStyle = 'rgba(255, 255, 255, 0.3)';
+                    ctx.lineWidth = 1;
+                    ctx.beginPath();
+                    ctx.moveTo(cw / 2, 0);
+                    ctx.lineTo(cw / 2, lineY);
+                    ctx.stroke();
+
+                    ctx.save();
+                    ctx.setLineDash([4, 3]);
+                    ctx.strokeStyle = '#fbbf24';
+                    ctx.lineWidth = 1.5;
+                    ctx.beginPath();
+                    ctx.moveTo(0, lineY);
+                    ctx.lineTo(cw, lineY);
+                    ctx.stroke();
+                    ctx.restore();
+
+                    // Compact zone labels
+                    ctx.font = 'bold 9px sans-serif';
+                    ctx.fillStyle = 'rgba(186, 230, 253, 0.95)';
+                    ctx.fillText('청기(통과)', 5, 11);
+                    ctx.fillStyle = 'rgba(187, 247, 208, 0.95)';
+                    ctx.fillText('백기(가짜)', cw / 2 + 5, 11);
+
+                    // 4. Draw tracked hand landmarks
+                    if (this.mode === 'mediapipe' && this.lastLandmarks.length > 0) {
+                        for (const landmarks of this.lastLandmarks) {
+                            const mirroredX = (1 - landmarks[9].x) * cw;
+                            const y = landmarks[9].y * ch;
+                            const isAbove = ((landmarks[9].y + landmarks[0].y) * 0.5) < this.thresholdRatio;
+                            ctx.fillStyle = isAbove ? (mirroredX < cw / 2 ? '#38bdf8' : '#4ade80') : '#94a3b8';
+
+                            for (let i = 0; i < landmarks.length; i += 2) {
+                                const px = (1 - landmarks[i].x) * cw;
+                                const py = landmarks[i].y * ch;
+                                ctx.beginPath();
+                                ctx.arc(px, py, 2.2, 0, Math.PI * 2);
+                                ctx.fill();
+                            }
+
+                            ctx.strokeStyle = '#ffffff';
+                            ctx.lineWidth = 1.5;
+                            ctx.beginPath();
+                            ctx.arc(mirroredX, y, 5, 0, Math.PI * 2);
+                            ctx.stroke();
+                        }
+                    }
+
+                    // 5. Hold-to-lock confirmation progress bar at bottom of mini cam
+                    if (GameEngine.state === 'playing' && GameEngine.holdTarget && GameEngine.holdProgress > 0) {
+                        const pct = Math.min(GameEngine.holdProgress, 1);
+                        ctx.fillStyle = 'rgba(15, 23, 42, 0.75)';
+                        ctx.fillRect(0, ch - 6, cw, 6);
+                        ctx.fillStyle = GameEngine.holdTarget === 'left'
+                            ? '#38bdf8'
+                            : GameEngine.holdTarget === 'right' ? '#4ade80' : '#fbbf24';
+                        ctx.fillRect(0, ch - 6, cw * pct, 6);
+                    }
+                }
+
+                requestAnimationFrame(() => this.renderLoop());
+            }
+        };
+
+        // ==================== 6. GAME ENGINE (Blind Shift + End-of-Shift Security Report) ====================
+        const GameEngine = {
+            state: 'idle', // 'idle' | 'playing' | 'resolving' | 'report'
+            shiftDay: 1,
+            shiftTotal: 7,
+            shiftLog: [],
+            totalScore: 0,
+            bestScore: 0,
+
+            // Round state (Zero timers)
+            currentVisitor: null,
+            lastTickTime: 0,
+            resolveTimer: null,
+
+            // Gesture hold-to-lock state
+            HOLD_MS_SINGLE: 440,
+            HOLD_MS_BOTH: 500,
+            holdTarget: null,
+            holdProgress: 0,
+            needHandReset: false,
+            prevPose: 'none',
+
+            init() {
+                this.bestScore = parseInt(SafeStorage.get('alien_neighbor_best_v2', '0'), 10) || 0;
+                this.renderRoomTabs();
+                this.showRegistryRoom('101호');
+                this.updateHud();
+            },
+
+            startGame(day = 1, keepTotalScore = false) {
+                SoundEngine.init();
+                TutorialManager.stop();
+                clearTimeout(this.resolveTimer);
+
+                this.shiftDay = day;
+                this.shiftTotal = day === 1 ? 7 : day === 2 ? 8 : 9;
+                this.shiftLog = [];
+                if (!keepTotalScore) this.totalScore = 0;
+
+                this.needHandReset = false;
+                this.holdTarget = null;
+                this.holdProgress = 0;
+
+                // Pre-populate already-home (🏠) and away-on-trip (✈️) residents for realistic paranoia!
+                const preInside = day >= 2 ? 2 : 1;
+                const preAway = day >= 3 ? 2 : 1;
+                ResidentRegistry.resetOccupancy(preInside, preAway);
+                this.renderRoomTabs();
+
+                document.getElementById('startModal').classList.add('hidden');
+                document.getElementById('gameOverModal').classList.add('hidden');
+                document.getElementById('tutorialCompleteModal').classList.add('hidden');
+
+                this.updateHud();
+                this.spawnNextVisitor();
+            },
+
+            renderRoomTabs() {
+                const bar = document.getElementById('roomTabBar');
+                if (!bar) return;
+                bar.innerHTML = '';
+
+                ResidentRegistry.residents.forEach(res => {
+                    const btn = document.createElement('button');
+                    const isSelected = ResidentRegistry.selectedRoom === res.room;
+                    const badge = res.awayOnTrip ? '✈️' : (res.inside || res.breachedByFake) ? '🏠' : '';
+                    btn.className = `px-1.5 py-0.5 rounded text-[9px] font-bold border transition flex items-center gap-0.5 ${
+                        isSelected
+                            ? 'bg-sky-500 text-slate-950 border-sky-300 shadow'
+                            : 'bg-slate-800/90 text-slate-300 border-slate-700 hover:bg-slate-700'
+                    }`;
+                    btn.innerHTML = `${res.room}${badge ? `<span>${badge}</span>` : ''}`;
+                    btn.addEventListener('click', () => {
+                        this.showRegistryRoom(res.room);
+                    });
+                    bar.appendChild(btn);
+                });
+            },
+
+            showRegistryRoom(roomCode) {
+                ResidentRegistry.selectedRoom = roomCode;
+                this.renderRoomTabs();
+
+                const photoSlot = document.getElementById('regPhotoSlot');
+                const regRoom = document.getElementById('regRoom');
+                const regName = document.getElementById('regName');
+                const regCode = document.getElementById('regCode');
+                const regStatus = document.getElementById('regStatusBadge');
+                const regTraits = document.getElementById('regTraits');
+                const intercomReply = document.getElementById('intercomReply');
+                const intercomBtn = document.getElementById('intercomBtn');
+                const questionBtn = document.getElementById('questionBtn');
+
+                intercomReply.classList.add('hidden');
+
+                if (roomCode === 'VIP') {
+                    photoSlot.innerHTML = `<span class="text-2xl">⭐</span>`;
+                    regRoom.textContent = 'VIP';
+                    regName.textContent = '은하계 명예 VIP';
+                    regCode.textContent = 'VIP-777';
+                    regStatus.textContent = '특수 이벤트';
+                    regStatus.className = 'text-[9px] font-bold px-1.5 py-0.2 rounded-full bg-amber-500/25 text-amber-300';
+                    regTraits.textContent = '은하계 VIP 방문! 양손을 모두 올려 환영해 주세요!';
+                    intercomBtn.disabled = true;
+                    intercomBtn.classList.add('opacity-40');
+                    questionBtn.disabled = false;
+                    questionBtn.classList.remove('opacity-40');
+                    return;
+                }
+
+                intercomBtn.disabled = false;
+                intercomBtn.classList.remove('opacity-40');
+                questionBtn.disabled = false;
+                questionBtn.classList.remove('opacity-40');
+
+                const res = ResidentRegistry.getByRoom(roomCode);
+                if (!res) {
+                    photoSlot.innerHTML = `<span class="text-xl">❌</span>`;
+                    regRoom.textContent = roomCode;
+                    regName.textContent = '미등록 유령 호수';
+                    regCode.textContent = '기록 없음';
+                    regStatus.textContent = '존재 안 함';
+                    regStatus.className = 'text-[9px] font-bold px-1.5 py-0.2 rounded-full bg-rose-500/25 text-rose-300';
+                    regTraits.textContent = '우리 아파트 공식 입주민 명부에 없는 호수입니다!';
+                    return;
+                }
+
+                photoSlot.innerHTML = CharacterFactory.buildResidentSvg(res, 'none');
+                regRoom.textContent = res.room;
+                regName.textContent = res.name;
+                regCode.textContent = res.code;
+                if (res.awayOnTrip) {
+                    regStatus.textContent = '✈️ 해외 출장 중(미귀가)';
+                    regStatus.className = 'text-[9px] font-bold px-1.5 py-0.2 rounded-full bg-rose-500/25 text-rose-300 border border-rose-400/40';
+                } else if (res.inside || res.breachedByFake) {
+                    regStatus.textContent = '🏠 이미 입실 완료!';
+                    regStatus.className = 'text-[9px] font-bold px-1.5 py-0.2 rounded-full bg-emerald-500/25 text-emerald-300 border border-emerald-400/40';
+                } else {
+                    regStatus.textContent = '🚶 외출 중';
+                    regStatus.className = 'text-[9px] font-bold px-1.5 py-0.2 rounded-full bg-slate-700 text-slate-300';
+                }
+                regTraits.textContent = res.traits;
+            },
+
+            callIntercom() {
+                if (this.state !== 'playing') return;
+                SoundEngine.init();
+                const room = ResidentRegistry.selectedRoom;
+                const replyEl = document.getElementById('intercomReply');
+                if (!room || room === 'VIP') return;
+
+                const res = ResidentRegistry.getByRoom(room);
+                replyEl.classList.remove('hidden');
+
+                if (!res) {
+                    SoundEngine.playIntercom(false);
+                    replyEl.textContent = `📞 "${room}는 없는 호수입니다! (신호음 없음)"`;
+                    replyEl.className = 'text-[10px] text-rose-400 font-bold mt-0.5 leading-snug';
+                    return;
+                }
+
+                if (res.awayOnTrip) {
+                    SoundEngine.playIntercom(false);
+                    replyEl.textContent = `📞 "(부재중 안내) ${res.name}님은 현재 해외 출장 중입니다."`;
+                    replyEl.className = 'text-[10px] text-rose-300 font-bold mt-0.5 leading-snug';
+                } else if (res.inside) {
+                    SoundEngine.playIntercom(true);
+                    replyEl.textContent = `📞 "${res.name}입니다! 저 이미 집 안인데요?! 밖은 가짜예요!"`;
+                    replyEl.className = 'text-[10px] text-amber-300 font-bold mt-0.5 leading-snug';
+                } else if (res.breachedByFake) {
+                    SoundEngine.playIntercom(true);
+                    replyEl.textContent = `📞 "치직... 끼이이익... (집 안에서 기괴한 잡음이 들립니다)"`;
+                    replyEl.className = 'text-[10px] text-rose-300 font-bold mt-0.5 leading-snug';
+                } else {
+                    SoundEngine.playIntercom(false);
+                    replyEl.textContent = `📞 "뚜르르... 응답 없음 (${res.room} 현재 빈집/외출 중)"`;
+                    replyEl.className = 'text-[10px] text-sky-300 font-bold mt-0.5 leading-snug';
+                }
+
+                if (TutorialManager.active) {
+                    TutorialManager.onIntercomCalled(room, res.inside);
+                }
+            },
+
+            /**
+             * Interrogates the visitor about their occupation / personal details to catch speech-slip doppelgängers.
+             */
+            askQuestion() {
+                if (this.state !== 'playing' || !this.currentVisitor) return;
+                SoundEngine.init();
+                SoundEngine.playQuestion();
+
+                const replyEl = document.getElementById('intercomReply');
+                replyEl.classList.remove('hidden');
+                replyEl.textContent = this.currentVisitor.questionReply || '💬 "그냥 평범한 지구 주민이에요!"';
+                replyEl.className = 'text-[10px] text-violet-300 font-bold mt-0.5 leading-snug';
+
+                if (TutorialManager.active) {
+                    TutorialManager.onQuestionCalled();
+                }
+            },
+
+            /**
+             * Updates the booth UI (speech bubble, SVG portrait, ID card + vitals strip, and registry tab)
+             * for the currently active visitor (used by both normal rounds and tutorial steps).
+             */
+            renderVisitorUI() {
+                const v = this.currentVisitor;
+                if (!v) return;
+
+                const banner = document.getElementById('commandBanner');
+                const speech = document.getElementById('speechBubble');
+                const slot = document.getElementById('characterSlot');
+                const idStrip = document.getElementById('visitorIdStrip');
+                const stampOverlay = document.getElementById('stampOverlay');
+                const ufoBeam = document.getElementById('ufoBeamEffect');
+                const feedback = document.getElementById('feedbackNote');
+
+                // Reset transient effects from previous round
+                stampOverlay.classList.add('hidden');
+                ufoBeam.classList.add('hidden');
+                feedback.style.opacity = '0';
+
+                // Banner styling & text
+                banner.textContent = v.banner;
+                if (v.expected === 'both') {
+                    banner.className = 'flex-1 text-center py-0.5 px-2 rounded-lg bg-amber-500/20 border border-amber-400/70 font-display text-xs text-amber-200 shadow-inner transition-all';
+                } else {
+                    banner.className = 'flex-1 text-center py-0.5 px-2 rounded-lg bg-slate-800/90 border border-slate-600 font-display text-xs text-sky-200 shadow-inner transition-all';
+                }
+
+                // Speech bubble & portrait pop-in
+                speech.textContent = v.speech;
+                speech.style.opacity = '1';
+
+                slot.innerHTML = v.svg;
+                slot.className = 'w-full h-full flex items-center justify-center p-1';
+                void slot.offsetWidth;
+                slot.className = 'w-full h-full flex items-center justify-center p-1 anim-pop-in';
+
+                // Presented visitor ID card & Biometric Scan strip
+                document.getElementById('vIdRoom').textContent = v.claimedRoom;
+                document.getElementById('vIdName').textContent = v.claimedName;
+                document.getElementById('vIdCode').textContent = v.claimedCode;
+                document.getElementById('vIdExpiry').textContent = `~${v.expiry || '28.05'}`;
+                document.getElementById('vIdTemp').textContent = `🌡️ ${v.temp}`;
+                document.getElementById('vIdBpm').textContent = `💓 ${v.bpm || '74bpm'}`;
+                idStrip.style.opacity = '1';
+
+                // Automatically open the claimed room in the official resident registry
+                this.showRegistryRoom(v.claimedRoom);
+            },
+
+            /**
+             * Spawns the next visitor in the current shift (or opens the End-of-Shift Security Report when done).
+             */
+            spawnNextVisitor() {
+                if (this.shiftLog.length >= this.shiftTotal) {
+                    this.showShiftReport();
+                    return;
+                }
+
+                this.currentVisitor = CharacterFactory.generate(this.shiftDay);
+                this.holdTarget = null;
+                this.holdProgress = 0;
+                this.state = 'playing';
+
+                if (this.currentVisitor.expected === 'both') {
+                    SoundEngine.playSpecialAlert();
+                }
+
+                // Require hands to lower briefly between rounds if webcam is active
+                if (HandTracker.active && HandTracker.getPose() !== 'none') {
+                    this.needHandReset = true;
+                    document.getElementById('handResetPill').classList.remove('hidden');
+                } else {
+                    this.needHandReset = false;
+                    document.getElementById('handResetPill').classList.add('hidden');
+                }
+
+                this.renderVisitorUI();
+                this.updateHud();
+            },
+
+            /**
+             * Processes a decision WITHOUT revealing whether it was correct or wrong.
+             * All outcomes are logged and revealed together in the End-of-Shift Report!
+             */
+            submitDecision(action) {
+                if (this.state !== 'playing' || !this.currentVisitor) return;
+                SoundEngine.init();
+
+                if (TutorialManager.active) {
+                    TutorialManager.handleDecision(action);
+                    return;
+                }
+
+                this.state = 'resolving';
+
+                const v = this.currentVisitor;
+                const isCorrect = action === v.expected;
+
+                // Record full audit entry for the end-of-shift report
+                this.shiftLog.push({
+                    index: this.shiftLog.length + 1,
+                    visitor: v,
+                    playerAction: action,
+                    isCorrect
+                });
+
+                const slot = document.getElementById('characterSlot');
+                const stampOverlay = document.getElementById('stampOverlay');
+                const stampText = document.getElementById('stampText');
+                const feedback = document.getElementById('feedbackNote');
+
+                this.setVisualFlags(action);
+                SoundEngine.playNeutralStamp(action);
+
+                stampOverlay.classList.remove('hidden');
+                feedback.style.opacity = '1';
+
+                if (action === 'left') {
+                    stampText.textContent = '입장 허용 🚪';
+                    stampText.className = 'px-2 py-0.5 rounded-lg border-2 border-sky-400 text-sky-300 font-display text-sm bg-slate-950/90 anim-stamp';
+                    feedback.textContent = `출입 기록 완료 (${this.shiftLog.length}/${this.shiftTotal}) — 정체는 근무 종료 후 공개!`;
+                    feedback.className = 'mt-0.5 min-h-[14px] text-[10px] font-bold text-center text-sky-300';
+                    slot.className = 'w-full h-full flex items-center justify-center p-1 anim-pass-human';
+
+                    // Log room entry so player can track occupancy during the rest of the shift
+                    if (v.claimedRoom && v.claimedRoom !== 'VIP') {
+                        ResidentRegistry.markLoggedEntry(v.claimedRoom, v.type === 'genuine');
+                        this.renderRoomTabs();
+                    }
+                } else if (action === 'right') {
+                    stampText.textContent = '격리 이송 🛸';
+                    stampText.className = 'px-2 py-0.5 rounded-lg border-2 border-emerald-400 text-emerald-300 font-display text-sm bg-slate-950/90 anim-stamp';
+                    feedback.textContent = `격리 보고서 접수 (${this.shiftLog.length}/${this.shiftTotal}) — 정체는 근무 종료 후 공개!`;
+                    feedback.className = 'mt-0.5 min-h-[14px] text-[10px] font-bold text-center text-emerald-300';
+                    document.getElementById('ufoBeamEffect').classList.remove('hidden');
+                    slot.className = 'w-full h-full flex items-center justify-center p-1 anim-beam-alien';
+                } else if (action === 'both') {
+                    stampText.textContent = 'VIP 의전 🙌';
+                    stampText.className = 'px-2 py-0.5 rounded-lg border-2 border-amber-400 text-amber-300 font-display text-sm bg-slate-950/90 anim-stamp';
+                    feedback.textContent = `VIP 의전 기록 완료 (${this.shiftLog.length}/${this.shiftTotal})`;
+                    feedback.className = 'mt-0.5 min-h-[14px] text-[10px] font-bold text-center text-amber-300';
+                }
+
+                this.updateHud();
+
+                this.resolveTimer = setTimeout(() => {
+                    this.setVisualFlags('none');
+                    this.spawnNextVisitor();
+                }, 850);
+            },
+
+            /**
+             * Reveals all shift results at once in the End-of-Shift Security Report modal.
+             */
+            showShiftReport() {
+                this.state = 'report';
+
+                const total = this.shiftLog.length;
+                let correctCount = 0;
+                let fakeInfiltrated = 0; // Let an alien/doppelgänger inside!
+                let realQuarantined = 0; // Mistakenly quarantined a genuine neighbor!
+                let vipMissed = 0;
+
+                this.shiftLog.forEach(entry => {
+                    if (entry.isCorrect) {
+                        correctCount++;
+                    } else {
+                        if (entry.visitor.expected === 'right' && entry.playerAction === 'left') {
+                            fakeInfiltrated++;
+                        } else if (entry.visitor.expected === 'left') {
+                            realQuarantined++;
+                        } else if (entry.visitor.expected === 'both') {
+                            vipMissed++;
+                        }
+                    }
+                });
+
+                const accuracy = total > 0 ? Math.round((correctCount / total) * 100) : 0;
+                const shiftPoints = Math.max(0, correctCount * 150 - fakeInfiltrated * 100 - realQuarantined * 50) + (accuracy === 100 ? 300 : 0);
+                this.totalScore += shiftPoints;
+
+                if (this.totalScore > this.bestScore) {
+                    this.bestScore = this.totalScore;
+                    SafeStorage.set('alien_neighbor_best_v2', this.bestScore);
+                }
+
+                // Calculate Security Rank
+                let grade = 'F';
+                let gradeClass = 'from-rose-500 to-red-700 text-white';
+                let title = '아파트 보안 붕괴!';
+                let summary = '';
+
+                if (accuracy === 100) {
+                    grade = 'S';
+                    gradeClass = 'from-amber-300 to-yellow-500 text-slate-950';
+                    title = '완벽한 보안 수호!';
+                    summary = `단 한 명의 오판도 없었습니다! 완벽한 검문 보너스 +300점 획득! (이번 근무 +${shiftPoints}점)`;
+                    SoundEngine.playCorrect(8);
+                } else if (fakeInfiltrated === 0 && accuracy >= 80) {
+                    grade = 'A';
+                    gradeClass = 'from-sky-400 to-blue-600 text-white';
+                    title = '우수 보안 근무';
+                    summary = `도플갱어 침입은 0명! 다만 진짜 이웃/VIP 판정에서 ${total - correctCount}건의 아쉬운 실수가 있었습니다. (+${shiftPoints}점)`;
+                    SoundEngine.playCorrect(5);
+                } else if (fakeInfiltrated <= 1 && accuracy >= 60) {
+                    grade = 'B';
+                    gradeClass = 'from-emerald-400 to-teal-600 text-slate-950';
+                    title = '경계 경보 발령';
+                    summary = `가짜 ${fakeInfiltrated}명 침입, 이웃 오인 ${realQuarantined}건 발생! 내일은 생체·만료·질문을 더 꼼꼼히 확인하세요. (+${shiftPoints}점)`;
+                    SoundEngine.playCorrect(2);
+                } else {
+                    grade = fakeInfiltrated >= 3 ? 'F' : 'C';
+                    gradeClass = 'from-rose-500 to-red-700 text-white';
+                    title = fakeInfiltrated > 0 ? '🚨 도플갱어 아파트 침입!' : '대규모 민원 발생!';
+                    summary = `충격 결과: 도플갱어 ${fakeInfiltrated}명이 아파트에 들어갔고, 이웃 오인 ${realQuarantined}건이 발생했습니다! (+${shiftPoints}점)`;
+                    SoundEngine.playWrong();
+                }
+
+                // Populate Report Header & Stats
+                document.getElementById('reportDayBadge').textContent = `DAY ${this.shiftDay} SECURITY AUDIT REPORT`;
+                document.getElementById('reportTitle').textContent = title;
+                const gradeEl = document.getElementById('reportGradeBadge');
+                gradeEl.textContent = grade;
+                gradeEl.className = `w-11 h-11 rounded-xl bg-gradient-to-br ${gradeClass} font-sci font-black text-2xl flex items-center justify-center shadow-lg shrink-0`;
+
+                document.getElementById('gameOverReason').textContent = summary;
+                document.getElementById('reportAccuracy').textContent = `${accuracy}%`;
+                document.getElementById('reportBreaches').textContent = `${fakeInfiltrated}명`;
+                document.getElementById('reportFalseAlarms').textContent = `${realQuarantined}명`;
+                document.getElementById('finalScore').textContent = this.totalScore;
+                document.getElementById('bestScore').textContent = this.bestScore;
+                document.getElementById('scoreDisplay').textContent = this.totalScore;
+
+                // Render Visitor-by-Visitor Audit Log
+                const listEl = document.getElementById('shiftReportList');
+                listEl.innerHTML = '';
+
+                const actionLabel = { left: '청기(통과)', right: '백기(격리)', both: '양손(VIP)' };
+
+                this.shiftLog.forEach(entry => {
+                    const v = entry.visitor;
+                    const row = document.createElement('div');
+                    row.className = `p-1.5 rounded-lg border text-[10px] flex items-start gap-2 ${
+                        entry.isCorrect
+                            ? 'bg-emerald-950/35 border-emerald-500/35'
+                            : 'bg-rose-950/45 border-rose-500/50'
+                    }`;
+                    row.innerHTML = `
+                        <div class="w-8 h-8 rounded bg-slate-900 border border-slate-700 shrink-0 overflow-hidden">${v.svg}</div>
+                        <div class="flex-1 min-w-0">
+                            <div class="flex items-center justify-between gap-1">
+                                <span class="font-bold text-white truncate">
+                                    #${entry.index} [${v.claimedRoom}] ${v.claimedName}
+                                </span>
+                                <span class="shrink-0 font-bold px-1.5 py-0.2 rounded text-[9px] ${
+                                    entry.isCorrect ? 'bg-emerald-500/25 text-emerald-300' : 'bg-rose-500/30 text-rose-300'
+                                }">
+                                    ${entry.isCorrect ? '✅ 정답' : '❌ 오판'} · ${actionLabel[entry.playerAction]}
+                                </span>
+                            </div>
+                            <div class="text-[9px] ${entry.isCorrect ? 'text-slate-300' : 'text-amber-200 font-bold'} mt-0.5 leading-snug">
+                                정체: ${v.reason}
+                            </div>
+                        </div>
+                    `;
+                    listEl.appendChild(row);
+                });
+
+                // Update Next Shift Button label
+                document.getElementById('nextShiftBtn').textContent = `🌙 DAY ${this.shiftDay + 1} 야간 근무 시작 (난이도 ↑)`;
+                document.getElementById('gameOverModal').classList.remove('hidden');
+            },
+
+            setVisualFlags(pose) {
+                const leftArm = document.getElementById('leftFlagArm');
+                const rightArm = document.getElementById('rightFlagArm');
+                const pill = document.getElementById('gestureStatePill');
+
+                const showLeft = pose === 'left' || pose === 'both';
+                const showRight = pose === 'right' || pose === 'both';
+
+                leftArm.classList.toggle('raised', showLeft);
+                rightArm.classList.toggle('raised', showRight);
+
+                if (pose === 'both') {
+                    pill.textContent = '양손🙌';
+                    pill.className = 'text-[9px] font-bold px-1 py-0.2 rounded bg-amber-500/30 text-amber-300 min-w-[46px] text-center';
+                } else if (pose === 'left') {
+                    pill.textContent = '청기🙋';
+                    pill.className = 'text-[9px] font-bold px-1 py-0.2 rounded bg-sky-500/30 text-sky-300 min-w-[46px] text-center';
+                } else if (pose === 'right') {
+                    pill.textContent = '백기🚨';
+                    pill.className = 'text-[9px] font-bold px-1 py-0.2 rounded bg-emerald-500/30 text-emerald-300 min-w-[46px] text-center';
+                } else {
+                    pill.textContent = '대기';
+                    pill.className = 'text-[9px] font-bold px-1 py-0.2 rounded bg-slate-800 text-slate-300 min-w-[46px] text-center';
+                }
+            },
+
+            updateHud() {
+                const currentNum = Math.min(this.shiftLog.length + (this.state === 'playing' ? 1 : 0), this.shiftTotal);
+                document.getElementById('progressDisplay').textContent = TutorialManager.active
+                    ? `${Math.min(TutorialManager.stepIndex + 1, 4)} / 4`
+                    : `${currentNum} / ${this.shiftTotal}`;
+
+                document.getElementById('scoreDisplay').textContent = TutorialManager.active
+                    ? '연습'
+                    : (this.state === 'report' ? this.totalScore : '비공개');
+
+                if (TutorialManager.active) {
+                    document.getElementById('waveBadge').textContent = `🎓 튜토리얼 ${Math.min(TutorialManager.stepIndex + 1, 4)}/4`;
+                    return;
+                }
+
+                const dayLabel = this.shiftDay === 1
+                    ? 'DAY 1 · 정밀 검문 개시'
+                    : this.shiftDay === 2
+                        ? 'DAY 2 · 고난이도 위장 경보'
+                        : `DAY ${this.shiftDay} · 극한 도플갱어 경계`;
+                document.getElementById('waveBadge').textContent = dayLabel;
+            },
+
+            tick(timestamp) {
+                if (!this.lastTickTime) this.lastTickTime = timestamp;
+                const dt = Math.min(timestamp - this.lastTickTime, 100);
+                this.lastTickTime = timestamp;
+
+                const pose = HandTracker.active ? HandTracker.getPose() : 'none';
+
+                // Mirror live webcam hands to visual flags when playing/idle
+                if (HandTracker.active && this.state !== 'resolving') {
+                    if (pose !== this.prevPose) {
+                        if (pose !== 'none') SoundEngine.playFlagRaise(pose);
+                        this.prevPose = pose;
+                    }
+                    this.setVisualFlags(pose);
+                }
+
+                // Clear hand-reset latch once both hands are lowered
+                if (this.needHandReset && pose === 'none') {
+                    this.needHandReset = false;
+                    document.getElementById('handResetPill').classList.add('hidden');
+                }
+
+                // Untimed Gesture Hold-Lock Logic
+                if (this.state === 'playing' && this.currentVisitor && HandTracker.active && !this.needHandReset) {
+                    if (pose !== 'none') {
+                        if (this.holdTarget === pose) {
+                            const reqMs = pose === 'both' ? this.HOLD_MS_BOTH : this.HOLD_MS_SINGLE;
+                            this.holdProgress += dt / reqMs;
+                            if (this.holdProgress >= 1) {
+                                this.submitDecision(pose);
+                            }
+                        } else {
+                            this.holdTarget = pose;
+                            this.holdProgress = 0;
+                        }
+                    } else {
+                        this.holdTarget = null;
+                        this.holdProgress = 0;
+                    }
+                }
+
+                requestAnimationFrame((t) => this.tick(t));
+            }
+        };
+
+        // ==================== 6.5 INTERACTIVE TUTORIAL MANAGER ====================
+        const TutorialManager = {
+            active: false,
+            stepIndex: 0,
+            stepTimer: null,
+
+            clearHighlights() {
+                document.querySelectorAll('.tut-highlight').forEach(el => el.classList.remove('tut-highlight'));
+            },
+
+            applyHighlights(ids) {
+                this.clearHighlights();
+                ids.forEach(id => {
+                    const el = document.getElementById(id);
+                    if (el) el.classList.add('tut-highlight');
+                });
+            },
+
+            start() {
+                SoundEngine.init();
+                clearTimeout(GameEngine.resolveTimer);
+                clearTimeout(this.stepTimer);
+
+                this.active = true;
+                this.stepIndex = 0;
+
+                // Start with all rooms empty so Step 1 -> Step 3 occupancy transition is crystal clear
+                ResidentRegistry.resetOccupancy(0);
+                GameEngine.renderRoomTabs();
+
+                document.getElementById('startModal').classList.add('hidden');
+                document.getElementById('gameOverModal').classList.add('hidden');
+                document.getElementById('tutorialCompleteModal').classList.add('hidden');
+                document.getElementById('tutorialBar').classList.remove('hidden');
+
+                if (!HandTracker.active) {
+                    showToast('💡 우측 [📷 켜기]를 누르면 손동작으로도 튜토리얼을 연습할 수 있어요!', 3400);
+                }
+
+                this.loadStep(0);
+            },
+
+            stop() {
+                this.active = false;
+                clearTimeout(this.stepTimer);
+                this.clearHighlights();
+                const bar = document.getElementById('tutorialBar');
+                if (bar) bar.classList.add('hidden');
+            },
+
+            buildStepConfig(idx) {
+                const res101 = ResidentRegistry.getByRoom('101호');
+                const res102 = ResidentRegistry.getByRoom('102호');
+
+                if (idx === 0) {
+                    return {
+                        visitor: {
+                            type: 'genuine',
+                            expected: 'left',
+                            resident: res101,
+                            claimedRoom: res101.room,
+                            claimedName: res101.name,
+                            claimedCode: res101.code,
+                            expiry: '28.05',
+                            temp: '36.5°C',
+                            bpm: '72bpm',
+                            speech: '"퇴근했습니다! 101호 김철수예요. 명부 확인해 주세요!"',
+                            questionReply: '💬 "회계사무소 야근하고 왔어요! 집에서 반려견 초코가 기다려요."',
+                            banner: '🎓 [1단계] 외모·서류(만료≥26.12)·생체 모두 정상! 왼손(청기)으로 통과!',
+                            reason: '101호 김철수님은 진짜 입주민입니다!',
+                            svg: CharacterFactory.buildResidentSvg(res101, 'none')
+                        },
+                        guide: '사진·이름·코드·만료(~28.05)·체온/맥박 모두 정상! 왼손(청기) 또는 [A]로 통과!',
+                        wrongHint: '진짜 입주민이에요! 왼손(청기)을 들거나 [A] 버튼을 눌러 통과시켜 보세요!',
+                        highlights: ['visitorIdStrip', 'regPhotoSlot', 'btnHuman']
+                    };
+                }
+
+                if (idx === 1) {
+                    return {
+                        visitor: {
+                            type: 'visual',
+                            expected: 'right',
+                            claimedRoom: res102.room,
+                            claimedName: res102.name,
+                            claimedCode: res102.code,
+                            expiry: '25.09',
+                            temp: '29.1°C',
+                            bpm: '0bpm',
+                            speech: '"102호 박영희예요~ 헤드폰도 쓰고 있고 사진이랑 똑같죠?"',
+                            questionReply: '💬 "퇴근길에 복숭아 주스 세 잔 마시고 왔어요!"',
+                            banner: '🎓 [2단계] 얼굴·만료일(~25.09)·심박수(0bpm)를 확인해 보세요!',
+                            reason: '이마 제3의 눈 + 만료 출입증 + 심박수 0bpm 도플갱어였습니다!',
+                            svg: CharacterFactory.buildResidentSvg(res102, 'third_eye')
+                        },
+                        guide: '제3의 눈 + 출입증 만료(~25.09) + 심박수 0bpm! 오른손(백기) 또는 [D]로 격리!',
+                        wrongHint: '제3의 눈·만료된 출입증·0bpm이 발견됐어요! 오른손(백기) 또는 [D]로 격리하세요!',
+                        highlights: ['characterStage', 'visitorIdStrip', 'btnAlien']
+                    };
+                }
+
+                if (idx === 2) {
+                    return {
+                        visitor: {
+                            type: 'duplicate',
+                            expected: 'right',
+                            resident: res101,
+                            claimedRoom: res101.room,
+                            claimedName: res101.name,
+                            claimedCode: res101.code,
+                            expiry: '28.05',
+                            temp: '36.5°C',
+                            bpm: '74bpm',
+                            speech: '"저 101호 김철수인데요, 방금 왔어요! 문 열어주세요!"',
+                            questionReply: '💬 "직업은 우주선 요리사! 반려견 바둑이 밥 주러 왔어요!"',
+                            banner: '🎓 [3단계] 겉보기엔 완벽하지만 🏠입실완료! 📞인터폰[Q] 또는 💬질문[E] 확인!',
+                            reason: '이미 🏠 입실 완료 + 질문 말실수 도플갱어입니다!',
+                            svg: CharacterFactory.buildResidentSvg(res101, 'none')
+                        },
+                        guide: '101호는 이미 입실(🏠)! [📞 인터폰(Q)] 또는 [💬 질문(E)] 확인 후 오른손(백기) 격리!',
+                        wrongHint: '101호 김철수님은 이미 집에 있고 질문에도 거짓말을 해요! 오른손(백기)[D]으로 격리하세요!',
+                        highlights: ['intercomBtn', 'questionBtn', 'regStatusBadge']
+                    };
+                }
+
+                // idx === 3: Galaxy VIP
+                return {
+                    visitor: {
+                        type: 'vip',
+                        expected: 'both',
+                        claimedRoom: 'VIP',
+                        claimedName: '은하계 VIP',
+                        claimedCode: 'VIP-777',
+                        expiry: '99.12',
+                        temp: '37.2°C',
+                        bpm: '88bpm',
+                        speech: '"우주 명예 VIP 방문이오! 양손을 번쩍 들어 환영해 주시오!"',
+                        questionReply: '💬 "은하계 평의회 VIP요! 양손 환영을 부탁하오!"',
+                        banner: '🎓 [4단계] 귀하신 은하계 VIP! 양손 모두 번쩍 또는 [Space]!',
+                        reason: '은하계 VIP는 양손 모두 들어 환영해야 합니다!',
+                        svg: CharacterFactory.buildVipSvg()
+                    },
+                    guide: '마지막! 은하계 VIP는 양손 모두 번쩍 들거나 [Space]를 눌러 환영하세요!',
+                    wrongHint: 'VIP에게는 한 손만 들면 안 돼요! 양손을 모두 번쩍 들거나 [Space]를 눌러 보세요!',
+                    highlights: ['characterStage', 'btnBoth']
+                };
+            },
+
+            loadStep(idx) {
+                this.stepIndex = idx;
+                const cfg = this.buildStepConfig(idx);
+                this.currentConfig = cfg;
+
+                GameEngine.currentVisitor = cfg.visitor;
+                GameEngine.holdTarget = null;
+                GameEngine.holdProgress = 0;
+                GameEngine.state = 'playing';
+
+                if (cfg.visitor.expected === 'both') {
+                    SoundEngine.playSpecialAlert();
+                }
+
+                if (HandTracker.active && HandTracker.getPose() !== 'none') {
+                    GameEngine.needHandReset = true;
+                    document.getElementById('handResetPill').classList.remove('hidden');
+                } else {
+                    GameEngine.needHandReset = false;
+                    document.getElementById('handResetPill').classList.add('hidden');
+                }
+
+                document.getElementById('tutorialStepPill').textContent = `${idx + 1}/4`;
+                document.getElementById('tutorialGuideText').textContent = cfg.guide;
+
+                GameEngine.renderVisitorUI();
+                GameEngine.updateHud();
+                this.applyHighlights(cfg.highlights);
+            },
+
+            onIntercomCalled(room, isInside) {
+                if (!this.active || this.stepIndex !== 2) return;
+                if (room === '101호' && isInside) {
+                    document.getElementById('tutorialGuideText').textContent =
+                        '📞 진짜는 이미 집 안! 가짜를 오른손(백기) 또는 [D]로 격리하세요!';
+                    this.applyHighlights(['btnAlien']);
+                }
+            },
+
+            onQuestionCalled() {
+                if (!this.active || this.stepIndex !== 2) return;
+                document.getElementById('tutorialGuideText').textContent =
+                    '💬 직업/반려견 거짓말 발각! 가짜를 오른손(백기) 또는 [D]로 격리하세요!';
+                this.applyHighlights(['btnAlien']);
+            },
+
+            handleDecision(action) {
+                const cfg = this.currentConfig;
+                const v = GameEngine.currentVisitor;
+                if (!cfg || !v) return;
+
+                GameEngine.state = 'resolving';
+                GameEngine.setVisualFlags(action);
+
+                const isCorrect = action === v.expected;
+                const slot = document.getElementById('characterSlot');
+                const booth = document.getElementById('boothPanel');
+                const stampOverlay = document.getElementById('stampOverlay');
+                const stampText = document.getElementById('stampText');
+                const feedback = document.getElementById('feedbackNote');
+
+                stampOverlay.classList.remove('hidden');
+                feedback.style.opacity = '1';
+
+                if (!isCorrect) {
+                    // Practice mode: No lives lost, show clear hint & let user retry!
+                    SoundEngine.playWrong();
+                    booth.classList.remove('anim-shake');
+                    void booth.offsetWidth;
+                    booth.classList.add('anim-shake');
+
+                    stampText.textContent = '다시 시도!';
+                    stampText.className = 'px-2 py-0.5 rounded-lg border-2 border-amber-400 text-amber-300 font-display text-sm bg-slate-950/90 anim-stamp';
+                    feedback.textContent = `💡 ${cfg.wrongHint}`;
+                    feedback.className = 'mt-0.5 min-h-[14px] text-[10px] font-bold text-center text-amber-300';
+
+                    this.stepTimer = setTimeout(() => {
+                        if (!this.active) return;
+                        stampOverlay.classList.add('hidden');
+                        GameEngine.setVisualFlags('none');
+                        GameEngine.holdTarget = null;
+                        GameEngine.holdProgress = 0;
+                        GameEngine.state = 'playing';
+                        if (HandTracker.active && HandTracker.getPose() !== 'none') {
+                            GameEngine.needHandReset = true;
+                            document.getElementById('handResetPill').classList.remove('hidden');
+                        }
+                    }, 1050);
+                    return;
+                }
+
+                // Correct tutorial answer!
+                this.clearHighlights();
+
+                if (action === 'left') {
+                    stampText.textContent = '완벽! ✔';
+                    stampText.className = 'px-2 py-0.5 rounded-lg border-2 border-sky-400 text-sky-300 font-display text-sm bg-slate-950/90 anim-stamp';
+                    feedback.textContent = '잘하셨습니다! 101호 김철수님이 귀가(🏠)했습니다!';
+                    feedback.className = 'mt-0.5 min-h-[14px] text-[10px] font-bold text-center text-sky-300';
+                    slot.className = 'w-full h-full flex items-center justify-center p-1 anim-pass-human';
+                    SoundEngine.playCorrect(2);
+                    if (v.resident) {
+                        ResidentRegistry.markLoggedEntry(v.resident.room, true);
+                        GameEngine.renderRoomTabs();
+                    }
+                } else if (action === 'right') {
+                    stampText.textContent = '검거! 🛸';
+                    stampText.className = 'px-2 py-0.5 rounded-lg border-2 border-emerald-400 text-emerald-300 font-display text-sm bg-slate-950/90 anim-stamp';
+                    feedback.textContent = `정확해요! ${v.reason}`;
+                    feedback.className = 'mt-0.5 min-h-[14px] text-[10px] font-bold text-center text-emerald-300';
+                    document.getElementById('ufoBeamEffect').classList.remove('hidden');
+                    slot.className = 'w-full h-full flex items-center justify-center p-1 anim-beam-alien';
+                    SoundEngine.playAlienBeam();
+                } else if (action === 'both') {
+                    stampText.textContent = 'VIP! 🙌';
+                    stampText.className = 'px-2 py-0.5 rounded-lg border-2 border-amber-400 text-amber-300 font-display text-sm bg-slate-950/90 anim-stamp';
+                    feedback.textContent = '대단해요! 은하계 VIP가 매우 기뻐합니다!';
+                    feedback.className = 'mt-0.5 min-h-[14px] text-[10px] font-bold text-center text-amber-300';
+                    SoundEngine.playCorrect(5);
+                }
+
+                this.stepTimer = setTimeout(() => {
+                    if (!this.active) return;
+                    GameEngine.setVisualFlags('none');
+                    if (this.stepIndex < 3) {
+                        this.loadStep(this.stepIndex + 1);
+                    } else {
+                        this.complete();
+                    }
+                }, 1150);
+            },
+
+            complete() {
+                this.stop();
+                GameEngine.state = 'idle';
+                SoundEngine.playCorrect(7);
+                document.getElementById('tutorialCompleteModal').classList.remove('hidden');
+            }
+        };
+
+        // ==================== 7. EVENT BINDINGS & STARTUP ====================
+        function bindControls() {
+            // Start / Tutorial / Restart / Menu buttons
+            document.getElementById('startTutorialBtn').addEventListener('click', async () => {
+                await SoundEngine.init();
+                TutorialManager.start();
+            });
+
+            document.getElementById('openTutorialBtn').addEventListener('click', async () => {
+                await SoundEngine.init();
+                TutorialManager.start();
+            });
+
+            document.getElementById('skipTutorialBtn').addEventListener('click', () => {
+                TutorialManager.stop();
+                GameEngine.startGame();
+                showToast('튜토리얼을 건너뛰고 실전 근무를 시작합니다!');
+            });
+
+            document.getElementById('tutStartCamBtn').addEventListener('click', async () => {
+                await SoundEngine.init();
+                await HandTracker.start();
+                GameEngine.startGame();
+            });
+
+            document.getElementById('tutStartNowBtn').addEventListener('click', async () => {
+                await SoundEngine.init();
+                GameEngine.startGame();
+            });
+
+            document.getElementById('tutReplayBtn').addEventListener('click', () => {
+                TutorialManager.start();
+            });
+
+            document.getElementById('startWithCamBtn').addEventListener('click', async () => {
+                await SoundEngine.init();
+                await HandTracker.start();
+                GameEngine.startGame(1, false);
+            });
+
+            document.getElementById('startNoCamBtn').addEventListener('click', async () => {
+                await SoundEngine.init();
+                GameEngine.startGame(1, false);
+            });
+
+            document.getElementById('nextShiftBtn').addEventListener('click', () => {
+                GameEngine.startGame(GameEngine.shiftDay + 1, true);
+            });
+            document.getElementById('restartBtn').addEventListener('click', () => GameEngine.startGame(1, false));
+            document.getElementById('backToMenuBtn').addEventListener('click', () => {
+                document.getElementById('gameOverModal').classList.add('hidden');
+                document.getElementById('startModal').classList.remove('hidden');
+            });
+
+            document.getElementById('openHelpBtn').addEventListener('click', () => {
+                document.getElementById('startModal').classList.remove('hidden');
+            });
+
+            // Sound toggle
+            document.getElementById('soundToggleBtn').addEventListener('click', (e) => {
+                SoundEngine.enabled = !SoundEngine.enabled;
+                e.currentTarget.textContent = SoundEngine.enabled ? '🔊' : '🔇';
+            });
+
+            // Camera toggle & threshold slider
+            document.getElementById('toggleCameraBtn').addEventListener('click', () => {
+                if (HandTracker.active) HandTracker.stop();
+                else HandTracker.start();
+            });
+
+            document.getElementById('thresholdSlider').addEventListener('input', (e) => {
+                HandTracker.thresholdRatio = parseInt(e.target.value, 10) / 100;
+            });
+
+            // Manual Arcade Buttons + Intercom & Interrogation
+            document.getElementById('btnHuman').addEventListener('click', () => GameEngine.submitDecision('left'));
+            document.getElementById('btnAlien').addEventListener('click', () => GameEngine.submitDecision('right'));
+            document.getElementById('btnBoth').addEventListener('click', () => GameEngine.submitDecision('both'));
+            document.getElementById('intercomBtn').addEventListener('click', () => GameEngine.callIntercom());
+            document.getElementById('questionBtn').addEventListener('click', () => GameEngine.askQuestion());
+
+            // Keyboard Controls ([A]/Left, [D]/Right, [Space]/Up, [Q] Intercom, [E] Question)
+            window.addEventListener('keydown', (e) => {
+                if (GameEngine.state !== 'playing') return;
+                const key = e.key.toLowerCase();
+                if (key === 'a' || e.key === 'ArrowLeft') {
+                    e.preventDefault();
+                    GameEngine.submitDecision('left');
+                } else if (key === 'd' || e.key === 'ArrowRight') {
+                    e.preventDefault();
+                    GameEngine.submitDecision('right');
+                } else if (e.code === 'Space' || e.key === 'ArrowUp') {
+                    e.preventDefault();
+                    GameEngine.submitDecision('both');
+                } else if (key === 'q') {
+                    e.preventDefault();
+                    GameEngine.callIntercom();
+                } else if (key === 'e') {
+                    e.preventDefault();
+                    GameEngine.askQuestion();
+                }
+            });
+        }
+
+        window.onload = function () {
+            HandTracker.init();
+            GameEngine.init();
+            bindControls();
+            requestAnimationFrame((t) => GameEngine.tick(t));
+        };
+    </script>
+</body>
+</html>
