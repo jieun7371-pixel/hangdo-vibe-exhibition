@@ -1,0 +1,3012 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>한국 도심 1인칭 리얼 피자 배달 - 민트 스쿠터 아케이드</title>
+  <!-- Tailwind CSS CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Google Fonts: Do Hyeon, Jua, Noto Sans KR -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Do+Hyeon&family=Jua&family=Noto+Sans+KR:wght@500;700;900&display=swap" rel="stylesheet">
+  <!-- MediaPipe Hands & Camera Utils CDN -->
+  <script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils/camera_utils.js" crossorigin="anonymous"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands/hands.js" crossorigin="anonymous"></script>
+
+  <style>
+    :root {
+      --mint: #2AC1BC;
+      --mint-dark: #1A9994;
+      --charcoal: #1A1D21;
+      --pizza-yellow: #FFCC00;
+      --pizza-red: #FF4757;
+    }
+
+    * {
+      box-sizing: border-box;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    body {
+      margin: 0;
+      padding: 0;
+      font-family: 'Noto Sans KR', sans-serif;
+      background-color: #0f1114;
+      color: #ffffff;
+      overflow: hidden;
+      height: 100vh;
+      width: 100vw;
+    }
+
+    .font-baemin {
+      font-family: 'Do Hyeon', 'Jua', sans-serif;
+      letter-spacing: 0.02em;
+    }
+
+    .font-cute {
+      font-family: 'Jua', sans-serif;
+    }
+
+    .btn-mint {
+      background: linear-gradient(180deg, #34d6d0 0%, #2AC1BC 100%);
+      color: #0d1b1a;
+      box-shadow: 0 5px 0 #157d79, 0 8px 20px rgba(42, 193, 188, 0.35);
+      transition: all 0.14s ease;
+    }
+    .btn-mint:hover {
+      filter: brightness(1.06);
+      transform: translateY(-2px);
+      box-shadow: 0 7px 0 #157d79, 0 12px 24px rgba(42, 193, 188, 0.45);
+    }
+    .btn-mint:active {
+      transform: translateY(3px);
+      box-shadow: 0 2px 0 #157d79;
+    }
+
+    .btn-yellow {
+      background: linear-gradient(180deg, #ffda3d 0%, #FFCC00 100%);
+      color: #1c1917;
+      box-shadow: 0 5px 0 #b89200, 0 8px 20px rgba(255, 204, 0, 0.3);
+      transition: all 0.14s ease;
+    }
+    .btn-yellow:hover {
+      filter: brightness(1.05);
+      transform: translateY(-2px);
+      box-shadow: 0 7px 0 #b89200, 0 12px 24px rgba(255, 204, 0, 0.4);
+    }
+    .btn-yellow:active {
+      transform: translateY(3px);
+      box-shadow: 0 2px 0 #b89200;
+    }
+
+    .btn-dark {
+      background-color: #2b3036;
+      color: #ffffff;
+      box-shadow: 0 4px 0 #14171a;
+      transition: all 0.14s ease;
+    }
+    .btn-dark:active {
+      transform: translateY(2px);
+      box-shadow: 0 2px 0 #14171a;
+    }
+
+    @keyframes pulseBanner {
+      0%, 100% { transform: translateX(-50%) scale(1); }
+      50% { transform: translateX(-50%) scale(1.05); }
+    }
+    .animate-banner {
+      animation: pulseBanner 0.55s infinite ease-in-out;
+    }
+
+    @keyframes yellowBorderBlink {
+      0%, 100% {
+        border-color: #FFCC00;
+        box-shadow: 0 0 28px rgba(255, 204, 0, 0.85), 0 10px 25px rgba(0, 0, 0, 0.65);
+      }
+      50% {
+        border-color: #ffffff;
+        box-shadow: 0 0 42px rgba(255, 204, 0, 1), 0 10px 25px rgba(0, 0, 0, 0.65);
+      }
+    }
+    .signal-yellow-alert {
+      animation: yellowBorderBlink 0.32s infinite ease-in-out;
+    }
+
+    canvas#gameCanvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
+  </style>
+</head>
+<body class="flex flex-col items-center justify-center relative">
+
+  <!-- 메인 게임 래퍼 -->
+  <div id="gameWrapper" class="relative w-full h-full max-w-6xl mx-auto flex flex-col overflow-hidden bg-[#16191d] shadow-2xl border-x border-neutral-800">
+
+    <!-- 상단 HUD (배달 앱 스타일 상태바 + 목적지 표시) -->
+    <header class="z-20 w-full bg-[#1a1d21]/95 backdrop-blur-md border-b-4 border-[#2AC1BC] px-3 py-2 sm:px-5 sm:py-2.5 flex flex-wrap items-center justify-between gap-2">
+      <!-- 왼쪽: 남은 시간 & 목적지 이름 -->
+      <div class="flex items-center gap-2.5 sm:gap-4">
+        <div class="bg-[#252a30] border-2 border-[#FFCC00]/70 rounded-2xl px-3 py-1 flex items-center gap-2 shadow-inner">
+          <span class="text-lg sm:text-xl">⏱️</span>
+          <div class="flex flex-col leading-none">
+            <span class="text-[10px] text-neutral-400 font-bold">남은 시간</span>
+            <div class="flex items-baseline gap-0.5">
+              <span id="hudTime" class="font-baemin text-2xl sm:text-3xl text-[#FFCC00]">60.0</span>
+              <span class="text-[11px] text-[#FFCC00] font-bold">초</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="flex flex-col leading-tight">
+          <span class="text-[10px] text-[#2AC1BC] font-bold flex items-center gap-1">
+            <span>📍</span> 배달 목적지
+          </span>
+          <span id="hudDestName" class="font-baemin text-base sm:text-xl text-white truncate max-w-[140px] sm:max-w-[220px]">
+            민트파크 아파트 102동
+          </span>
+        </div>
+      </div>
+
+      <!-- 중앙: 배달 진행률 바 (오토바이 아이콘 -> 목적지 핀) -->
+      <div class="flex-1 min-w-[160px] max-w-md mx-1 sm:mx-3">
+        <div class="flex justify-between items-center text-[11px] sm:text-xs font-bold mb-1">
+          <span class="bg-[#2AC1BC] text-[#0f1716] px-2 py-0.5 rounded-full font-baemin text-xs">🍕 배달 중</span>
+          <span id="hudRemainingDist" class="text-[#FFCC00] font-cute">남은 거리 2,000m</span>
+        </div>
+        <div class="w-full h-4 bg-neutral-800 rounded-full border-2 border-neutral-600 p-0.5 relative">
+          <div id="hudProgressBar" class="h-full bg-gradient-to-r from-[#2AC1BC] via-[#4de3de] to-[#FFCC00] rounded-full transition-all duration-100 relative" style="width: 0%">
+            <span class="absolute -right-2.5 -top-2.5 text-base sm:text-lg drop-shadow">🛵</span>
+          </div>
+          <span class="absolute -right-1 -top-2.5 text-sm sm:text-base">📍</span>
+        </div>
+      </div>
+
+      <!-- 오른쪽: 웹캠 ON/OFF & 사운드 토글 -->
+      <div class="flex items-center gap-2">
+        <button id="btnWebcamToggle" class="btn-mint text-xs sm:text-sm font-baemin px-3 py-2 rounded-xl flex items-center gap-1.5">
+          <span>📷</span>
+          <span id="webcamBtnLabel" class="hidden sm:inline">웹캠 켜기</span>
+        </button>
+        <button id="btnMuteToggle" class="btn-dark text-sm sm:text-base px-3 py-2 rounded-xl" title="음소거 토글">
+          🔊
+        </button>
+      </div>
+    </header>
+
+    <!-- 1인칭 게임 캔버스 영역 -->
+    <main class="relative flex-1 w-full overflow-hidden">
+      <canvas id="gameCanvas"></canvas>
+
+      <!-- 화면 상단 중앙 고정: 대형 전방 신호등 패널 (Overhead Traffic Signal HUD) -->
+      <div id="overheadTrafficHud" class="absolute top-3 left-1/2 -translate-x-1/2 z-20 bg-[#12161c]/92 backdrop-blur-md border-[3px] border-neutral-600 rounded-2xl px-3.5 py-2 sm:px-5 sm:py-2.5 shadow-2xl flex items-center gap-3 sm:gap-4 transition-all duration-150">
+        <!-- 3구 대형 LED 램프 -->
+        <div class="flex items-center gap-2 bg-[#090c10] px-2.5 py-1.5 rounded-xl border border-neutral-700 shadow-inner">
+          <div id="hudLampRed" class="w-6 h-6 sm:w-8 sm:h-8 rounded-full bg-neutral-800 border-2 border-neutral-700 transition-all duration-100"></div>
+          <div id="hudLampYellow" class="w-6 h-6 sm:w-8 sm:h-8 rounded-full bg-neutral-800 border-2 border-neutral-700 transition-all duration-100"></div>
+          <div id="hudLampGreen" class="w-6 h-6 sm:w-8 sm:h-8 rounded-full bg-neutral-800 border-2 border-neutral-700 transition-all duration-100"></div>
+        </div>
+        <!-- 신호 상태 텍스트 + 카운트다운 + 정지선 남은 거리 -->
+        <div class="flex flex-col leading-tight min-w-[125px] sm:min-w-[165px]">
+          <div class="flex items-center justify-between gap-2">
+            <span id="hudSignalStatus" class="font-baemin text-base sm:text-xl text-neutral-300 whitespace-nowrap">신호 대기 중</span>
+            <span id="hudSignalTimer" class="font-baemin text-sm sm:text-lg bg-neutral-800 text-white px-2 py-0.5 rounded-lg border border-neutral-600">0.0초</span>
+          </div>
+          <div class="flex items-center gap-1.5 text-[11px] sm:text-xs font-bold text-neutral-300 mt-0.5">
+            <span>🚦</span>
+            <span id="hudSignalDist" class="text-[#2AC1BC]">전방 신호등 확인 중</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- 인앱 알림 토스트 -->
+      <div id="toastMessage" class="hidden absolute top-24 left-1/2 -translate-x-1/2 z-30 bg-[#1a1d21]/95 text-[#2AC1BC] text-xs sm:text-sm font-bold px-4 py-2 rounded-full border-2 border-[#2AC1BC] shadow-xl whitespace-nowrap">
+      </div>
+
+      <!-- 좌측 상단 조작 가이드 칩 -->
+      <div class="absolute top-3 left-3 z-10 bg-[#1a1d21]/80 backdrop-blur-sm border border-[#2AC1BC]/40 rounded-xl px-3 py-1.5 text-[11px] text-neutral-200 pointer-events-none hidden md:block">
+        <span class="text-[#2AC1BC] font-bold">조작:</span> ◀▶/A·D 조향 | ▲▼/W·S 속도 | Space 급브레이크
+      </div>
+
+      <!-- 우측 하단 웹캠 미리보기 창 (거울 모드 + 손 랜드마크) -->
+      <div id="webcamWidget" class="hidden absolute bottom-3 right-3 z-20 w-36 sm:w-48 bg-[#1a1d21]/90 border-2 border-[#2AC1BC] rounded-2xl overflow-hidden shadow-2xl">
+        <div class="bg-[#2AC1BC] text-[#111111] px-2.5 py-1 flex items-center justify-between text-[11px] font-baemin">
+          <span id="handModeBadge">🖐️ 손 인식 대기</span>
+          <span id="handStatusDot" class="w-2.5 h-2.5 rounded-full bg-rose-600 inline-block border border-black/30"></span>
+        </div>
+        <div class="relative w-full aspect-[4/3] bg-black">
+          <video id="webcamVideo" class="hidden" playsinline></video>
+          <canvas id="webcamCanvas" class="w-full h-full object-cover"></canvas>
+          <div class="pointer-events-none absolute inset-0 flex flex-col justify-between p-1 text-[9px] font-bold text-white/90 drop-shadow">
+            <div class="text-center bg-black/50 rounded px-1">▲ 손 올림 = 가속</div>
+            <div class="flex justify-between px-1">
+              <span class="bg-black/50 rounded px-1">◀ 좌</span>
+              <span class="bg-black/50 rounded px-1">우 ▶</span>
+            </div>
+            <div class="text-center bg-black/50 rounded px-1">✊ 주먹 = 급브레이크</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 2단계: 무한의 계단 전용 하단 아케이드 조작 버튼 -->
+      <div id="stairControls" class="hidden absolute bottom-4 left-1/2 -translate-x-1/2 z-20 flex items-center gap-3 sm:gap-5 w-[92%] max-w-md">
+        <button id="btnStairTurn" class="btn-yellow flex-1 py-4 sm:py-5 rounded-2xl font-baemin text-xl sm:text-2xl flex flex-col items-center justify-center leading-tight active:scale-95">
+          <span>🔄 방향전환</span>
+          <span class="text-[11px] sm:text-xs font-sans font-bold opacity-80 mt-0.5">← / A / Shift</span>
+        </button>
+        <button id="btnStairClimb" class="btn-mint flex-1 py-4 sm:py-5 rounded-2xl font-baemin text-xl sm:text-2xl flex flex-col items-center justify-center leading-tight active:scale-95">
+          <span>⬆️ 오르기</span>
+          <span class="text-[11px] sm:text-xs font-sans font-bold opacity-80 mt-0.5">→ / D / ↑ / Space</span>
+        </button>
+      </div>
+
+      <!-- 1단계 도착 -> 2단계 무한의 계단 전환 오버레이 -->
+      <div id="stairIntroOverlay" class="hidden absolute inset-0 z-30 bg-[#111418]/88 backdrop-blur-md flex items-center justify-center p-4">
+        <div class="bg-[#1e2228] border-4 border-[#FFCC00] rounded-3xl max-w-md w-full p-6 sm:p-8 text-center shadow-2xl">
+          <div class="text-6xl mb-2">🏢💦</div>
+          <div class="inline-block bg-[#FF4757] text-white font-baemin text-sm px-3 py-0.5 rounded-full mb-2">
+            비상! 엘리베이터 없음!
+          </div>
+          <h2 class="font-baemin text-3xl sm:text-4xl text-white mb-2">
+            5층까지 <span class="text-[#FFCC00]">무한의 계단!</span>
+          </h2>
+          <p class="text-neutral-300 text-xs sm:text-sm mb-4">
+            건물 도착 보너스 <strong class="text-[#2AC1BC]">+12초</strong> 획득!<br/>
+            남은 시간 안에 <strong>40계단(5층)</strong>을 뛰어올라 피자를 전달하세요!
+          </p>
+
+          <div class="bg-[#272c33] rounded-2xl p-3.5 text-left text-xs sm:text-sm space-y-2 mb-5 border border-neutral-700">
+            <div class="flex items-start gap-2">
+              <span>⬆️</span>
+              <span><strong class="text-[#2AC1BC]">오르기 (→ / D / ↑ / Space):</strong> 바라보는 방향으로 1칸 오르기</span>
+            </div>
+            <div class="flex items-start gap-2">
+              <span>🔄</span>
+              <span><strong class="text-[#FFCC00]">방향전환 (← / A / Shift):</strong> 방향을 반대로 꺾으며 1칸 오르기</span>
+            </div>
+            <div class="flex items-start gap-2">
+              <span>⚠️</span>
+              <span>헛디디면 미끄러지며 <strong class="text-[#FF4757]">-2.5초</strong> 차감됩니다!</span>
+            </div>
+          </div>
+
+          <button id="btnStartStairs" class="btn-mint w-full font-baemin text-xl py-3.5 rounded-2xl">
+            🏃 계단 뛰어오르기 시작!
+          </button>
+        </div>
+      </div>
+
+      <!-- 시작 화면 오버레이 -->
+      <div id="startOverlay" class="absolute inset-0 z-30 bg-[#111418]/88 backdrop-blur-md flex items-center justify-center p-4">
+        <div class="bg-[#1e2228] border-4 border-[#2AC1BC] rounded-3xl max-w-lg w-full p-6 sm:p-8 text-center shadow-2xl relative overflow-hidden">
+          <!-- 민트 헬멧 마스코트 SVG -->
+          <div class="mx-auto w-24 h-24 sm:w-28 sm:h-28 mb-2">
+            <svg viewBox="0 0 120 120" class="w-full h-full drop-shadow-lg">
+              <path d="M22 65 C22 26, 98 26, 98 65 Z" fill="#2AC1BC" stroke="#111" stroke-width="4"/>
+              <rect x="53" y="30" width="14" height="33" rx="4" fill="#FFFFFF"/>
+              <path d="M18 65 Q60 55 102 65 Q60 72 18 65 Z" fill="#189691" stroke="#111" stroke-width="3.5"/>
+              <circle cx="60" cy="76" r="28" fill="#FFE0BD" stroke="#111" stroke-width="4"/>
+              <circle cx="47" cy="56" r="11" fill="#38bdf8" stroke="#111" stroke-width="3.5"/>
+              <circle cx="73" cy="56" r="11" fill="#38bdf8" stroke="#111" stroke-width="3.5"/>
+              <circle cx="44" cy="53" r="3" fill="#fff" opacity="0.85"/>
+              <circle cx="70" cy="53" r="3" fill="#fff" opacity="0.85"/>
+              <circle cx="49" cy="74" r="3.5" fill="#111"/>
+              <circle cx="71" cy="74" r="3.5" fill="#111"/>
+              <ellipse cx="40" cy="80" rx="5" ry="3" fill="#FF8A80" opacity="0.7"/>
+              <ellipse cx="80" cy="80" rx="5" ry="3" fill="#FF8A80" opacity="0.7"/>
+              <path d="M51 83 Q60 92 69 83" fill="none" stroke="#111" stroke-width="3.5" stroke-linecap="round"/>
+            </svg>
+          </div>
+
+          <div class="inline-block bg-[#2AC1BC] text-[#111] font-baemin text-xs sm:text-sm px-3 py-0.5 rounded-full mb-1">
+            한국 도심 1인칭 리얼 드라이빙
+          </div>
+          <h1 class="font-baemin text-3xl sm:text-4xl text-white mb-2">
+            따뜻한 피자 <span class="text-[#FFCC00]">배달왔어요!</span>
+          </h1>
+          <p class="text-neutral-300 text-xs sm:text-sm mb-4">
+            제한시간 <strong class="text-[#FFCC00]">55초</strong> 안에 복잡한 도심 차량과 3개 교차로를 통과해 배달하세요!
+          </p>
+
+          <div class="bg-[#272c33] rounded-2xl p-3.5 text-left text-xs sm:text-sm space-y-2 mb-5 border border-neutral-700">
+            <div class="flex items-start gap-2">
+              <span>🖐️</span>
+              <span><strong class="text-[#2AC1BC]">웹캠 손 인식:</strong> 손 좌우로 조향, 높이로 속도(0~100) 조절, <strong>주먹</strong>으로 급브레이크!</span>
+            </div>
+            <div class="flex items-start gap-2">
+              <span>⌨️</span>
+              <span><strong class="text-[#FFCC00]">키보드 조작:</strong> ◀▶(A/D) 조향, ▲▼(W/S) 속도 조절, Space 급브레이크</span>
+            </div>
+            <div class="flex items-start gap-2">
+              <span>🚦</span>
+              <span><strong class="text-[#FFCC00]">노란불 딜레마:</strong> 노란불 아슬아슬 통과 시 <strong class="text-[#2AC1BC]">+2초!</strong> 빨간불 위반 시 <strong class="text-[#FF4757]">-5초!</strong></span>
+            </div>
+          </div>
+
+          <div class="flex flex-col sm:flex-row gap-3">
+            <button id="btnStartWebcam" class="btn-mint flex-1 font-baemin text-lg py-3 px-4 rounded-2xl flex items-center justify-center gap-2">
+              <span>📷</span> 웹캠 모드로 시작
+            </button>
+            <button id="btnStartKeyboard" class="btn-yellow flex-1 font-baemin text-lg py-3 px-4 rounded-2xl flex items-center justify-center gap-2">
+              <span>⌨️</span> 키보드로 시작
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- 배달 완료 / 실패 결과 화면 오버레이 -->
+      <div id="resultOverlay" class="hidden absolute inset-0 z-30 bg-[#111418]/90 backdrop-blur-md flex items-center justify-center p-4">
+        <div class="bg-[#1e2228] border-4 border-[#2AC1BC] rounded-3xl max-w-md w-full p-6 sm:p-8 text-center shadow-2xl">
+          <div id="resultIcon" class="text-6xl mb-1">🍕🎉</div>
+          <div id="resultGradeBadge" class="inline-block bg-[#FFCC00] text-[#111] font-baemin text-lg px-4 py-0.5 rounded-full mb-2">
+            최종 등급: S
+          </div>
+          <h2 id="resultTitle" class="font-baemin text-3xl sm:text-4xl text-[#2AC1BC] mb-1">배달 완료!</h2>
+          <p id="resultSubtitle" class="text-neutral-300 text-sm mb-5">고객님이 따뜻한 피자에 감동하셨습니다!</p>
+
+          <div class="grid grid-cols-2 gap-3 mb-6">
+            <div class="bg-[#272c33] rounded-2xl p-3 border border-neutral-700">
+              <div class="text-xs text-neutral-400 font-bold">소요 시간</div>
+              <div id="resultElapsed" class="font-baemin text-2xl text-white mt-0.5">0.0초</div>
+            </div>
+            <div class="bg-[#272c33] rounded-2xl p-3 border border-neutral-700">
+              <div class="text-xs text-neutral-400 font-bold">남은 시간</div>
+              <div id="resultTimeLeft" class="font-baemin text-2xl text-[#2AC1BC] mt-0.5">0.0초</div>
+            </div>
+            <div class="bg-[#272c33] rounded-2xl p-3 border border-neutral-700">
+              <div class="text-xs text-neutral-400 font-bold">아슬아슬 통과</div>
+              <div id="resultYellowBonus" class="font-baemin text-xl text-[#FFCC00] mt-0.5">0회</div>
+            </div>
+            <div class="bg-[#272c33] rounded-2xl p-3 border border-neutral-700">
+              <div class="text-xs text-neutral-400 font-bold">신호 위반</div>
+              <div id="resultViolations" class="font-baemin text-xl text-[#FF4757] mt-0.5">0회</div>
+            </div>
+          </div>
+
+          <button id="btnRestart" class="btn-mint w-full font-baemin text-xl py-3.5 rounded-2xl">
+            🛵 다음 배달 시작
+          </button>
+        </div>
+      </div>
+
+    </main>
+  </div>
+
+  <script>
+    /**
+     * =========================================================================
+     * 1. Web Audio API 사운드 매니저 (엔진음, 브레이크음, 경적, 경고음, 효과음)
+     * =========================================================================
+     */
+    class SoundManager {
+      constructor() {
+        this.ctx = null;
+        this.isMuted = false;
+        this.engineOsc = null;
+        this.engineGain = null;
+        this.isEngineRunning = false;
+        this.lastBrakeSoundTime = 0;
+      }
+
+      init() {
+        if (!this.ctx) {
+          const AudioCtx = window.AudioContext || window.webkitAudioContext;
+          if (AudioCtx) this.ctx = new AudioCtx();
+        }
+        if (this.ctx && this.ctx.state === 'suspended') {
+          this.ctx.resume();
+        }
+      }
+
+      toggleMute() {
+        this.isMuted = !this.isMuted;
+        if (this.engineGain && this.ctx) {
+          this.engineGain.gain.setTargetAtTime(this.isMuted ? 0 : 0.03, this.ctx.currentTime, 0.05);
+        }
+        return this.isMuted;
+      }
+
+      startEngine() {
+        this.init();
+        if (!this.ctx || this.isEngineRunning) return;
+        try {
+          this.engineOsc = this.ctx.createOscillator();
+          this.engineGain = this.ctx.createGain();
+          const filter = this.ctx.createBiquadFilter();
+
+          this.engineOsc.type = 'sawtooth';
+          this.engineOsc.frequency.value = 60;
+          filter.type = 'lowpass';
+          filter.frequency.value = 260;
+
+          this.engineGain.gain.value = this.isMuted ? 0 : 0.025;
+
+          this.engineOsc.connect(filter);
+          filter.connect(this.engineGain);
+          this.engineGain.connect(this.ctx.destination);
+          this.engineOsc.start();
+          this.isEngineRunning = true;
+        } catch (e) {}
+      }
+
+      updateEngine(speed) {
+        if (!this.ctx || !this.isEngineRunning || !this.engineOsc || !this.engineGain) return;
+        const now = this.ctx.currentTime;
+        const targetFreq = 55 + (speed / 100) * 165;
+        const targetGain = this.isMuted ? 0 : (0.016 + (speed / 100) * 0.038);
+        this.engineOsc.frequency.setTargetAtTime(targetFreq, now, 0.06);
+        this.engineGain.gain.setTargetAtTime(targetGain, now, 0.06);
+      }
+
+      stopEngine() {
+        if (this.engineOsc && this.isEngineRunning) {
+          try {
+            this.engineOsc.stop();
+            this.engineOsc.disconnect();
+          } catch (e) {}
+          this.isEngineRunning = false;
+        }
+      }
+
+      playBrakeScreech() {
+        if (this.isMuted || !this.ctx) return;
+        const now = this.ctx.currentTime;
+        if (now - this.lastBrakeSoundTime < 0.35) return;
+        this.lastBrakeSoundTime = now;
+
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(1450, now);
+        osc.frequency.exponentialRampToValueAtTime(720, now + 0.22);
+        gain.gain.setValueAtTime(0.05, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.22);
+        osc.connect(gain);
+        gain.connect(this.ctx.destination);
+        osc.start(now);
+        osc.stop(now + 0.22);
+      }
+
+      playHornAndCrash() {
+        if (this.isMuted || !this.ctx) return;
+        const now = this.ctx.currentTime;
+        // 차량 경적 (빵!)
+        [370, 466].forEach((freq) => {
+          const osc = this.ctx.createOscillator();
+          const gain = this.ctx.createGain();
+          osc.type = 'sawtooth';
+          osc.frequency.setValueAtTime(freq, now);
+          gain.gain.setValueAtTime(0.08, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.28);
+          osc.connect(gain);
+          gain.connect(this.ctx.destination);
+          osc.start(now);
+          osc.stop(now + 0.28);
+        });
+        // 충돌 저음
+        const crashOsc = this.ctx.createOscillator();
+        const crashGain = this.ctx.createGain();
+        crashOsc.type = 'square';
+        crashOsc.frequency.setValueAtTime(130, now);
+        crashOsc.frequency.exponentialRampToValueAtTime(35, now + 0.35);
+        crashGain.gain.setValueAtTime(0.18, now);
+        crashGain.gain.exponentialRampToValueAtTime(0.001, now + 0.35);
+        crashOsc.connect(crashGain);
+        crashGain.connect(this.ctx.destination);
+        crashOsc.start(now);
+        crashOsc.stop(now + 0.35);
+      }
+
+      playYellowBeep() {
+        if (this.isMuted || !this.ctx) return;
+        const now = this.ctx.currentTime;
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(940, now);
+        gain.gain.setValueAtTime(0.075, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.11);
+        osc.connect(gain);
+        gain.connect(this.ctx.destination);
+        osc.start(now);
+        osc.stop(now + 0.11);
+      }
+
+      playViolation() {
+        if (this.isMuted || !this.ctx) return;
+        const now = this.ctx.currentTime;
+        [0, 0.18].forEach((offset) => {
+          const osc = this.ctx.createOscillator();
+          const gain = this.ctx.createGain();
+          osc.type = 'square';
+          osc.frequency.setValueAtTime(200, now + offset);
+          osc.frequency.setValueAtTime(140, now + offset + 0.08);
+          gain.gain.setValueAtTime(0.13, now + offset);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + offset + 0.16);
+          osc.connect(gain);
+          gain.connect(this.ctx.destination);
+          osc.start(now + offset);
+          osc.stop(now + offset + 0.16);
+        });
+      }
+
+      playBonus() {
+        if (this.isMuted || !this.ctx) return;
+        const now = this.ctx.currentTime;
+        [523.25, 659.25, 783.99, 1046.5].forEach((freq, idx) => {
+          const osc = this.ctx.createOscillator();
+          const gain = this.ctx.createGain();
+          osc.type = 'triangle';
+          osc.frequency.setValueAtTime(freq, now + idx * 0.055);
+          gain.gain.setValueAtTime(0.12, now + idx * 0.055);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + idx * 0.055 + 0.16);
+          osc.connect(gain);
+          gain.connect(this.ctx.destination);
+          osc.start(now + idx * 0.055);
+          osc.stop(now + idx * 0.055 + 0.16);
+        });
+      }
+
+      playFanfare() {
+        if (this.isMuted || !this.ctx) return;
+        const now = this.ctx.currentTime;
+        const notes = [
+          { f: 523.25, t: 0, d: 0.12 },
+          { f: 659.25, t: 0.12, d: 0.12 },
+          { f: 783.99, t: 0.24, d: 0.12 },
+          { f: 1046.5, t: 0.36, d: 0.45 }
+        ];
+        notes.forEach((n) => {
+          const osc = this.ctx.createOscillator();
+          const gain = this.ctx.createGain();
+          osc.type = 'triangle';
+          osc.frequency.setValueAtTime(n.f, now + n.t);
+          gain.gain.setValueAtTime(0.16, now + n.t);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + n.t + n.d);
+          osc.connect(gain);
+          gain.connect(this.ctx.destination);
+          osc.start(now + n.t);
+          osc.stop(now + n.t + n.d);
+        });
+      }
+
+      playStairStep(combo) {
+        if (this.isMuted || !this.ctx) return;
+        const now = this.ctx.currentTime;
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        osc.type = 'triangle';
+        const freq = Math.min(880, 320 + combo * 16);
+        osc.frequency.setValueAtTime(freq, now);
+        osc.frequency.exponentialRampToValueAtTime(freq * 1.25, now + 0.06);
+        gain.gain.setValueAtTime(0.11, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.07);
+        osc.connect(gain);
+        gain.connect(this.ctx.destination);
+        osc.start(now);
+        osc.stop(now + 0.07);
+      }
+
+      playStairSlip() {
+        if (this.isMuted || !this.ctx) return;
+        const now = this.ctx.currentTime;
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        osc.type = 'sawtooth';
+        osc.frequency.setValueAtTime(280, now);
+        osc.frequency.exponentialRampToValueAtTime(90, now + 0.25);
+        gain.gain.setValueAtTime(0.14, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.25);
+        osc.connect(gain);
+        gain.connect(this.ctx.destination);
+        osc.start(now);
+        osc.stop(now + 0.25);
+      }
+
+      playDoorbell() {
+        if (this.isMuted || !this.ctx) return;
+        const now = this.ctx.currentTime;
+        [{ f: 659.25, t: 0, d: 0.22 }, { f: 523.25, t: 0.22, d: 0.35 }].forEach((n) => {
+          const osc = this.ctx.createOscillator();
+          const gain = this.ctx.createGain();
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(n.f, now + n.t);
+          gain.gain.setValueAtTime(0.16, now + n.t);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + n.t + n.d);
+          osc.connect(gain);
+          gain.connect(this.ctx.destination);
+          osc.start(now + n.t);
+          osc.stop(now + n.t + n.d);
+        });
+      }
+    }
+
+    /**
+     * =========================================================================
+     * 2. 전역 상태, 배달 목적지 목록 및 원근 투영 상수
+     * =========================================================================
+     */
+    const canvas = document.getElementById('gameCanvas');
+    const ctx = canvas.getContext('2d');
+    const sound = new SoundManager();
+
+    const DESTINATIONS = [
+      '민트파크 아파트 102동',
+      '서면 센트럴 타워 15층',
+      '해운대 오션뷰 빌라 301호',
+      '광안리 브릿지 오피스텔',
+      '강남 테헤란 하이츠 804호',
+      '홍대 연남 로프트 202호'
+    ];
+
+    const SIGN_TEXTS = ['피자', '카페', '편의점', '치킨', '약국', '베이커리', '분식', '마트'];
+    const SIGN_COLORS = ['#ef4444', '#f59e0b', '#10b981', '#3b82f6', '#ec4899', '#2AC1BC'];
+
+    // DOM 요소
+    const hudTime = document.getElementById('hudTime');
+    const hudDestName = document.getElementById('hudDestName');
+    const hudRemainingDist = document.getElementById('hudRemainingDist');
+    const hudProgressBar = document.getElementById('hudProgressBar');
+    const overheadTrafficHud = document.getElementById('overheadTrafficHud');
+    const hudLampRed = document.getElementById('hudLampRed');
+    const hudLampYellow = document.getElementById('hudLampYellow');
+    const hudLampGreen = document.getElementById('hudLampGreen');
+    const hudSignalStatus = document.getElementById('hudSignalStatus');
+    const hudSignalTimer = document.getElementById('hudSignalTimer');
+    const hudSignalDist = document.getElementById('hudSignalDist');
+    const toastMessage = document.getElementById('toastMessage');
+    const startOverlay = document.getElementById('startOverlay');
+    const resultOverlay = document.getElementById('resultOverlay');
+    const stairIntroOverlay = document.getElementById('stairIntroOverlay');
+    const stairControls = document.getElementById('stairControls');
+
+    const webcamWidget = document.getElementById('webcamWidget');
+    const webcamVideo = document.getElementById('webcamVideo');
+    const webcamCanvas = document.getElementById('webcamCanvas');
+    const webcamCtx = webcamCanvas.getContext('2d');
+    const handStatusDot = document.getElementById('handStatusDot');
+    const handModeBadge = document.getElementById('handModeBadge');
+    const webcamBtnLabel = document.getElementById('webcamBtnLabel');
+
+    // 게임 상수
+    const GOAL_DISTANCE = 2000;
+    const INITIAL_TIME = 55.0;
+    const MAX_SPEED = 100;
+    const VIEW_DIST = 210;
+
+    // 3차선 주행 차로 월드 좌표 (-0.75: 1차선, 0: 2차선, +0.75: 3차선)
+    // 왼쪽 반대편 차선: -1.85, -2.55 (노란 중앙선은 -1.18)
+    const LANE_POSITIONS = [-0.75, 0, 0.75];
+    const ONCOMING_LANES = [-1.65, -2.35];
+
+    const state = {
+      running: false,
+      phase: 'DRIVING', // 'DRIVING' | 'STAIR_INTRO' | 'STAIRS'
+      timeLeft: INITIAL_TIME,
+      elapsedTime: 0,
+      distance: 0,
+      speed: 0,
+      targetSpeed: 0,
+      isBraking: false,
+      playerX: 0,
+      targetX: 0,
+      steerAngle: 0,
+      invincibleTimer: 0,
+      shakeTimer: 0,
+      redFlashTimer: 0,
+      mascotMood: 'normal', // 'normal' | 'fast' | 'happy' | 'dizzy'
+      mascotMoodTimer: 0,
+      yellowBonusCount: 0,
+      violationCount: 0,
+      destinationName: DESTINATIONS[0],
+      upcomingLightPhase: null, // 내비게이션용 전방 신호등 상태
+      upcomingLightDist: null,
+      lastTimestamp: 0
+    };
+
+    // 2단계 무한의 계단 미니게임 상태
+    const stairState = {
+      totalSteps: 40, // 1층 -> 5층 (10계단 = 1개 층)
+      steps: [],
+      currentStep: 0,
+      facing: 1, // 1: 오른쪽, -1: 왼쪽
+      camX: 0,
+      camY: 0,
+      playerDrawX: 0,
+      playerDrawY: 0,
+      jumpAnim: 0,
+      slipTimer: 0,
+      combo: 0,
+      mistakes: 0
+    };
+
+    const keys = {
+      ArrowLeft: false, ArrowRight: false, ArrowUp: false, ArrowDown: false,
+      KeyA: false, KeyD: false, KeyW: false, KeyS: false, Space: false
+    };
+
+    const webcamState = {
+      enabled: false,
+      initializing: false,
+      handDetected: false,
+      isFist: false,
+      rawX: 0.5,
+      rawY: 0.5,
+      camera: null,
+      hands: null
+    };
+
+    let trafficVehicles = []; // 같은 방향 차량 + 장애물
+    let oncomingVehicles = []; // 반대편 차선 차량
+    let intersections = [];
+    let roadsideBuildings = [];
+    let floatingTexts = [];
+    let nextTrafficDist = 70;
+    let oncomingSpawnTimer = 0;
+
+    function lerp(a, b, t) { return a + (b - a) * t; }
+    function clamp(v, min, max) { return Math.max(min, Math.min(max, v)); }
+
+    let toastTimer = null;
+    function showToast(msg, duration = 3000) {
+      toastMessage.textContent = msg;
+      toastMessage.classList.remove('hidden');
+      if (toastTimer) clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => toastMessage.classList.add('hidden'), duration);
+    }
+
+    function resizeCanvas() {
+      const parent = canvas.parentElement;
+      canvas.width = parent.clientWidth;
+      canvas.height = parent.clientHeight;
+    }
+    window.addEventListener('resize', resizeCanvas);
+
+    /**
+     * =========================================================================
+     * 3. Pseudo-3D 원근 투영 함수
+     * =========================================================================
+     */
+    function project(worldX, z) {
+      const W = canvas.width;
+      const H = canvas.height;
+      const horizonY = H * 0.41;
+      const focal = Math.min(W, H) * 0.88;
+      const camHeight = 15.0;
+      const zSafe = Math.max(0.4, z + 6.5);
+      const scale = focal / zSafe;
+
+      const screenY = horizonY + (camHeight * scale) / 14;
+      const unitW = (W * 0.30) * (scale / 65);
+      const screenX = W * 0.5 + (worldX - state.playerX) * unitW;
+      return { x: screenX, y: screenY, scale: scale / 65, unitW };
+    }
+
+    /**
+     * =========================================================================
+     * 4. MediaPipe Hands 웹캠 신체 인식
+     * =========================================================================
+     */
+    async function enableWebcam() {
+      if (webcamState.enabled || webcamState.initializing) return;
+      if (typeof Hands === 'undefined' || typeof Camera === 'undefined') {
+        showToast('웹캠 AI 라이브러리를 불러오는 중입니다. 잠시 후 다시 시도해주세요.');
+        return;
+      }
+
+      webcamState.initializing = true;
+      showToast('📷 웹캠 및 손 인식 AI를 준비하는 중...', 2500);
+
+      try {
+        if (!webcamState.hands) {
+          webcamState.hands = new Hands({
+            locateFile: (file) => `https://cdn.jsdelivr.net/npm/@mediapipe/hands/${file}`
+          });
+          webcamState.hands.setOptions({
+            maxNumHands: 1,
+            modelComplexity: 0,
+            minDetectionConfidence: 0.6,
+            minTrackingConfidence: 0.5
+          });
+          webcamState.hands.onResults(onHandResults);
+        }
+
+        webcamState.camera = new Camera(webcamVideo, {
+          onFrame: async () => {
+            if (webcamState.enabled && webcamState.hands) {
+              await webcamState.hands.send({ image: webcamVideo });
+            }
+          },
+          width: 320,
+          height: 240
+        });
+
+        await webcamState.camera.start();
+        webcamState.enabled = true;
+        webcamState.initializing = false;
+        webcamWidget.classList.remove('hidden');
+        webcamBtnLabel.textContent = '웹캠 끄기';
+        showToast('✅ 웹캠 연결 완료! 손을 움직여 스쿠터를 운전하세요.');
+      } catch (err) {
+        console.error(err);
+        webcamState.initializing = false;
+        webcamState.enabled = false;
+        webcamWidget.classList.add('hidden');
+        showToast('⚠️ 웹캠을 사용할 수 없습니다. 키보드로 바로 플레이하세요!', 4000);
+      }
+    }
+
+    function disableWebcam() {
+      if (!webcamState.enabled) return;
+      try {
+        if (webcamState.camera) webcamState.camera.stop();
+        if (webcamVideo.srcObject) {
+          webcamVideo.srcObject.getTracks().forEach((t) => t.stop());
+          webcamVideo.srcObject = null;
+        }
+      } catch (e) {}
+      webcamState.enabled = false;
+      webcamState.handDetected = false;
+      webcamWidget.classList.add('hidden');
+      webcamBtnLabel.textContent = '웹캠 켜기';
+      showToast('⌨️ 키보드 모드로 전환되었습니다.');
+    }
+
+    function onHandResults(results) {
+      webcamCanvas.width = 320;
+      webcamCanvas.height = 240;
+
+      webcamCtx.save();
+      webcamCtx.translate(webcamCanvas.width, 0);
+      webcamCtx.scale(-1, 1);
+      webcamCtx.drawImage(results.image, 0, 0, webcamCanvas.width, webcamCanvas.height);
+
+      if (results.multiHandLandmarks && results.multiHandLandmarks.length > 0) {
+        const lm = results.multiHandLandmarks[0];
+        const palm = lm[9];
+
+        webcamState.rawX = 1 - palm.x;
+        webcamState.rawY = palm.y;
+        webcamState.handDetected = true;
+
+        const wrist = lm[0];
+        const tips = [lm[8], lm[12], lm[16], lm[20]];
+        let avgDist = 0;
+        tips.forEach((tip) => { avgDist += Math.hypot(tip.x - wrist.x, tip.y - wrist.y); });
+        avgDist /= tips.length;
+        const palmSize = Math.hypot(palm.x - wrist.x, palm.y - wrist.y);
+        webcamState.isFist = avgDist < palmSize * 1.25;
+
+        handStatusDot.className = 'w-2.5 h-2.5 rounded-full bg-emerald-400 inline-block border border-black/30';
+        handModeBadge.textContent = webcamState.isFist ? '✊ 급브레이크!' : '🖐️ 주행 인식 중';
+
+        webcamCtx.fillStyle = webcamState.isFist ? '#FF4757' : '#2AC1BC';
+        for (const pt of lm) {
+          webcamCtx.beginPath();
+          webcamCtx.arc(pt.x * webcamCanvas.width, pt.y * webcamCanvas.height, 3, 0, Math.PI * 2);
+          webcamCtx.fill();
+        }
+        webcamCtx.fillStyle = '#FFCC00';
+        webcamCtx.beginPath();
+        webcamCtx.arc(palm.x * webcamCanvas.width, palm.y * webcamCanvas.height, 7, 0, Math.PI * 2);
+        webcamCtx.fill();
+      } else {
+        webcamState.handDetected = false;
+        webcamState.isFist = false;
+        handStatusDot.className = 'w-2.5 h-2.5 rounded-full bg-rose-600 inline-block border border-black/30';
+        handModeBadge.textContent = '🖐️ 손 찾는 중...';
+      }
+      webcamCtx.restore();
+    }
+
+    /**
+     * =========================================================================
+     * 5. 게임 초기화 & 도심 건물/차량/교차로 생성
+     * =========================================================================
+     */
+    function generateRoadsideBuildings() {
+      roadsideBuildings = [];
+      for (let d = 30; d < GOAL_DISTANCE + 80; d += 34) {
+        // 오른쪽 상가 / 아파트
+        const isAptR = Math.random() < 0.38;
+        roadsideBuildings.push({
+          distance: d,
+          side: 1,
+          worldX: 1.95 + Math.random() * 0.25,
+          width: isAptR ? 115 : 85,
+          height: isAptR ? 210 + Math.random() * 80 : 105 + Math.random() * 55,
+          color: isAptR ? '#cbd5e1' : ['#475569', '#64748b', '#52525b', '#78716c'][Math.floor(Math.random() * 4)],
+          signText: isAptR ? `${101 + Math.floor(Math.random() * 9)}동` : SIGN_TEXTS[Math.floor(Math.random() * SIGN_TEXTS.length)],
+          signColor: isAptR ? '#2AC1BC' : SIGN_COLORS[Math.floor(Math.random() * SIGN_COLORS.length)],
+          isApt: isAptR
+        });
+
+        // 왼쪽 반대편 차선 너머 상가 / 아파트
+        const isAptL = Math.random() < 0.45;
+        roadsideBuildings.push({
+          distance: d + 12,
+          side: -1,
+          worldX: -3.45 - Math.random() * 0.25,
+          width: isAptL ? 120 : 90,
+          height: isAptL ? 220 + Math.random() * 70 : 110 + Math.random() * 50,
+          color: isAptL ? '#e2e8f0' : ['#334155', '#475569', '#57534e'][Math.floor(Math.random() * 3)],
+          signText: isAptL ? `${201 + Math.floor(Math.random() * 5)}동` : SIGN_TEXTS[Math.floor(Math.random() * SIGN_TEXTS.length)],
+          signColor: isAptL ? '#0ea5e9' : SIGN_COLORS[Math.floor(Math.random() * SIGN_COLORS.length)],
+          isApt: isAptL
+        });
+      }
+    }
+
+    function resetGame() {
+      state.phase = 'DRIVING';
+      state.timeLeft = INITIAL_TIME;
+      state.elapsedTime = 0;
+      state.distance = 0;
+      state.speed = 0;
+      state.targetSpeed = 0;
+      state.isBraking = false;
+      state.playerX = 0;
+      state.targetX = 0;
+      state.steerAngle = 0;
+      state.invincibleTimer = 0;
+      state.shakeTimer = 0;
+      state.redFlashTimer = 0;
+      state.mascotMood = 'normal';
+      state.mascotMoodTimer = 0;
+      state.yellowBonusCount = 0;
+      state.violationCount = 0;
+      state.destinationName = DESTINATIONS[Math.floor(Math.random() * DESTINATIONS.length)];
+      state.upcomingLightPhase = null;
+      state.upcomingLightDist = null;
+
+      hudDestName.textContent = state.destinationName;
+
+      trafficVehicles = [];
+      oncomingVehicles = [];
+      floatingTexts = [];
+      nextTrafficDist = 38;
+      oncomingSpawnTimer = 0.2;
+
+      // 500m마다(500m, 1000m, 1500m) 신호등 교차로 3곳 배치
+      // 주기: 초록 5.0초 -> 노랑 2.2초 -> 빨강 3.2초
+      intersections = [500, 1000, 1500].map((dist, idx) => ({
+        distance: dist,
+        phase: idx % 2 === 0 ? 'GREEN' : 'RED',
+        timer: idx % 2 === 0 ? 5.0 : 3.2,
+        evaluated: false,
+        yellowBeepAccum: 0
+      }));
+
+      // 출발 시점부터 도로 전 구간에 차가 비지 않도록 초기 차량 미리 배치
+      while (nextTrafficDist < VIEW_DIST) {
+        spawnTraffic(nextTrafficDist);
+        nextTrafficDist += 11 + Math.random() * 8;
+      }
+      for (let d = 30; d < VIEW_DIST; d += 22 + Math.random() * 14) {
+        spawnOncoming(d);
+      }
+
+      generateRoadsideBuildings();
+      stairIntroOverlay.classList.add('hidden');
+      stairControls.classList.add('hidden');
+      overheadTrafficHud.classList.remove('hidden');
+      updateOverheadSignalHUD(null);
+      updateHUD();
+    }
+
+    /**
+     * =========================================================================
+     * 5-B. 2단계 무한의 계단(엘리베이터 없는 빌라) 초기화 및 조작 처리
+     * =========================================================================
+     */
+    function initStairGame() {
+      stairState.steps = [{ x: 0, y: 0 }];
+      let curX = 0;
+      let dir = 1; // 첫 계단은 오른쪽으로 시작
+      let runLen = 0;
+
+      for (let i = 1; i <= stairState.totalSteps; i++) {
+        if (i === 1) {
+          dir = 1;
+          runLen = 1;
+        } else {
+          // 같은 방향으로 1~4칸 연속 후 자연스럽게 방향 전환
+          const shouldTurn = runLen >= 4 || (runLen >= 1 && Math.random() < 0.42);
+          if (shouldTurn) {
+            dir = -dir;
+            runLen = 1;
+          } else {
+            runLen++;
+          }
+        }
+        curX += dir;
+        stairState.steps.push({ x: curX, y: i });
+      }
+
+      stairState.currentStep = 0;
+      stairState.facing = 1;
+      stairState.camX = 0;
+      stairState.camY = 0;
+      stairState.playerDrawX = 0;
+      stairState.playerDrawY = 0;
+      stairState.jumpAnim = 0;
+      stairState.slipTimer = 0;
+      stairState.combo = 0;
+      stairState.mistakes = 0;
+    }
+
+    function triggerStairIntro() {
+      state.phase = 'STAIR_INTRO';
+      state.running = false;
+      sound.stopEngine();
+      sound.playBonus();
+
+      // 건물 도착 보너스 시간 부여 (+12초, 최소 15초 보장)
+      state.timeLeft = Math.max(15.0, state.timeLeft + 12.0);
+      initStairGame();
+
+      overheadTrafficHud.classList.add('hidden');
+      stairIntroOverlay.classList.remove('hidden');
+      updateHUD();
+    }
+
+    function startStairGame() {
+      stairIntroOverlay.classList.add('hidden');
+      stairControls.classList.remove('hidden');
+      state.phase = 'STAIRS';
+      state.running = true;
+      state.lastTimestamp = performance.now();
+      addFloatingText('🏃 5층까지 GO! GO!', '#2AC1BC');
+    }
+
+    function handleStairAction(actionType) {
+      if (state.phase !== 'STAIRS' || !state.running || stairState.slipTimer > 0) return;
+
+      const cur = stairState.steps[stairState.currentStep];
+      const next = stairState.steps[stairState.currentStep + 1];
+      if (!next) return;
+
+      const intendedDir = actionType === 'TURN' ? -stairState.facing : stairState.facing;
+      const requiredDir = next.x - cur.x;
+
+      if (intendedDir === requiredDir) {
+        // 정확한 계단 오르기 성공!
+        stairState.facing = intendedDir;
+        stairState.currentStep++;
+        stairState.combo++;
+        stairState.jumpAnim = 1.0;
+        sound.playStairStep(stairState.combo);
+
+        // 층수 돌파 피드백 (10계단마다 1개 층)
+        if (stairState.currentStep === 10) addFloatingText('🏢 2층 돌파!', '#2AC1BC');
+        else if (stairState.currentStep === 20) addFloatingText('🔥 3층 돌파!', '#FFCC00');
+        else if (stairState.currentStep === 30) addFloatingText('⚡ 4층 돌파! 거의 다 왔다!', '#FFCC00');
+
+        // 5층(40계단) 도착 시 최종 배달 완료!
+        if (stairState.currentStep >= stairState.totalSteps) {
+          sound.playDoorbell();
+          stairControls.classList.add('hidden');
+          updateHUD();
+          endGame(true);
+        }
+      } else {
+        // 헛디딤! 미끄러짐 + 시간 차감
+        stairState.combo = 0;
+        stairState.mistakes++;
+        stairState.slipTimer = 0.42;
+        state.timeLeft = Math.max(0, state.timeLeft - 2.5);
+        state.shakeTimer = 0.35;
+        state.redFlashTimer = 0.35;
+        sound.playStairSlip();
+        addFloatingText('💦 헛디뎠다! -2.5초', '#FF4757');
+      }
+    }
+
+    function spawnTraffic(spawnDist = nextTrafficDist) {
+      // 교차로 정지선 바로 위(앞뒤 12m)만 제외해 교차로 주변 빈 구간 최소화
+      for (const inter of intersections) {
+        if (Math.abs(spawnDist - inter.distance) < 12) {
+          return false;
+        }
+      }
+
+      // 3차선이 동시에 막히지 않도록 18m 이내 점유 차선 확인 (최소 1개 추월 차선 보장)
+      const blockedLanes = new Set();
+      for (const v of trafficVehicles) {
+        if (Math.abs(v.distance - spawnDist) < 18) {
+          blockedLanes.add(v.laneIdx);
+        }
+      }
+
+      if (blockedLanes.size >= 2) {
+        return false;
+      }
+
+      const availableLanes = [0, 1, 2].filter((idx) => !blockedLanes.has(idx));
+      const laneIdx = availableLanes[Math.floor(Math.random() * availableLanes.length)];
+
+      const r = Math.random();
+      let type, speed, color, w, h, hitHalfWidth, hitZMax;
+      let boxColor = null;
+      let helmetColor = '#2AC1BC';
+
+      if (r < 0.05) {
+        type = 'BARRICADE';
+        speed = 0;
+        color = '#FF6B00';
+        w = 52; h = 38;
+        hitHalfWidth = 0.19; hitZMax = 3.4;
+      } else if (r < 0.29) {
+        // 빠른 속도로 주행하는 동료 배달/스포츠 오토바이
+        type = 'MOTO';
+        speed = 62 + Math.random() * 24;
+        color = ['#1e293b', '#ef4444', '#2AC1BC', '#f8fafc', '#3b82f6'][Math.floor(Math.random() * 5)];
+        boxColor = Math.random() < 0.72
+          ? ['#2AC1BC', '#FFCC00', '#f97316', '#f8fafc'][Math.floor(Math.random() * 4)]
+          : null; // null이면 스포티한 일반 오토바이
+        helmetColor = boxColor || ['#ef4444', '#facc15', '#38bdf8', '#111827'][Math.floor(Math.random() * 4)];
+        w = 42; h = 64;
+        hitHalfWidth = 0.16; hitZMax = 3.8;
+      } else if (r < 0.54) {
+        type = 'SEDAN';
+        speed = 34 + Math.random() * 24;
+        color = ['#e2e8f0', '#334155', '#3b82f6', '#ef4444', '#64748b', '#10b981'][Math.floor(Math.random() * 6)];
+        w = 82; h = 58;
+        hitHalfWidth = 0.25; hitZMax = 4.3;
+      } else if (r < 0.72) {
+        type = 'TAXI';
+        speed = 40 + Math.random() * 22;
+        color = Math.random() < 0.6 ? '#f59e0b' : '#cbd5e1'; // 노란/은색 택시
+        w = 82; h = 60;
+        hitHalfWidth = 0.25; hitZMax = 4.3;
+      } else if (r < 0.85) {
+        type = 'SUV';
+        speed = 32 + Math.random() * 20;
+        color = ['#1e293b', '#f8fafc', '#0f766e', '#475569'][Math.floor(Math.random() * 4)];
+        w = 88; h = 72;
+        hitHalfWidth = 0.26; hitZMax = 4.4;
+      } else if (r < 0.93) {
+        type = 'TRUCK';
+        speed = 26 + Math.random() * 14;
+        color = '#f1f5f9';
+        w = 92; h = 98;
+        hitHalfWidth = 0.27; hitZMax = 4.6;
+      } else {
+        type = 'BUS';
+        speed = 24 + Math.random() * 12;
+        color = Math.random() < 0.5 ? '#2563eb' : '#16a34a'; // 한국 간선(파랑)/지선(초록) 시내버스
+        w = 98; h = 116;
+        hitHalfWidth = 0.29; hitZMax = 4.8;
+      }
+
+      trafficVehicles.push({
+        type,
+        laneIdx,
+        worldX: LANE_POSITIONS[laneIdx],
+        distance: spawnDist,
+        speed,
+        baseSpeed: speed,
+        color,
+        boxColor,
+        helmetColor,
+        w, h,
+        hitHalfWidth,
+        hitZMax,
+        plate: `${10 + Math.floor(Math.random() * 89)}가 ${1000 + Math.floor(Math.random() * 8999)}`,
+        hit: false
+      });
+
+      return true;
+    }
+
+    function spawnOncoming(spawnDist = state.distance + VIEW_DIST + 10) {
+      const laneX = ONCOMING_LANES[Math.floor(Math.random() * ONCOMING_LANES.length)];
+      const colors = ['#f8fafc', '#334155', '#ef4444', '#3b82f6', '#f97316', '#facc15', '#2AC1BC'];
+      oncomingVehicles.push({
+        worldX: laneX,
+        distance: spawnDist,
+        speed: 48 + Math.random() * 30,
+        color: colors[Math.floor(Math.random() * colors.length)]
+      });
+    }
+
+    function addFloatingText(text, color) {
+      floatingTexts.push({
+        text,
+        color,
+        x: canvas.width * 0.5,
+        y: canvas.height * 0.36,
+        alpha: 1.0,
+        vy: -55
+      });
+    }
+
+    /**
+     * =========================================================================
+     * 6. 게임 물리, 조작, 교통량, 신호등 및 충돌 업데이트
+     * =========================================================================
+     */
+    function update(dt) {
+      // 플로팅 텍스트 및 화면 효과 타이머는 항상 갱신
+      for (let i = floatingTexts.length - 1; i >= 0; i--) {
+        const ft = floatingTexts[i];
+        ft.y += ft.vy * dt;
+        ft.alpha -= dt * 0.9;
+        if (ft.alpha <= 0) floatingTexts.splice(i, 1);
+      }
+
+      if (state.invincibleTimer > 0) state.invincibleTimer = Math.max(0, state.invincibleTimer - dt);
+      if (state.shakeTimer > 0) state.shakeTimer = Math.max(0, state.shakeTimer - dt);
+      if (state.redFlashTimer > 0) state.redFlashTimer = Math.max(0, state.redFlashTimer - dt);
+      if (state.mascotMoodTimer > 0) {
+        state.mascotMoodTimer = Math.max(0, state.mascotMoodTimer - dt);
+        if (state.mascotMoodTimer === 0) state.mascotMood = 'normal';
+      }
+
+      if (!state.running) return;
+
+      // 1) 제한시간 및 경과시간 갱신
+      state.timeLeft = Math.max(0, state.timeLeft - dt);
+      state.elapsedTime += dt;
+
+      if (state.timeLeft <= 0) {
+        updateHUD();
+        endGame(false);
+        return;
+      }
+
+      // 2단계(무한의 계단) 업데이트 분기
+      if (state.phase === 'STAIRS') {
+        if (stairState.slipTimer > 0) stairState.slipTimer = Math.max(0, stairState.slipTimer - dt);
+        if (stairState.jumpAnim > 0) stairState.jumpAnim = Math.max(0, stairState.jumpAnim - dt * 7.5);
+
+        const targetStep = stairState.steps[stairState.currentStep];
+        if (targetStep) {
+          stairState.playerDrawX = lerp(stairState.playerDrawX, targetStep.x, clamp(dt * 20, 0, 1));
+          stairState.playerDrawY = lerp(stairState.playerDrawY, targetStep.y, clamp(dt * 20, 0, 1));
+          stairState.camX = lerp(stairState.camX, targetStep.x, clamp(dt * 7.5, 0, 1));
+          stairState.camY = lerp(stairState.camY, targetStep.y, clamp(dt * 7.5, 0, 1));
+        }
+
+        updateHUD();
+        return;
+      }
+
+      // 2) 조작 입력 처리 (웹캠 손 인식 우선 + 키보드 병행 지원)
+      const kbLeft = keys.ArrowLeft || keys.KeyA;
+      const kbRight = keys.ArrowRight || keys.KeyD;
+      const kbUp = keys.ArrowUp || keys.KeyW;
+      const kbDown = keys.ArrowDown || keys.KeyS;
+      const kbBrake = keys.Space;
+
+      state.isBraking = false;
+
+      if (webcamState.enabled && webcamState.handDetected) {
+        // 좌우 조향: 손 X좌표(0.15~0.85)를 도로 폭(-0.92 ~ +0.92)에 매핑
+        const normX = clamp((webcamState.rawX - 0.15) / 0.7, 0, 1);
+        state.targetX = lerp(-0.92, 0.92, normX);
+
+        if (webcamState.isFist || kbBrake) {
+          state.isBraking = true;
+          state.targetSpeed = 0;
+        } else {
+          // 손 높이(Y가 작을수록 화면 위쪽 = 고속)
+          const normY = clamp(1 - (webcamState.rawY - 0.15) / 0.7, 0, 1);
+          state.targetSpeed = normY * MAX_SPEED;
+        }
+      } else {
+        // 키보드 조향
+        const steerSpeed = 2.1;
+        if (kbLeft) state.targetX -= steerSpeed * dt;
+        if (kbRight) state.targetX += steerSpeed * dt;
+        state.targetX = clamp(state.targetX, -0.92, 0.92);
+
+        // 키보드 자유 속도 조절 (0 ~ 100 km/h)
+        if (kbBrake) {
+          state.isBraking = true;
+          state.targetSpeed = 0;
+        } else {
+          if (kbUp) state.targetSpeed = Math.min(MAX_SPEED, state.targetSpeed + 68 * dt);
+          if (kbDown) state.targetSpeed = Math.max(0, state.targetSpeed - 78 * dt);
+        }
+      }
+
+      // 부드러운 조향 및 가감속 보간 (Lerp)
+      const prevX = state.playerX;
+      state.playerX = lerp(state.playerX, state.targetX, clamp(dt * 9, 0, 1));
+      const deltaX = state.playerX - prevX;
+      state.steerAngle = lerp(state.steerAngle, clamp(deltaX * 22, -0.45, 0.45), clamp(dt * 12, 0, 1));
+
+      if (state.isBraking) {
+        if (state.speed > 35) sound.playBrakeScreech();
+        state.speed = lerp(state.speed, 0, clamp(dt * 8.5, 0, 1));
+        if (state.speed < 0.8) state.speed = 0;
+      } else {
+        const accelRate = state.targetSpeed > state.speed ? 4.2 : 5.0;
+        state.speed = lerp(state.speed, state.targetSpeed, clamp(dt * accelRate, 0, 1));
+      }
+
+      // 3) 전진 거리 계산 (100 km/h 기준 초당 48m 전진 -> 55초 내 2,000m 완주 가능)
+      const metersPerSec = (state.speed / MAX_SPEED) * 48.0;
+      state.distance += metersPerSec * dt;
+
+      if (state.mascotMoodTimer <= 0) {
+        state.mascotMood = state.speed > 75 ? 'fast' : 'normal';
+      }
+
+      // 목적지(2,000m) 도착 시 2단계 무한의 계단으로 전환
+      if (state.distance >= GOAL_DISTANCE) {
+        state.distance = GOAL_DISTANCE;
+        triggerStairIntro();
+        return;
+      }
+
+      // 4) 빈 구간 없는 연속 교통량 스폰 (거리 기반 + 시야 끝 밀도 자동 보충)
+      const horizonDist = Math.min(state.distance + VIEW_DIST, GOAL_DISTANCE - 25);
+      while (nextTrafficDist < horizonDist) {
+        spawnTraffic(nextTrafficDist);
+        nextTrafficDist += 11 + Math.random() * 8;
+      }
+
+      // 앞차들이 앞으로 달려나가 시야 내에 빈 구간이 생기면 즉시 보충
+      if (horizonDist > state.distance + 40) {
+        let maxVisibleDist = state.distance;
+        let visibleCount = 0;
+        for (const v of trafficVehicles) {
+          if (v.distance > state.distance && v.distance <= horizonDist + 10) {
+            visibleCount++;
+            if (v.distance > maxVisibleDist) maxVisibleDist = v.distance;
+          }
+        }
+        // 가장 먼 차와 시야 끝 사이가 18m 이상 비거나, 시야 내 차량이 11대 미만이면 보충
+        if (horizonDist - maxVisibleDist > 18 || visibleCount < 11) {
+          const fillDist = Math.min(horizonDist, Math.max(state.distance + 55, maxVisibleDist + 14));
+          spawnTraffic(fillDist);
+        }
+      }
+
+      // 반대편 차선 차량은 정차 중에도 끊임없이 마주 오도록 시간 기반 스폰
+      oncomingSpawnTimer -= dt;
+      if (oncomingSpawnTimer <= 0) {
+        spawnOncoming(state.distance + VIEW_DIST + 10);
+        oncomingSpawnTimer = 0.42 + Math.random() * 0.45;
+      }
+
+      // 5) 같은 방향 주행 차량 업데이트 (차간 거리 유지 + 정밀 히트박스 충돌 판정)
+      for (let i = trafficVehicles.length - 1; i >= 0; i--) {
+        const v = trafficVehicles[i];
+        const prevZ = v.distance - state.distance;
+
+        // 같은 차선 앞차와 겹치지 않도록 차간 거리 유지
+        if (v.type !== 'BARRICADE') {
+          let targetVSpeed = v.baseSpeed;
+          for (let j = 0; j < trafficVehicles.length; j++) {
+            if (i === j) continue;
+            const other = trafficVehicles[j];
+            if (other.laneIdx === v.laneIdx) {
+              const gap = other.distance - v.distance;
+              if (gap > 0 && gap < 16) {
+                targetVSpeed = Math.min(targetVSpeed, other.speed);
+                if (gap < 9) targetVSpeed = Math.max(0, other.speed - 12);
+              }
+            }
+          }
+          v.speed = lerp(v.speed, targetVSpeed, clamp(dt * 6, 0, 1));
+        }
+
+        const vMetersPerSec = (v.speed / MAX_SPEED) * 48.0;
+        v.distance += vMetersPerSec * dt;
+
+        const z = v.distance - state.distance;
+
+        // 플레이어를 완전히 지나친 오브젝트는 즉시 정리하여 유령 충돌 원천 차단
+        if (z <= -1.5) {
+          trafficVehicles.splice(i, 1);
+          continue;
+        }
+
+        // 차종별 실제 렌더링 폭(hitHalfWidth)과 깊이(hitZMax)에 맞춘 정밀 히트박스 판정
+        const zMax = v.hitZMax || 4.3;
+        const inDepthRange = (z > 0.6 && z < zMax) || (prevZ >= zMax && z <= 0.6);
+        if (!v.hit && state.invincibleTimer <= 0 && inDepthRange) {
+          const hitHalfWidth = v.hitHalfWidth || 0.25;
+          if (Math.abs(v.worldX - state.playerX) < hitHalfWidth) {
+            v.hit = true;
+            state.speed = 0;
+            state.targetSpeed = 0;
+            state.invincibleTimer = 1.4;
+            state.shakeTimer = 0.45;
+            state.mascotMood = 'dizzy';
+            state.mascotMoodTimer = 1.4;
+            sound.playHornAndCrash();
+            addFloatingText(
+              v.type === 'MOTO' ? '💥 오토바이 접촉! 속도 0!' : '💥 차량 충돌! 속도 0!',
+              '#FF4757'
+            );
+            trafficVehicles.splice(i, 1);
+          }
+        }
+      }
+
+      // 6) 반대편 차선 차량 업데이트
+      for (let i = oncomingVehicles.length - 1; i >= 0; i--) {
+        const ov = oncomingVehicles[i];
+        const ovMetersPerSec = (ov.speed / MAX_SPEED) * 48.0;
+        ov.distance -= ovMetersPerSec * dt;
+        if (ov.distance - state.distance <= -5) {
+          oncomingVehicles.splice(i, 1);
+        }
+      }
+
+      // 7) 교차로 신호등 상태 머신 & 통과 판정
+      let nearestUpcoming = null;
+      for (const inter of intersections) {
+        inter.timer -= dt;
+        if (inter.timer <= 0) {
+          if (inter.phase === 'GREEN') {
+            inter.phase = 'YELLOW';
+            inter.timer = 2.2;
+            inter.yellowBeepAccum = 0;
+          } else if (inter.phase === 'YELLOW') {
+            inter.phase = 'RED';
+            inter.timer = 3.2;
+          } else {
+            inter.phase = 'GREEN';
+            inter.timer = 5.0;
+          }
+        }
+
+        const distToLine = inter.distance - state.distance;
+
+        // 노란불 접근 중 경고음
+        if (!inter.evaluated && distToLine > 0 && distToLine < 170 && inter.phase === 'YELLOW') {
+          inter.yellowBeepAccum += dt;
+          if (inter.yellowBeepAccum >= 0.45) {
+            inter.yellowBeepAccum = 0;
+            sound.playYellowBeep();
+          }
+        }
+
+        // 정지선 통과 판정
+        if (!inter.evaluated && state.distance >= inter.distance) {
+          inter.evaluated = true;
+          if (inter.phase === 'RED') {
+            state.violationCount++;
+            state.timeLeft = Math.max(0, state.timeLeft - 5.0);
+            state.redFlashTimer = 0.5;
+            state.shakeTimer = 0.4;
+            state.mascotMood = 'dizzy';
+            state.mascotMoodTimer = 1.5;
+            sound.playViolation();
+            addFloatingText('🚨 빨간불 신호 위반! -5초', '#FF4757');
+          } else if (inter.phase === 'YELLOW') {
+            state.yellowBonusCount++;
+            state.timeLeft += 2.0;
+            state.mascotMood = 'happy';
+            state.mascotMoodTimer = 1.5;
+            sound.playBonus();
+            addFloatingText('⚡ 노란불 아슬아슬 통과! +2초', '#FFCC00');
+          } else {
+            state.mascotMood = 'happy';
+            state.mascotMoodTimer = 0.9;
+            addFloatingText('✅ 초록불 안전 통과!', '#2AC1BC');
+          }
+        }
+
+        // 가장 가까운 전방 신호등 찾기
+        if (!inter.evaluated && distToLine > 0) {
+          if (!nearestUpcoming || distToLine < (nearestUpcoming.distance - state.distance)) {
+            nearestUpcoming = inter;
+          }
+        }
+      }
+
+      if (nearestUpcoming) {
+        state.upcomingLightPhase = nearestUpcoming.phase;
+        state.upcomingLightDist = Math.max(0, Math.round(nearestUpcoming.distance - state.distance));
+      } else {
+        state.upcomingLightPhase = null;
+        state.upcomingLightDist = null;
+      }
+
+      updateOverheadSignalHUD(nearestUpcoming);
+      sound.updateEngine(state.speed);
+      updateHUD();
+    }
+
+    function updateOverheadSignalHUD(inter) {
+      // 모든 램프 초기화
+      [hudLampRed, hudLampYellow, hudLampGreen].forEach((lamp) => {
+        lamp.style.backgroundColor = '#1f2937';
+        lamp.style.boxShadow = 'none';
+      });
+      overheadTrafficHud.classList.remove('signal-yellow-alert');
+
+      if (!inter) {
+        overheadTrafficHud.style.borderColor = '#525252';
+        hudSignalStatus.textContent = '전방 신호 없음';
+        hudSignalStatus.style.color = '#d4d4d8';
+        hudSignalTimer.textContent = '직진';
+        hudSignalDist.textContent = '목적지까지 안전 주행!';
+        hudSignalDist.style.color = '#2AC1BC';
+        return;
+      }
+
+      const dist = Math.max(0, Math.round(inter.distance - state.distance));
+      hudSignalTimer.textContent = `${inter.timer.toFixed(1)}초`;
+      hudSignalDist.textContent = `정지선까지 ${dist}m`;
+
+      if (inter.phase === 'RED') {
+        hudLampRed.style.backgroundColor = '#FF4757';
+        hudLampRed.style.boxShadow = '0 0 18px #FF4757, 0 0 30px #FF4757';
+        overheadTrafficHud.style.borderColor = '#FF4757';
+        hudSignalStatus.textContent = '빨간불 정지!';
+        hudSignalStatus.style.color = '#FF4757';
+        hudSignalDist.style.color = '#fda4af';
+      } else if (inter.phase === 'YELLOW') {
+        hudLampYellow.style.backgroundColor = '#FFCC00';
+        hudLampYellow.style.boxShadow = '0 0 18px #FFCC00, 0 0 32px #FFCC00';
+        overheadTrafficHud.style.borderColor = '#FFCC00';
+        overheadTrafficHud.classList.add('signal-yellow-alert');
+        hudSignalStatus.textContent = '노란불! 빨간불 직전!';
+        hudSignalStatus.style.color = '#FFCC00';
+        hudSignalDist.style.color = '#fef08a';
+      } else {
+        hudLampGreen.style.backgroundColor = '#2AC1BC';
+        hudLampGreen.style.boxShadow = '0 0 18px #2AC1BC, 0 0 30px #2AC1BC';
+        overheadTrafficHud.style.borderColor = '#2AC1BC';
+        hudSignalStatus.textContent = '초록불 주행';
+        hudSignalStatus.style.color = '#2AC1BC';
+        hudSignalDist.style.color = '#a7f3d0';
+      }
+    }
+
+    function updateHUD() {
+      hudTime.textContent = state.timeLeft.toFixed(1);
+      hudTime.style.color = state.timeLeft <= 10 ? '#FF4757' : '#FFCC00';
+
+      if (state.phase === 'STAIRS' || state.phase === 'STAIR_INTRO') {
+        const remSteps = Math.max(0, stairState.totalSteps - stairState.currentStep);
+        const currentFloor = Math.min(5, 1 + Math.floor(stairState.currentStep / 10));
+        hudRemainingDist.textContent = `🏢 ${currentFloor}F · 남은 계단 ${remSteps}칸`;
+        const progressPct = clamp((stairState.currentStep / stairState.totalSteps) * 100, 0, 100);
+        hudProgressBar.style.width = `${progressPct}%`;
+      } else {
+        const remaining = Math.max(0, Math.round(GOAL_DISTANCE - state.distance));
+        hudRemainingDist.textContent = `남은 거리 ${remaining.toLocaleString()}m`;
+        const progressPct = clamp((state.distance / GOAL_DISTANCE) * 100, 0, 100);
+        hudProgressBar.style.width = `${progressPct}%`;
+      }
+    }
+
+    /**
+     * =========================================================================
+     * 7. 메인 렌더링 함수 (하늘, 도심 도로, 3D 오브젝트 깊이 정렬, 콕핏, 이펙트)
+     * =========================================================================
+     */
+    function draw() {
+      const W = canvas.width;
+      const H = canvas.height;
+      if (W === 0 || H === 0) return;
+
+      // 2단계 무한의 계단 렌더링 분기
+      if (state.phase === 'STAIRS' || state.phase === 'STAIR_INTRO') {
+        drawStairGame(W, H);
+        return;
+      }
+
+      const horizonY = H * 0.41;
+
+      ctx.save();
+      // 충돌/위반 시 화면 흔들림 적용
+      if (state.shakeTimer > 0) {
+        const mag = state.shakeTimer * 18;
+        ctx.translate((Math.random() - 0.5) * mag, (Math.random() - 0.5) * mag);
+      }
+
+      // 1) 노을빛 한국 도심 하늘
+      const skyGrad = ctx.createLinearGradient(0, 0, 0, horizonY);
+      skyGrad.addColorStop(0, '#0f172a');
+      skyGrad.addColorStop(0.55, '#334155');
+      skyGrad.addColorStop(0.85, '#c2410c');
+      skyGrad.addColorStop(1, '#fdba74');
+      ctx.fillStyle = skyGrad;
+      ctx.fillRect(0, 0, W, horizonY + 2);
+
+      // 노을 태양 글로우
+      const sunX = W * 0.5 - state.playerX * 25;
+      const sunGrad = ctx.createRadialGradient(sunX, horizonY - 12, 6, sunX, horizonY - 12, 130);
+      sunGrad.addColorStop(0, 'rgba(254, 240, 138, 0.85)');
+      sunGrad.addColorStop(0.4, 'rgba(251, 146, 60, 0.35)');
+      sunGrad.addColorStop(1, 'rgba(251, 146, 60, 0)');
+      ctx.fillStyle = sunGrad;
+      ctx.fillRect(0, 0, W, horizonY);
+
+      // 원경 도심 스카이라인 실루엣
+      ctx.fillStyle = '#1e293b';
+      const skylineShift = -state.playerX * 18;
+      for (let i = -2; i < 16; i++) {
+        const bx = i * (W / 12) + skylineShift;
+        const bh = 28 + ((i * 53) % 65);
+        ctx.fillRect(bx, horizonY - bh, W / 13, bh + 2);
+      }
+
+      // 2) 지면(인도/도심 바닥)
+      const groundGrad = ctx.createLinearGradient(0, horizonY, 0, H);
+      groundGrad.addColorStop(0, '#334155');
+      groundGrad.addColorStop(1, '#1e293b');
+      ctx.fillStyle = groundGrad;
+      ctx.fillRect(0, horizonY, W, H - horizonY);
+
+      // 3) 아스팔트 도로 (반대편 2차선 + 주행 3차선)
+      const pFarL = project(-2.85, VIEW_DIST);
+      const pFarR = project(1.25, VIEW_DIST);
+      const pNearL = project(-2.85, 0);
+      const pNearR = project(1.25, 0);
+
+      // 보도블록 연석
+      const curbFarL = project(-3.15, VIEW_DIST);
+      const curbNearL = project(-3.15, 0);
+      const curbFarR = project(1.55, VIEW_DIST);
+      const curbNearR = project(1.55, 0);
+
+      ctx.fillStyle = '#64748b';
+      ctx.beginPath();
+      ctx.moveTo(curbFarL.x, curbFarL.y);
+      ctx.lineTo(curbFarR.x, curbFarR.y);
+      ctx.lineTo(curbNearR.x, curbNearR.y);
+      ctx.lineTo(curbNearL.x, curbNearL.y);
+      ctx.closePath();
+      ctx.fill();
+
+      // 메인 아스팔트
+      const roadGrad = ctx.createLinearGradient(0, horizonY, 0, H);
+      roadGrad.addColorStop(0, '#1f242d');
+      roadGrad.addColorStop(1, '#2b313c');
+      ctx.fillStyle = roadGrad;
+      ctx.beginPath();
+      ctx.moveTo(pFarL.x, pFarL.y);
+      ctx.lineTo(pFarR.x, pFarR.y);
+      ctx.lineTo(pNearR.x, pNearR.y);
+      ctx.lineTo(pNearL.x, pNearL.y);
+      ctx.closePath();
+      ctx.fill();
+
+      // 노란 이중 중앙선 (worldX = -1.18)
+      [-1.21, -1.15].forEach((cx) => {
+        const pf = project(cx, VIEW_DIST);
+        const pn = project(cx, 0);
+        ctx.strokeStyle = '#facc15';
+        ctx.lineWidth = Math.max(2, 3.5);
+        ctx.beginPath();
+        ctx.moveTo(pf.x, pf.y);
+        ctx.lineTo(pn.x, pn.y);
+        ctx.stroke();
+      });
+
+      // 도로 양쪽 흰 실선
+      [-2.8, 1.2].forEach((ex) => {
+        const pf = project(ex, VIEW_DIST);
+        const pn = project(ex, 0);
+        ctx.strokeStyle = 'rgba(255, 255, 255, 0.75)';
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.moveTo(pf.x, pf.y);
+        ctx.lineTo(pn.x, pn.y);
+        ctx.stroke();
+      });
+
+      // 움직이는 점선 차선 (주행 3차선 경계 -0.375, +0.375 / 반대편 경계 -2.0)
+      const dashPeriod = 14;
+      const dashLen = 6;
+      const startDash = Math.floor(state.distance / dashPeriod) * dashPeriod;
+      for (let d = startDash; d < state.distance + VIEW_DIST; d += dashPeriod) {
+        const z1 = d - state.distance;
+        const z2 = z1 + dashLen;
+        if (z2 <= 0 || z1 >= VIEW_DIST) continue;
+
+        const cz1 = Math.max(0.1, z1);
+        const cz2 = Math.min(VIEW_DIST, z2);
+        [-2.0, -0.375, 0.375].forEach((lx) => {
+          const p1 = project(lx, cz1);
+          const p2 = project(lx, cz2);
+          ctx.strokeStyle = 'rgba(255, 255, 255, 0.8)';
+          ctx.lineWidth = Math.max(1, 3.5 * p1.scale);
+          ctx.beginPath();
+          ctx.moveTo(p1.x, p1.y);
+          ctx.lineTo(p2.x, p2.y);
+          ctx.stroke();
+        });
+      }
+
+      // 4) 원근 깊이 정렬(Painter's Algorithm)으로 3D 오브젝트 렌더링
+      const renderList = [];
+
+      // 상가 및 아파트 건물
+      for (const b of roadsideBuildings) {
+        const z = b.distance - state.distance;
+        if (z > 0.5 && z < VIEW_DIST) {
+          renderList.push({ z, fn: () => drawKoreanBuilding(b, z) });
+        }
+      }
+
+      // 가로등 & 가로수 (32m 간격)
+      const propStep = 32;
+      const firstProp = Math.floor(state.distance / propStep) * propStep + propStep;
+      for (let d = firstProp; d < state.distance + VIEW_DIST; d += propStep) {
+        const z = d - state.distance;
+        if (z > 0.5 && z < VIEW_DIST) {
+          renderList.push({ z, fn: () => drawStreetProp(1.48, 1, z) });
+          renderList.push({ z, fn: () => drawStreetProp(-3.08, -1, z) });
+        }
+      }
+
+      // 신호등 교차로
+      for (const inter of intersections) {
+        const z = inter.distance - state.distance;
+        if (z > 0.5 && z < VIEW_DIST) {
+          renderList.push({ z, fn: () => drawGantryIntersection(inter, z) });
+        }
+      }
+
+      // 같은 방향 주행 차량 & 바리케이드
+      for (const v of trafficVehicles) {
+        const z = v.distance - state.distance;
+        if (z > 0.5 && z < VIEW_DIST) {
+          renderList.push({ z, fn: () => drawTrafficVehicle(v, z) });
+        }
+      }
+
+      // 반대편 마주 오는 차량
+      for (const ov of oncomingVehicles) {
+        const z = ov.distance - state.distance;
+        if (z > 0.5 && z < VIEW_DIST) {
+          renderList.push({ z, fn: () => drawOncomingVehicle(ov, z) });
+        }
+      }
+
+      // 배달 목적지 (300m 이내 진입 시 AR 빛기둥 & 고객 등장)
+      const goalZ = GOAL_DISTANCE - state.distance;
+      if (goalZ > 0.5 && goalZ < 300) {
+        renderList.push({ z: goalZ, fn: () => drawDestinationGoal(goalZ) });
+      }
+
+      // 먼 물체부터 가까운 물체 순서로 그리기
+      renderList.sort((a, b) => b.z - a.z);
+      for (const item of renderList) {
+        item.fn();
+      }
+
+      // 5) 고속 주행 속도선 이펙트
+      if (state.speed > 75) {
+        const intensity = (state.speed - 75) / 25;
+        ctx.strokeStyle = `rgba(255, 255, 255, ${0.14 * intensity})`;
+        ctx.lineWidth = 2;
+        const t = performance.now() * 0.02;
+        for (let i = 0; i < 10; i++) {
+          const angle = (i / 10) * Math.PI * 2 + (t % 1);
+          const r1 = Math.min(W, H) * 0.36;
+          const r2 = Math.min(W, H) * 0.58;
+          ctx.beginPath();
+          ctx.moveTo(W * 0.5 + Math.cos(angle) * r1, horizonY + Math.sin(angle) * r1 * 0.6);
+          ctx.lineTo(W * 0.5 + Math.cos(angle) * r2, horizonY + Math.sin(angle) * r2 * 0.6);
+          ctx.stroke();
+        }
+      }
+
+      // 6) 1인칭 고급 민트 스쿠터 콕핏
+      drawPremiumScooterCockpit(W, H);
+
+      // 7) 플로팅 피드백 텍스트
+      for (const ft of floatingTexts) {
+        ctx.save();
+        ctx.globalAlpha = clamp(ft.alpha, 0, 1);
+        ctx.font = 'bold 30px "Do Hyeon", sans-serif';
+        ctx.textAlign = 'center';
+        ctx.lineWidth = 5;
+        ctx.strokeStyle = 'rgba(0, 0, 0, 0.85)';
+        ctx.strokeText(ft.text, ft.x, ft.y);
+        ctx.fillStyle = ft.color;
+        ctx.fillText(ft.text, ft.x, ft.y);
+        ctx.restore();
+      }
+
+      // 8) 신호 위반 시 붉은 경고 플래시
+      if (state.redFlashTimer > 0) {
+        ctx.fillStyle = `rgba(255, 71, 87, ${clamp(state.redFlashTimer, 0, 0.45)})`;
+        ctx.fillRect(0, 0, W, H);
+      }
+
+      ctx.restore();
+    }
+
+    /**
+     * =========================================================================
+     * 7-B. 2단계 무한의 계단(엘리베이터 없는 빌라) 전용 렌더러
+     * =========================================================================
+     */
+    function drawStairGame(W, H) {
+      ctx.save();
+      if (state.shakeTimer > 0) {
+        const mag = state.shakeTimer * 18;
+        ctx.translate((Math.random() - 0.5) * mag, (Math.random() - 0.5) * mag);
+      }
+
+      // 1) 빌라 계단실 벽면 배경
+      const bgGrad = ctx.createLinearGradient(0, 0, 0, H);
+      bgGrad.addColorStop(0, '#1e293b');
+      bgGrad.addColorStop(0.5, '#2b3545');
+      bgGrad.addColorStop(1, '#181e29');
+      ctx.fillStyle = bgGrad;
+      ctx.fillRect(0, 0, W, H);
+
+      const stepW = Math.min(72, Math.max(48, W * 0.11));
+      const stepH = Math.min(38, Math.max(26, H * 0.055));
+      const originX = W * 0.5;
+      const originY = H * 0.64;
+
+      const toScreen = (gx, gy) => ({
+        x: originX + (gx - stairState.camX) * stepW,
+        y: originY - (gy - stairState.camY) * stepH
+      });
+
+      // 2) 배경 층수 표시선 (1F ~ 5F) & 계단실 창문
+      for (let f = 0; f <= 4; f++) {
+        const stepIdx = f * 10;
+        const pos = toScreen(stairState.camX, stepIdx);
+        if (pos.y < -80 || pos.y > H + 80) continue;
+
+        ctx.strokeStyle = 'rgba(255, 255, 255, 0.08)';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(0, pos.y);
+        ctx.lineTo(W, pos.y);
+        ctx.stroke();
+
+        // 복도 창문
+        ctx.fillStyle = 'rgba(253, 186, 116, 0.12)';
+        ctx.strokeStyle = 'rgba(148, 163, 184, 0.22)';
+        ctx.lineWidth = 3;
+        ctx.fillRect(W * 0.12, pos.y - 95, 70, 80);
+        ctx.strokeRect(W * 0.12, pos.y - 95, 70, 80);
+        ctx.fillRect(W * 0.88 - 70, pos.y - 95, 70, 80);
+        ctx.strokeRect(W * 0.88 - 70, pos.y - 95, 70, 80);
+
+        // 대형 층수 마크
+        ctx.fillStyle = 'rgba(42, 193, 188, 0.22)';
+        ctx.font = 'bold 48px "Do Hyeon", sans-serif';
+        ctx.textAlign = 'left';
+        ctx.fillText(`${f + 1}F`, 24, pos.y - 12);
+      }
+
+      // 1층 로비: 엘리베이터 없음 표지판
+      const lobbyPos = toScreen(-1.8, 0);
+      if (lobbyPos.y > -100 && lobbyPos.y < H + 120) {
+        ctx.fillStyle = '#334155';
+        ctx.strokeStyle = '#64748b';
+        ctx.lineWidth = 3;
+        ctx.fillRect(lobbyPos.x - 42, lobbyPos.y - 95, 84, 95);
+        ctx.strokeRect(lobbyPos.x - 42, lobbyPos.y - 95, 84, 95);
+        ctx.fillStyle = '#FF4757';
+        ctx.fillRect(lobbyPos.x - 36, lobbyPos.y - 68, 72, 26);
+        ctx.fillStyle = '#FFFFFF';
+        ctx.font = 'bold 11px "Do Hyeon", sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText('EV 없음 🚧', lobbyPos.x, lobbyPos.y - 51);
+      }
+
+      // 3) 계단 블록 렌더링
+      const minVis = Math.max(0, stairState.currentStep - 6);
+      const maxVis = Math.min(stairState.totalSteps, stairState.currentStep + 16);
+
+      for (let i = minVis; i <= maxVis; i++) {
+        const st = stairState.steps[i];
+        const p = toScreen(st.x, st.y);
+        const isPassed = i < stairState.currentStep;
+        const isCurrent = i === stairState.currentStep;
+        const isFloorMilestone = i > 0 && i % 10 === 0;
+        const isGoal = i === stairState.totalSteps;
+
+        // 계단 앞면(두께)
+        ctx.fillStyle = isGoal ? '#b45309' : isFloorMilestone ? '#0f766e' : isPassed ? '#334155' : '#475569';
+        ctx.beginPath();
+        ctx.roundRect(p.x - stepW * 0.48, p.y, stepW * 0.96, 18, 5);
+        ctx.fill();
+
+        // 계단 윗면
+        ctx.fillStyle = isGoal ? '#FFCC00'
+                      : isCurrent ? '#2AC1BC'
+                      : isFloorMilestone ? '#34d6d0'
+                      : isPassed ? '#64748b' : '#e2e8f0';
+        ctx.strokeStyle = '#0f172a';
+        ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        ctx.roundRect(p.x - stepW * 0.48, p.y - 8, stepW * 0.96, 16, 5);
+        ctx.fill();
+        ctx.stroke();
+
+        // 다음 올라갈 계단 화살표 힌트 (현재 계단 바로 위)
+        if (i === stairState.currentStep + 1) {
+          const curSt = stairState.steps[stairState.currentStep];
+          const reqDir = st.x - curSt.x;
+          const needTurn = reqDir !== stairState.facing;
+          ctx.fillStyle = needTurn ? '#FFCC00' : '#2AC1BC';
+          ctx.font = 'bold 13px "Do Hyeon", sans-serif';
+          ctx.textAlign = 'center';
+          ctx.fillText(needTurn ? '🔄' : '⬆️', p.x, p.y - 14);
+        }
+
+        // 5층(40계단) 도착 현관문 & 기다리는 고객님
+        if (isGoal) {
+          ctx.fillStyle = '#0f172a';
+          ctx.strokeStyle = '#FFCC00';
+          ctx.lineWidth = 3;
+          ctx.beginPath();
+          ctx.roundRect(p.x - 28, p.y - 84, 56, 76, 6);
+          ctx.fill();
+          ctx.stroke();
+
+          ctx.fillStyle = '#FFCC00';
+          ctx.font = 'bold 14px "Do Hyeon", sans-serif';
+          ctx.textAlign = 'center';
+          ctx.fillText('501호', p.x, p.y - 62);
+          ctx.font = '24px sans-serif';
+          ctx.fillText('🙋‍♂️', p.x, p.y - 22);
+        }
+      }
+
+      // 4) 피자 배달기사 마스코트 캐릭터 렌더링
+      const pPos = toScreen(stairState.playerDrawX, stairState.playerDrawY);
+      const jumpArc = Math.sin(stairState.jumpAnim * Math.PI) * 18;
+      const slipShake = stairState.slipTimer > 0 ? Math.sin(performance.now() * 0.06) * 8 : 0;
+
+      ctx.save();
+      ctx.translate(pPos.x + slipShake, pPos.y - 8 - jumpArc);
+      if (stairState.slipTimer > 0) ctx.rotate(0.28 * stairState.facing);
+      ctx.scale(stairState.facing, 1);
+
+      // 다리
+      ctx.fillStyle = '#1e293b';
+      ctx.fillRect(-10, -14, 7, 14);
+      ctx.fillRect(3, -14, 7, 14);
+
+      // 민트 배달 조끼 몸통
+      ctx.fillStyle = '#2AC1BC';
+      ctx.strokeStyle = '#0f172a';
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.roundRect(-14, -40, 28, 28, 8);
+      ctx.fill();
+      ctx.stroke();
+
+      // 머리 + 민트 헬멧
+      ctx.fillStyle = '#FFE0BD';
+      ctx.beginPath();
+      ctx.arc(0, -52, 14, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = '#2AC1BC';
+      ctx.beginPath();
+      ctx.arc(0, -55, 15, Math.PI, 0);
+      ctx.fill();
+      ctx.stroke();
+
+      // 눈 & 표정
+      ctx.fillStyle = '#111';
+      ctx.beginPath();
+      ctx.arc(6, -51, 2.2, 0, Math.PI * 2);
+      ctx.fill();
+
+      // 앞으로 들고 있는 피자 박스 2단
+      ctx.fillStyle = '#f8fafc';
+      ctx.strokeStyle = '#ef4444';
+      ctx.lineWidth = 2;
+      ctx.fillRect(8, -36, 26, 8);
+      ctx.strokeRect(8, -36, 26, 8);
+      ctx.fillRect(8, -45, 26, 8);
+      ctx.strokeRect(8, -45, 26, 8);
+
+      ctx.restore();
+
+      // 5) 상단 콤보 및 현재 계단 카운터 배지
+      ctx.save();
+      ctx.textAlign = 'center';
+      ctx.font = 'bold 26px "Do Hyeon", sans-serif';
+      ctx.fillStyle = '#FFFFFF';
+      ctx.strokeStyle = 'rgba(0,0,0,0.75)';
+      ctx.lineWidth = 5;
+      const floorNum = Math.min(5, 1 + Math.floor(stairState.currentStep / 10));
+      const headerTxt = `🏢 ${floorNum}층  (${stairState.currentStep} / ${stairState.totalSteps} 계단)`;
+      ctx.strokeText(headerTxt, W * 0.5, 44);
+      ctx.fillText(headerTxt, W * 0.5, 44);
+
+      if (stairState.combo >= 3) {
+        ctx.font = 'bold 22px "Do Hyeon", sans-serif';
+        ctx.fillStyle = '#FFCC00';
+        ctx.strokeText(`🔥 ${stairState.combo} COMBO!`, W * 0.5, 76);
+        ctx.fillText(`🔥 ${stairState.combo} COMBO!`, W * 0.5, 76);
+      }
+      ctx.restore();
+
+      // 6) 플로팅 텍스트
+      for (const ft of floatingTexts) {
+        ctx.save();
+        ctx.globalAlpha = clamp(ft.alpha, 0, 1);
+        ctx.font = 'bold 28px "Do Hyeon", sans-serif';
+        ctx.textAlign = 'center';
+        ctx.lineWidth = 5;
+        ctx.strokeStyle = 'rgba(0, 0, 0, 0.85)';
+        ctx.strokeText(ft.text, ft.x, ft.y);
+        ctx.fillStyle = ft.color;
+        ctx.fillText(ft.text, ft.x, ft.y);
+        ctx.restore();
+      }
+
+      // 7) 헛디딤 붉은 플래시
+      if (state.redFlashTimer > 0) {
+        ctx.fillStyle = `rgba(255, 71, 87, ${clamp(state.redFlashTimer, 0, 0.45)})`;
+        ctx.fillRect(0, 0, W, H);
+      }
+
+      ctx.restore();
+    }
+
+    function drawKoreanBuilding(b, z) {
+      const p = project(b.worldX, z);
+      const s = p.scale;
+      const bw = b.width * s;
+      const bh = b.height * s;
+      const bx = b.side === 1 ? p.x : p.x - bw;
+      const by = p.y - bh;
+
+      // 건물 본체
+      ctx.fillStyle = b.color;
+      ctx.fillRect(bx, by, bw, bh);
+      ctx.strokeStyle = 'rgba(15, 23, 42, 0.35)';
+      ctx.lineWidth = Math.max(1, 1.5 * s);
+      ctx.strokeRect(bx, by, bw, bh);
+
+      // 불 켜진 창문 격자
+      if (s > 0.14) {
+        const cols = b.isApt ? 4 : 3;
+        const rows = b.isApt ? 7 : 3;
+        const padX = bw * 0.12;
+        const padY = bh * 0.1;
+        const winW = (bw - padX * 2) / cols * 0.65;
+        const winH = (bh - padY * 2) / rows * 0.55;
+        for (let r = 0; r < rows; r++) {
+          for (let c = 0; c < cols; c++) {
+            const wx = bx + padX + c * ((bw - padX * 2) / cols);
+            const wy = by + padY + r * ((bh - padY * 2) / rows);
+            ctx.fillStyle = (r + c) % 3 === 0 ? '#fef08a' : '#334155';
+            ctx.fillRect(wx, wy, winW, winH);
+          }
+        }
+
+        // 상가 간판 또는 아파트 동 표시
+        const signH = 22 * s;
+        const signY = b.isApt ? by + 8 * s : p.y - bh * 0.34;
+        ctx.fillStyle = b.signColor;
+        ctx.fillRect(bx + 4 * s, signY, bw - 8 * s, signH);
+
+        if (s > 0.25) {
+          ctx.fillStyle = '#ffffff';
+          ctx.font = `bold ${Math.max(8, Math.floor(13 * s))}px "Do Hyeon", sans-serif`;
+          ctx.textAlign = 'center';
+          ctx.fillText(b.signText, bx + bw / 2, signY + signH * 0.72);
+        }
+      }
+    }
+
+    function drawStreetProp(worldX, side, z) {
+      const p = project(worldX, z);
+      const s = p.scale;
+      // 가로등 기둥
+      const poleH = 115 * s;
+      ctx.fillStyle = '#475569';
+      ctx.fillRect(p.x - 2.5 * s, p.y - poleH, 5 * s, poleH);
+      // 가로등 팔 & 전등
+      const armLen = 22 * s * (-side);
+      ctx.fillRect(p.x, p.y - poleH, armLen, 4 * s);
+      ctx.fillStyle = '#fef08a';
+      ctx.beginPath();
+      ctx.arc(p.x + armLen, p.y - poleH + 3 * s, 4 * s, 0, Math.PI * 2);
+      ctx.fill();
+
+      // 가로수
+      const tx = p.x + 18 * s * side;
+      ctx.fillStyle = '#78350f';
+      ctx.fillRect(tx - 3.5 * s, p.y - 34 * s, 7 * s, 34 * s);
+      ctx.fillStyle = '#15803d';
+      ctx.beginPath();
+      ctx.arc(tx, p.y - 46 * s, 18 * s, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    function drawTrafficVehicle(v, z) {
+      const p = project(v.worldX, z);
+      const s = p.scale;
+      const w = v.w * s;
+      const h = v.h * s;
+
+      // 바닥 그림자
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.42)';
+      ctx.beginPath();
+      ctx.ellipse(p.x, p.y + 2 * s, w * 0.54, 7 * s, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      if (v.type === 'BARRICADE') {
+        // 공사장 바리케이드 & 라바콘
+        ctx.fillStyle = '#FF6B00';
+        ctx.fillRect(p.x - w / 2, p.y - h * 0.75, w, h * 0.55);
+        ctx.fillStyle = '#FFFFFF';
+        ctx.fillRect(p.x - w * 0.35, p.y - h * 0.65, w * 0.2, h * 0.35);
+        ctx.fillRect(p.x + w * 0.15, p.y - h * 0.65, w * 0.2, h * 0.35);
+        ctx.fillStyle = '#334155';
+        ctx.fillRect(p.x - w * 0.45, p.y - h * 0.2, w * 0.12, h * 0.22);
+        ctx.fillRect(p.x + w * 0.33, p.y - h * 0.2, w * 0.12, h * 0.22);
+        return;
+      }
+
+      if (v.type === 'MOTO') {
+        // 빠른 속도로 주행하는 동료 오토바이 후면
+        const wobble = Math.sin(performance.now() * 0.012 + v.distance) * 1.8 * s;
+        ctx.save();
+        ctx.translate(p.x + wobble, p.y);
+
+        // 뒷바퀴
+        ctx.fillStyle = '#0f172a';
+        ctx.beginPath();
+        ctx.roundRect(-w * 0.16, -h * 0.36, w * 0.32, h * 0.36, 4 * s);
+        ctx.fill();
+
+        // 머플러 (우측 하단)
+        ctx.fillStyle = '#64748b';
+        ctx.fillRect(w * 0.16, -h * 0.24, w * 0.14, h * 0.16);
+
+        // 차체 카울
+        ctx.fillStyle = v.color;
+        ctx.beginPath();
+        ctx.roundRect(-w * 0.36, -h * 0.54, w * 0.72, h * 0.28, 6 * s);
+        ctx.fill();
+
+        // 브레이크등 / 테일램프 글로우
+        ctx.fillStyle = '#ff2e2e';
+        ctx.shadowColor = '#ff2e2e';
+        ctx.shadowBlur = 9 * s;
+        ctx.fillRect(-w * 0.22, -h * 0.46, w * 0.44, h * 0.08);
+        ctx.shadowBlur = 0;
+
+        // 오토바이 번호판
+        ctx.fillStyle = '#f8fafc';
+        ctx.fillRect(-w * 0.14, -h * 0.34, w * 0.28, h * 0.11);
+
+        // 라이더 상체 & 양팔(핸들)
+        ctx.fillStyle = '#1e293b';
+        ctx.beginPath();
+        ctx.roundRect(-w * 0.42, -h * 0.84, w * 0.84, h * 0.34, 8 * s);
+        ctx.fill();
+
+        // 배달통 (배달 오토바이인 경우)
+        if (v.boxColor) {
+          ctx.fillStyle = v.boxColor;
+          ctx.strokeStyle = '#0f172a';
+          ctx.lineWidth = Math.max(1, 1.8 * s);
+          ctx.beginPath();
+          ctx.roundRect(-w * 0.38, -h * 0.78, w * 0.76, h * 0.36, 5 * s);
+          ctx.fill();
+          ctx.stroke();
+          // 반사 띠
+          ctx.fillStyle = 'rgba(255, 255, 255, 0.75)';
+          ctx.fillRect(-w * 0.3, -h * 0.56, w * 0.6, h * 0.05);
+        }
+
+        // 라이더 헬멧
+        ctx.fillStyle = v.helmetColor;
+        ctx.strokeStyle = '#0f172a';
+        ctx.lineWidth = Math.max(1, 1.8 * s);
+        ctx.beginPath();
+        ctx.arc(0, -h * 0.94, w * 0.26, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+
+        // 헬멧 반사 하이라이트
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.35)';
+        ctx.beginPath();
+        ctx.arc(-w * 0.07, -h * 0.98, w * 0.08, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.restore();
+        return;
+      }
+
+      // 바퀴
+      ctx.fillStyle = '#0f172a';
+      ctx.fillRect(p.x - w * 0.46, p.y - h * 0.2, w * 0.18, h * 0.22);
+      ctx.fillRect(p.x + w * 0.28, p.y - h * 0.2, w * 0.18, h * 0.22);
+
+      if (v.type === 'TRUCK') {
+        // 소형 탑차(포터/봉고 스타일) 화물칸
+        ctx.fillStyle = v.color;
+        ctx.strokeStyle = '#94a3b8';
+        ctx.lineWidth = Math.max(1, 2 * s);
+        ctx.fillRect(p.x - w / 2, p.y - h, w, h * 0.84);
+        ctx.strokeRect(p.x - w / 2, p.y - h, w, h * 0.84);
+        // 중앙 문선 & 반사띠
+        ctx.beginPath();
+        ctx.moveTo(p.x, p.y - h);
+        ctx.lineTo(p.x, p.y - h * 0.16);
+        ctx.stroke();
+        ctx.fillStyle = '#facc15';
+        ctx.fillRect(p.x - w * 0.46, p.y - h * 0.34, w * 0.92, h * 0.05);
+        // 테일램프
+        ctx.fillStyle = '#ff2e2e';
+        ctx.shadowColor = '#ff2e2e';
+        ctx.shadowBlur = 8 * s;
+        ctx.fillRect(p.x - w * 0.44, p.y - h * 0.25, w * 0.17, h * 0.08);
+        ctx.fillRect(p.x + w * 0.27, p.y - h * 0.25, w * 0.17, h * 0.08);
+        ctx.shadowBlur = 0;
+      } else if (v.type === 'BUS') {
+        // 한국 시내버스 후면
+        ctx.fillStyle = v.color;
+        ctx.beginPath();
+        ctx.roundRect(p.x - w / 2, p.y - h, w, h * 0.88, 6 * s);
+        ctx.fill();
+        // 상단 흰색 띠
+        ctx.fillStyle = '#f8fafc';
+        ctx.fillRect(p.x - w / 2, p.y - h * 0.92, w, h * 0.1);
+        // 대형 뒷유리 + 반사광
+        ctx.fillStyle = '#1e293b';
+        ctx.fillRect(p.x - w * 0.42, p.y - h * 0.78, w * 0.84, h * 0.34);
+        ctx.fillStyle = 'rgba(255,255,255,0.16)';
+        ctx.fillRect(p.x - w * 0.38, p.y - h * 0.74, w * 0.24, h * 0.26);
+        // 세로형 브레이크등
+        ctx.fillStyle = '#ff2e2e';
+        ctx.shadowColor = '#ff2e2e';
+        ctx.shadowBlur = 10 * s;
+        ctx.fillRect(p.x - w * 0.45, p.y - h * 0.36, w * 0.12, h * 0.18);
+        ctx.fillRect(p.x + w * 0.33, p.y - h * 0.36, w * 0.12, h * 0.18);
+        ctx.shadowBlur = 0;
+        // 번호판
+        ctx.fillStyle = '#facc15';
+        ctx.fillRect(p.x - w * 0.18, p.y - h * 0.26, w * 0.36, h * 0.09);
+      } else {
+        // 승용차 / 택시 / SUV 후면
+        ctx.fillStyle = v.color;
+        ctx.beginPath();
+        ctx.roundRect(p.x - w / 2, p.y - h * 0.62, w, h * 0.48, 6 * s);
+        ctx.fill();
+        ctx.beginPath();
+        ctx.roundRect(p.x - w * 0.39, p.y - h, w * 0.78, h * 0.44, 7 * s);
+        ctx.fill();
+
+        // 뒷유리 + 대각선 반사광
+        ctx.fillStyle = '#1e293b';
+        ctx.beginPath();
+        ctx.roundRect(p.x - w * 0.32, p.y - h * 0.92, w * 0.64, h * 0.28, 4 * s);
+        ctx.fill();
+        ctx.fillStyle = 'rgba(255,255,255,0.18)';
+        ctx.fillRect(p.x - w * 0.26, p.y - h * 0.89, w * 0.18, h * 0.22);
+
+        // 택시 상단 표시등
+        if (v.type === 'TAXI') {
+          ctx.fillStyle = '#facc15';
+          ctx.fillRect(p.x - w * 0.14, p.y - h - 7 * s, w * 0.28, 7 * s);
+        }
+
+        // 빨간 테일램프 & 브레이크등 글로우
+        ctx.fillStyle = '#ff2e2e';
+        ctx.shadowColor = '#ff2e2e';
+        ctx.shadowBlur = 8 * s;
+        ctx.fillRect(p.x - w * 0.45, p.y - h * 0.5, w * 0.19, h * 0.12);
+        ctx.fillRect(p.x + w * 0.26, p.y - h * 0.5, w * 0.19, h * 0.12);
+        ctx.shadowBlur = 0;
+
+        // 번호판
+        ctx.fillStyle = '#f8fafc';
+        ctx.fillRect(p.x - w * 0.16, p.y - h * 0.34, w * 0.32, h * 0.13);
+      }
+    }
+
+    function drawOncomingVehicle(ov, z) {
+      const p = project(ov.worldX, z);
+      const s = p.scale;
+      const w = 80 * s;
+      const h = 58 * s;
+
+      ctx.fillStyle = 'rgba(0,0,0,0.4)';
+      ctx.beginPath();
+      ctx.ellipse(p.x, p.y + 2 * s, w * 0.52, 6 * s, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = ov.color;
+      ctx.beginPath();
+      ctx.roundRect(p.x - w / 2, p.y - h * 0.62, w, h * 0.48, 6 * s);
+      ctx.fill();
+      ctx.beginPath();
+      ctx.roundRect(p.x - w * 0.38, p.y - h, w * 0.76, h * 0.42, 6 * s);
+      ctx.fill();
+
+      // 앞유리
+      ctx.fillStyle = '#334155';
+      ctx.fillRect(p.x - w * 0.32, p.y - h * 0.92, w * 0.64, h * 0.28);
+
+      // 헤드라이트 (밝은 노란/흰빛)
+      ctx.fillStyle = '#fef9c3';
+      ctx.shadowColor = '#fef08a';
+      ctx.shadowBlur = 12 * s;
+      ctx.fillRect(p.x - w * 0.44, p.y - h * 0.48, w * 0.18, h * 0.12);
+      ctx.fillRect(p.x + w * 0.26, p.y - h * 0.48, w * 0.18, h * 0.12);
+      ctx.shadowBlur = 0;
+    }
+
+    function drawGantryIntersection(inter, z) {
+      const leftP = project(-1.18, z);
+      const rightP = project(1.25, z);
+      const centerP = project(0, z);
+      const s = centerP.scale;
+      const roadW = rightP.x - leftP.x;
+
+      // 정지선 & 횡단보도
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.92)';
+      ctx.fillRect(leftP.x, centerP.y + 8 * s, roadW, 4 * s);
+      const stripes = 7;
+      const stepW = roadW / stripes;
+      for (let i = 0; i < stripes; i++) {
+        ctx.fillRect(leftP.x + i * stepW + stepW * 0.15, centerP.y - 8 * s, stepW * 0.65, 11 * s);
+      }
+
+      // 철제 갠트리 기둥 & 트러스
+      const h = 135 * s;
+      ctx.fillStyle = '#475569';
+      ctx.fillRect(leftP.x - 8 * s, centerP.y - h, 10 * s, h);
+      ctx.fillRect(rightP.x - 2 * s, centerP.y - h, 10 * s, h);
+      ctx.fillRect(leftP.x - 8 * s, centerP.y - h, roadW + 16 * s, 12 * s);
+
+      // 신호등 본체
+      const boxW = 104 * s;
+      const boxH = 36 * s;
+      const boxX = centerP.x - boxW / 2;
+      const boxY = centerP.y - h - boxH * 0.4;
+
+      ctx.fillStyle = '#111827';
+      ctx.strokeStyle = '#94a3b8';
+      ctx.lineWidth = Math.max(1, 2 * s);
+      ctx.beginPath();
+      ctx.roundRect(boxX, boxY, boxW, boxH, 8 * s);
+      ctx.fill();
+      ctx.stroke();
+
+      const blink = inter.phase === 'YELLOW' && Math.floor(inter.timer * 8) % 2 === 0;
+      const lights = [
+        { color: '#FF4757', active: inter.phase === 'RED', cx: boxX + boxW * 0.2 },
+        { color: '#FFCC00', active: inter.phase === 'YELLOW', cx: boxX + boxW * 0.5 },
+        { color: '#2AC1BC', active: inter.phase === 'GREEN', cx: boxX + boxW * 0.8 }
+      ];
+
+      lights.forEach((l) => {
+        ctx.beginPath();
+        ctx.arc(l.cx, boxY + boxH / 2, 10.5 * s, 0, Math.PI * 2);
+        if (l.active && !blink) {
+          ctx.fillStyle = l.color;
+          ctx.shadowColor = l.color;
+          ctx.shadowBlur = 18 * s;
+        } else {
+          ctx.fillStyle = '#1f2937';
+          ctx.shadowBlur = 0;
+        }
+        ctx.fill();
+        ctx.shadowBlur = 0;
+      });
+
+      if (inter.phase === 'YELLOW') {
+        const ratio = clamp(inter.timer / 2.2, 0, 1);
+        ctx.fillStyle = '#111';
+        ctx.fillRect(boxX, boxY - 11 * s, boxW, 7 * s);
+        ctx.fillStyle = '#FFCC00';
+        ctx.fillRect(boxX, boxY - 11 * s, boxW * ratio, 7 * s);
+      }
+    }
+
+    function drawDestinationGoal(z) {
+      const p = project(0, z);
+      const rightP = project(1.55, z);
+      const s = p.scale;
+
+      // 1) 하늘로 솟은 반투명 민트/레드 AR 목적지 빛기둥
+      const beamGrad = ctx.createLinearGradient(0, p.y, 0, p.y - 260 * s);
+      beamGrad.addColorStop(0, 'rgba(42, 193, 188, 0.55)');
+      beamGrad.addColorStop(0.5, 'rgba(255, 71, 87, 0.35)');
+      beamGrad.addColorStop(1, 'rgba(42, 193, 188, 0)');
+      ctx.fillStyle = beamGrad;
+      ctx.fillRect(p.x - 45 * s, p.y - 260 * s, 90 * s, 260 * s);
+
+      // AR 플로팅 마커 ('배달 목적지 ↓')
+      const bob = Math.sin(performance.now() * 0.006) * 8 * s;
+      const my = p.y - 145 * s + bob;
+      ctx.fillStyle = '#FF4757';
+      ctx.strokeStyle = '#FFFFFF';
+      ctx.lineWidth = Math.max(1.5, 3 * s);
+      ctx.beginPath();
+      ctx.roundRect(p.x - 72 * s, my - 24 * s, 144 * s, 38 * s, 12 * s);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = '#FFFFFF';
+      ctx.font = `bold ${Math.max(10, Math.floor(17 * s))}px "Do Hyeon", sans-serif`;
+      ctx.textAlign = 'center';
+      ctx.fillText('📍 배달 목적지 ↓', p.x, my);
+
+      // 2) 오른편 아파트 입구 아치 & 손을 흔드는 고객
+      const archW = 90 * s;
+      const archH = 95 * s;
+      ctx.fillStyle = '#2AC1BC';
+      ctx.fillRect(rightP.x, rightP.y - archH, 12 * s, archH);
+      ctx.fillRect(rightP.x + archW - 12 * s, rightP.y - archH, 12 * s, archH);
+      ctx.fillRect(rightP.x, rightP.y - archH, archW, 22 * s);
+
+      // 손을 흔드는 고객
+      const cx = rightP.x - 16 * s;
+      const cy = rightP.y;
+      const wave = Math.sin(performance.now() * 0.015) * 8 * s;
+      ctx.fillStyle = '#3b82f6'; // 상의
+      ctx.fillRect(cx - 8 * s, cy - 34 * s, 16 * s, 22 * s);
+      ctx.fillStyle = '#1e293b'; // 바지
+      ctx.fillRect(cx - 7 * s, cy - 12 * s, 6 * s, 12 * s);
+      ctx.fillRect(cx + 1 * s, cy - 12 * s, 6 * s, 12 * s);
+      ctx.fillStyle = '#FFE0BD'; // 머리
+      ctx.beginPath();
+      ctx.arc(cx, cy - 42 * s, 9 * s, 0, Math.PI * 2);
+      ctx.fill();
+      // 흔드는 팔
+      ctx.strokeStyle = '#FFE0BD';
+      ctx.lineWidth = Math.max(2, 4 * s);
+      ctx.beginPath();
+      ctx.moveTo(cx - 8 * s, cy - 30 * s);
+      ctx.lineTo(cx - 18 * s, cy - 46 * s + wave);
+      ctx.stroke();
+    }
+
+    /**
+     * =========================================================================
+     * 8. 고급 1인칭 스쿠터 콕핏 (카본 투톤 카울 + TFT 계기판 + 스마트폰 내비 + 미러)
+     * =========================================================================
+     */
+    function drawPremiumScooterCockpit(W, H) {
+      const isBlinking = state.invincibleTimer > 0 && Math.floor(state.invincibleTimer * 12) % 2 === 0;
+      if (isBlinking) return;
+
+      const scale = clamp(W / 960, 0.56, 1.12);
+      const vib = state.speed > 2 ? Math.sin(performance.now() * 0.05) * (1.1 + state.speed * 0.022) : 0;
+
+      ctx.save();
+      ctx.translate(W * 0.5, H + 10 + vib);
+      ctx.scale(scale, scale);
+      ctx.rotate(state.steerAngle * 0.52);
+
+      // 1) 반투명 스포티 윈드실드 (반사광 포함)
+      const shieldGrad = ctx.createLinearGradient(0, -295, 0, -140);
+      shieldGrad.addColorStop(0, 'rgba(186, 230, 253, 0.16)');
+      shieldGrad.addColorStop(1, 'rgba(42, 193, 188, 0.24)');
+      ctx.fillStyle = shieldGrad;
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.45)';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(-135, -145);
+      ctx.quadraticCurveTo(-110, -285, 0, -298);
+      ctx.quadraticCurveTo(110, -285, 135, -145);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      // 윈드실드 대각선 반사광
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.14)';
+      ctx.beginPath();
+      ctx.moveTo(-75, -265);
+      ctx.lineTo(-35, -278);
+      ctx.lineTo(-10, -150);
+      ctx.lineTo(-55, -150);
+      ctx.closePath();
+      ctx.fill();
+
+      // 2) 좌우 사이드미러 기둥 & 미러
+      ctx.strokeStyle = '#334155';
+      ctx.lineWidth = 8;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(-175, -128);
+      ctx.quadraticCurveTo(-225, -172, -265, -218);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(175, -128);
+      ctx.quadraticCurveTo(225, -172, 265, -218);
+      ctx.stroke();
+
+      drawMascotSideMirror(-275, -230, 52);
+      drawRightRoadMirror(275, -230, 48);
+
+      // 3) 메탈 브레이크 레버 (브레이크 시 당겨짐)
+      const leverPull = state.isBraking ? 14 : 0;
+      ctx.strokeStyle = '#cbd5e1';
+      ctx.lineWidth = 6;
+      ctx.beginPath();
+      ctx.moveTo(-195, -118);
+      ctx.quadraticCurveTo(-235, -126 + leverPull, -270, -114 + leverPull);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(195, -118);
+      ctx.quadraticCurveTo(235, -126 + leverPull, 270, -114 + leverPull);
+      ctx.stroke();
+
+      // 4) 핸들바 파이프 & 스위치 박스
+      ctx.strokeStyle = '#1e293b';
+      ctx.lineWidth = 24;
+      ctx.beginPath();
+      ctx.moveTo(-280, -102);
+      ctx.lineTo(280, -102);
+      ctx.stroke();
+
+      // 좌우 스위치 박스
+      ctx.fillStyle = '#0f172a';
+      ctx.fillRect(-198, -118, 32, 34);
+      ctx.fillRect(166, -118, 32, 34);
+      ctx.fillStyle = '#ef4444'; // 킬 스위치
+      ctx.fillRect(174, -110, 14, 10);
+      ctx.fillStyle = '#facc15'; // 방향지시등 스위치
+      ctx.fillRect(-190, -108, 14, 10);
+
+      // 5) 유광 민트(#2AC1BC) + 카본 다크 그레이 투톤 스포티 카울
+      const cowlGrad = ctx.createLinearGradient(0, -175, 0, 20);
+      cowlGrad.addColorStop(0, '#3ae0da');
+      cowlGrad.addColorStop(0.45, '#2AC1BC');
+      cowlGrad.addColorStop(1, '#147d79');
+      ctx.fillStyle = cowlGrad;
+      ctx.strokeStyle = '#0f172a';
+      ctx.lineWidth = 5;
+      ctx.beginPath();
+      ctx.moveTo(-195, 25);
+      ctx.lineTo(-175, -120);
+      ctx.quadraticCurveTo(0, -182, 175, -120);
+      ctx.lineTo(195, 25);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      // 중앙 다크 카본 계기판 하우징
+      ctx.fillStyle = '#181c22';
+      ctx.strokeStyle = '#334155';
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.roundRect(-118, -154, 236, 134, 24);
+      ctx.fill();
+      ctx.stroke();
+
+      // 6) 중앙 디지털 TFT + RPM 게이지 계기판
+      drawTFTDashboard(0, -88);
+
+      // 7) 오른쪽 핸들 스마트폰 내비게이션 거치대
+      drawSmartphoneNavi(162, -176);
+
+      // 8) 미끄럼 방지 고무 그립 & 음영 처리된 라이더의 장갑 낀 양손
+      const throttleTwist = (state.speed / 100) * 10;
+      drawPremiumRiderHand(-232, -102, false, 0);
+      drawPremiumRiderHand(232, -102, true, throttleTwist);
+
+      ctx.restore();
+    }
+
+    function drawTFTDashboard(cx, cy) {
+      ctx.save();
+      ctx.translate(cx, cy);
+
+      // TFT 스크린 배경
+      ctx.fillStyle = '#090d14';
+      ctx.strokeStyle = '#2AC1BC';
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.roundRect(-98, -50, 196, 100, 14);
+      ctx.fill();
+      ctx.stroke();
+
+      // 상단 RPM 바 게이지 (12칸)
+      const rpmRatio = clamp(state.speed / MAX_SPEED, 0, 1);
+      const activeBars = Math.round(rpmRatio * 12);
+      for (let i = 0; i < 12; i++) {
+        ctx.fillStyle = i < activeBars
+          ? (i >= 9 ? '#FF4757' : i >= 6 ? '#FFCC00' : '#2AC1BC')
+          : '#1e293b';
+        ctx.fillRect(-84 + i * 14, -40, 10, 12);
+      }
+
+      // 디지털 속도 숫자
+      ctx.fillStyle = '#FFFFFF';
+      ctx.font = 'bold 44px "Do Hyeon", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText(Math.round(state.speed), -10, 20);
+
+      ctx.fillStyle = '#94a3b8';
+      ctx.font = 'bold 12px sans-serif';
+      ctx.fillText('km/h', 46, 18);
+
+      // 주행 모드 & 경고등
+      ctx.fillStyle = state.speed > 75 ? '#FF4757' : '#2AC1BC';
+      ctx.font = 'bold 11px "Noto Sans KR", sans-serif';
+      ctx.fillText(state.speed > 75 ? 'SPORT MODE' : 'DELIVERY ECO', -10, 39);
+
+      if (state.isBraking) {
+        ctx.fillStyle = '#FF4757';
+        ctx.font = 'bold 11px sans-serif';
+        ctx.fillText('BRAKE', 66, -24);
+      }
+
+      ctx.restore();
+    }
+
+    function drawSmartphoneNavi(x, y) {
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.rotate(0.08);
+
+      // 거치대 암
+      ctx.fillStyle = '#334155';
+      ctx.fillRect(-10, 48, 20, 32);
+
+      // 스마트폰 본체
+      ctx.fillStyle = '#0f172a';
+      ctx.strokeStyle = '#64748b';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.roundRect(-48, -56, 96, 114, 12);
+      ctx.fill();
+      ctx.stroke();
+
+      // 내비 화면 배경
+      ctx.fillStyle = '#1e293b';
+      ctx.beginPath();
+      ctx.roundRect(-42, -48, 84, 98, 8);
+      ctx.fill();
+
+      // 미니 경로 도로 & 민트색 경로선
+      ctx.strokeStyle = '#2AC1BC';
+      ctx.lineWidth = 5;
+      ctx.beginPath();
+      ctx.moveTo(0, 36);
+      ctx.lineTo(0, -18);
+      ctx.stroke();
+
+      // 목적지 핀 & 내 위치 화살표
+      ctx.fillStyle = '#FF4757';
+      ctx.beginPath();
+      ctx.arc(0, -22, 6, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = '#FFCC00';
+      ctx.beginPath();
+      ctx.moveTo(0, 14);
+      ctx.lineTo(7, 28);
+      ctx.lineTo(-7, 28);
+      ctx.closePath();
+      ctx.fill();
+
+      // 남은 거리 & 전방 신호등 상태 표시
+      const rem = Math.max(0, Math.round(GOAL_DISTANCE - state.distance));
+      ctx.fillStyle = '#FFFFFF';
+      ctx.font = 'bold 12px "Do Hyeon", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText(`${rem}m`, 0, -32);
+
+      if (state.upcomingLightPhase) {
+        const c = state.upcomingLightPhase === 'RED' ? '#FF4757'
+                : state.upcomingLightPhase === 'YELLOW' ? '#FFCC00' : '#2AC1BC';
+        ctx.fillStyle = c;
+        ctx.fillRect(-36, 32, 72, 14);
+        ctx.fillStyle = '#111';
+        ctx.font = 'bold 9px sans-serif';
+        ctx.fillText(`신호등 ${state.upcomingLightDist}m`, 0, 42);
+      } else {
+        ctx.fillStyle = '#94a3b8';
+        ctx.font = '9px sans-serif';
+        ctx.fillText('직진 주행', 0, 42);
+      }
+
+      ctx.restore();
+    }
+
+    function drawPremiumRiderHand(x, y, isRight, twist) {
+      ctx.save();
+      ctx.translate(x, y + (isRight ? -twist * 0.45 : 0));
+
+      // 고무 그립 질감
+      ctx.fillStyle = '#111827';
+      ctx.fillRect(-44, -14, 88, 28);
+      ctx.strokeStyle = '#334155';
+      ctx.lineWidth = 2;
+      for (let gx = -38; gx <= 38; gx += 8) {
+        ctx.beginPath();
+        ctx.moveTo(gx, -13);
+        ctx.lineTo(gx, 13);
+        ctx.stroke();
+      }
+
+      // 민트 배달 재킷 소매
+      ctx.fillStyle = '#2AC1BC';
+      ctx.strokeStyle = '#0f172a';
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.roundRect(isRight ? -24 : -34, 18, 58, 115, 18);
+      ctx.fill();
+      ctx.stroke();
+
+      // 다크 라이딩 장갑 (입체 음영)
+      const gloveGrad = ctx.createLinearGradient(0, -24, 0, 22);
+      gloveGrad.addColorStop(0, '#334155');
+      gloveGrad.addColorStop(1, '#0f172a');
+      ctx.fillStyle = gloveGrad;
+      ctx.strokeStyle = '#020617';
+      ctx.lineWidth = 3.5;
+      ctx.beginPath();
+      ctx.roundRect(-30, -24, 60, 44, 16);
+      ctx.fill();
+      ctx.stroke();
+
+      // 장갑 너클 보호대 (민트 포인트)
+      ctx.fillStyle = '#2AC1BC';
+      ctx.beginPath();
+      ctx.roundRect(-20, -14, 40, 10, 4);
+      ctx.fill();
+
+      ctx.restore();
+    }
+
+    function drawMascotSideMirror(x, y, r) {
+      ctx.save();
+      ctx.translate(x, y);
+
+      ctx.fillStyle = '#1e293b';
+      ctx.strokeStyle = '#cbd5e1';
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.arc(0, 0, r, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(0, 0, r - 6, 0, Math.PI * 2);
+      ctx.clip();
+
+      ctx.fillStyle = '#bae6fd';
+      ctx.fillRect(-r, -r, r * 2, r * 2);
+
+      // 민트 헬멧
+      ctx.fillStyle = '#2AC1BC';
+      ctx.strokeStyle = '#111';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.arc(0, -4, 32, Math.PI, 0);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = '#FFFFFF';
+      ctx.fillRect(-5, -36, 10, 22);
+
+      // 얼굴
+      ctx.fillStyle = '#FFE0BD';
+      ctx.beginPath();
+      ctx.arc(0, 9, 23, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      // 고글
+      ctx.fillStyle = '#38bdf8';
+      ctx.beginPath();
+      ctx.arc(-9, -8, 8.5, 0, Math.PI * 2);
+      ctx.arc(9, -8, 8.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      // 볼터치
+      ctx.fillStyle = 'rgba(255, 138, 128, 0.75)';
+      ctx.beginPath();
+      ctx.ellipse(-13, 13, 4, 2.5, 0, 0, Math.PI * 2);
+      ctx.ellipse(13, 13, 4, 2.5, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.strokeStyle = '#111';
+      ctx.fillStyle = '#111';
+      ctx.lineWidth = 2.5;
+      ctx.lineCap = 'round';
+
+      if (state.mascotMood === 'dizzy') {
+        [[-8, 7], [8, 7]].forEach(([ex, ey]) => {
+          ctx.beginPath();
+          ctx.moveTo(ex - 4, ey - 4); ctx.lineTo(ex + 4, ey + 4);
+          ctx.moveTo(ex + 4, ey - 4); ctx.lineTo(ex - 4, ey + 4);
+          ctx.stroke();
+        });
+        ctx.beginPath();
+        ctx.arc(0, 18, 4, 0, Math.PI * 2);
+        ctx.stroke();
+      } else if (state.mascotMood === 'happy') {
+        ctx.beginPath(); ctx.arc(-8, 8, 4, Math.PI, 0); ctx.stroke();
+        ctx.beginPath(); ctx.arc(8, 8, 4, Math.PI, 0); ctx.stroke();
+        ctx.beginPath(); ctx.arc(0, 14, 7, 0.1, Math.PI - 0.1); ctx.fill();
+      } else if (state.mascotMood === 'fast') {
+        ctx.fillStyle = '#FF4757';
+        ctx.beginPath(); ctx.arc(-8, 8, 4.5, 0, Math.PI * 2); ctx.arc(8, 8, 4.5, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = '#111';
+        ctx.beginPath(); ctx.ellipse(0, 18, 5, 6, 0, 0, Math.PI * 2); ctx.fill();
+      } else {
+        ctx.beginPath(); ctx.arc(-8, 8, 3, 0, Math.PI * 2); ctx.arc(8, 8, 3, 0, Math.PI * 2); ctx.fill();
+        ctx.beginPath(); ctx.arc(0, 14, 6, 0.15, Math.PI - 0.15); ctx.stroke();
+      }
+
+      ctx.restore();
+      ctx.restore();
+    }
+
+    function drawRightRoadMirror(x, y, r) {
+      ctx.save();
+      ctx.translate(x, y);
+
+      ctx.fillStyle = '#1e293b';
+      ctx.strokeStyle = '#cbd5e1';
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.arc(0, 0, r, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(0, 0, r - 6, 0, Math.PI * 2);
+      ctx.clip();
+
+      // 뒤로 멀어지는 노을 하늘 & 아스팔트
+      ctx.fillStyle = '#fdba74';
+      ctx.fillRect(-r, -r, r * 2, r);
+      ctx.fillStyle = '#334155';
+      ctx.fillRect(-r, 0, r * 2, r);
+      // 멀어지는 차선 애니메이션
+      const dashOffset = (state.distance * 4) % 16;
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 2;
+      ctx.setLineDash([6, 10]);
+      ctx.lineDashOffset = -dashOffset;
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.lineTo(0, r);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      ctx.restore();
+      ctx.restore();
+    }
+
+    /**
+     * =========================================================================
+     * 9. 게임 루프 및 이벤트 핸들러
+     * =========================================================================
+     */
+    function gameLoop(timestamp) {
+      if (!state.lastTimestamp) state.lastTimestamp = timestamp;
+      const dt = Math.min((timestamp - state.lastTimestamp) / 1000, 0.05);
+      state.lastTimestamp = timestamp;
+
+      update(dt);
+      draw();
+      requestAnimationFrame(gameLoop);
+    }
+
+    function startGame(useWebcam) {
+      startOverlay.classList.add('hidden');
+      resultOverlay.classList.add('hidden');
+      resetGame();
+      state.running = true;
+      state.lastTimestamp = performance.now();
+      sound.startEngine();
+      if (useWebcam) enableWebcam();
+    }
+
+    function endGame(isSuccess) {
+      state.running = false;
+      sound.stopEngine();
+      stairControls.classList.add('hidden');
+      stairIntroOverlay.classList.add('hidden');
+
+      const resultIcon = document.getElementById('resultIcon');
+      const resultGradeBadge = document.getElementById('resultGradeBadge');
+      const resultTitle = document.getElementById('resultTitle');
+      const resultSubtitle = document.getElementById('resultSubtitle');
+
+      let grade = 'C';
+      if (isSuccess) {
+        sound.playFanfare();
+        if (state.timeLeft >= 18 && state.violationCount === 0) grade = 'S+';
+        else if (state.timeLeft >= 10) grade = 'A';
+        else grade = 'B';
+
+        resultIcon.textContent = '🍕🎉';
+        resultGradeBadge.textContent = `최종 등급: ${grade}`;
+        resultGradeBadge.className = 'inline-block bg-[#FFCC00] text-[#111] font-baemin text-lg px-4 py-0.5 rounded-full mb-2';
+        resultTitle.textContent = '배달 완료!';
+        resultTitle.className = 'font-baemin text-3xl sm:text-4xl text-[#2AC1BC] mb-1';
+        resultSubtitle.textContent = `[${state.destinationName}] 5층 계단까지 완주! 고객님이 따뜻한 피자에 감동하셨습니다!`;
+      } else {
+        sound.playViolation();
+        resultIcon.textContent = '🥶⏰';
+        resultGradeBadge.textContent = '최종 등급: F';
+        resultGradeBadge.className = 'inline-block bg-[#FF4757] text-white font-baemin text-lg px-4 py-0.5 rounded-full mb-2';
+        resultTitle.textContent = '배달 실패!';
+        resultTitle.className = 'font-baemin text-3xl sm:text-4xl text-[#FF4757] mb-1';
+        resultSubtitle.textContent = '제한시간이 끝나 피자가 식어버렸어요... 다시 도전해 보세요!';
+      }
+
+      document.getElementById('resultElapsed').textContent = `${state.elapsedTime.toFixed(1)}초`;
+      document.getElementById('resultTimeLeft').textContent = `${state.timeLeft.toFixed(1)}초`;
+      document.getElementById('resultYellowBonus').textContent = `${state.yellowBonusCount}회`;
+      document.getElementById('resultViolations').textContent = `${state.violationCount}회`;
+
+      resultOverlay.classList.remove('hidden');
+    }
+
+    window.addEventListener('keydown', (e) => {
+      // 2단계 무한의 계단 단발성 키 입력 처리
+      if (state.phase === 'STAIRS' && state.running) {
+        if (['ArrowLeft', 'KeyA', 'ShiftLeft'].includes(e.code)) {
+          e.preventDefault();
+          if (!e.repeat) handleStairAction('TURN');
+          return;
+        }
+        if (['ArrowRight', 'KeyD', 'ArrowUp', 'KeyW', 'Space'].includes(e.code)) {
+          e.preventDefault();
+          if (!e.repeat) handleStairAction('CLIMB');
+          return;
+        }
+      } else if (state.phase === 'STAIR_INTRO' && (e.code === 'Space' || e.code === 'Enter')) {
+        e.preventDefault();
+        startStairGame();
+        return;
+      }
+
+      if (keys.hasOwnProperty(e.code)) {
+        keys[e.code] = true;
+        if (state.running && ['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) {
+          e.preventDefault();
+        }
+      }
+    });
+
+    window.addEventListener('keyup', (e) => {
+      if (keys.hasOwnProperty(e.code)) keys[e.code] = false;
+    });
+
+    document.getElementById('btnStartWebcam').addEventListener('click', () => startGame(true));
+    document.getElementById('btnStartKeyboard').addEventListener('click', () => startGame(false));
+    document.getElementById('btnRestart').addEventListener('click', () => startGame(false));
+    document.getElementById('btnStartStairs').addEventListener('click', () => startStairGame());
+    document.getElementById('btnStairTurn').addEventListener('click', () => handleStairAction('TURN'));
+    document.getElementById('btnStairClimb').addEventListener('click', () => handleStairAction('CLIMB'));
+
+    document.getElementById('btnWebcamToggle').addEventListener('click', () => {
+      if (webcamState.enabled) disableWebcam();
+      else enableWebcam();
+    });
+
+    document.getElementById('btnMuteToggle').addEventListener('click', (e) => {
+      const muted = sound.toggleMute();
+      e.currentTarget.textContent = muted ? '🔇' : '🔊';
+    });
+
+    window.onload = function () {
+      resizeCanvas();
+      resetGame();
+      requestAnimationFrame(gameLoop);
+    };
+  </script>
+</body>
+</html>
