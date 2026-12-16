@@ -1,0 +1,1174 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>냥냥 과일 닌자 - 손가락 과일 깨기</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Three.js (3D 검은 고양이 캐릭터 렌더링) -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <!-- Tone.js (과일 베기 효과음 & 고양이 야옹 사운드 생성) -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/tone/14.8.49/Tone.js"></script>
+  <!-- MediaPipe 카메라 & 손 인식 -->
+  <script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils@0.3.1675466862/camera_utils.js" crossorigin="anonymous"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands@0.4.1675469240/hands.js" crossorigin="anonymous"></script>
+
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Jua&display=swap');
+    
+    body {
+      font-family: 'Jua', sans-serif;
+      background: linear-gradient(135deg, #fffbeb 0%, #fef3c7 100%);
+      color: #451a03;
+      overflow-x: hidden;
+      user-select: none;
+    }
+    .game-frame {
+      border: 6px solid #f59e0b;
+      box-shadow: 0 12px 30px rgba(245, 158, 11, 0.3);
+    }
+    .cute-btn {
+      background: linear-gradient(180deg, #fb923c 0%, #ea580c 100%);
+      box-shadow: 0 5px 0 #9a3412, 0 8px 15px rgba(234, 88, 12, 0.4);
+      transition: all 0.15s ease;
+    }
+    .cute-btn:hover {
+      transform: translateY(-2px);
+      filter: brightness(1.05);
+    }
+    .cute-btn:active {
+      transform: translateY(3px);
+      box-shadow: 0 2px 0 #9a3412;
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col items-center justify-center p-3">
+
+  <!-- 상단 타이틀 -->
+  <div class="text-center mb-3">
+    <div class="inline-block px-3 py-1 mb-1 text-xs bg-zinc-800 text-amber-300 rounded-full border border-amber-500/50">
+      🐈‍⬛ 3D 검은 고양이 마법사의 패턴 슬라이스!
+    </div>
+    <h1 class="text-3xl sm:text-4xl text-amber-900 drop-shadow-sm">
+      🐈‍⬛ 3D 검은 고양이 <span class="text-orange-600">무늬 과일 깨기</span> 🍉
+    </h1>
+    <p class="text-xs sm:text-sm text-amber-800 mt-1">
+      👆 <b>중앙 점선 가이드</b>를 따라 그리거나, 허공에 <b>자유롭게 무늬</b>를 그려 과일을 깨뜨리세요!
+    </p>
+  </div>
+
+  <!-- 메인 게임 화면 컨테이너 -->
+  <div class="relative w-full max-w-[640px] bg-amber-950 rounded-3xl overflow-hidden game-frame">
+    
+    <!-- 숨겨진 웹캠 비디오 -->
+    <video id="webcam" class="hidden" playsinline></video>
+    
+    <!-- 게임 캔버스 (640x480) -->
+    <canvas id="output_canvas" width="640" height="480" class="w-full h-auto block bg-amber-900 cursor-pointer"></canvas>
+
+    <!-- 3D 검은 고양이 렌더링용 오프스크린 캔버스 -->
+    <canvas id="cat3d_canvas" width="220" height="220" class="hidden"></canvas>
+
+    <!-- 게임 시작 전 / 종료 후 오버레이 UI -->
+    <div id="overlay_ui" class="absolute inset-0 flex flex-col items-center justify-center bg-amber-950/85 p-6 text-center z-10 text-white">
+      <div id="loading_spinner" class="w-12 h-12 border-4 border-amber-400 border-t-transparent rounded-full animate-spin mb-4"></div>
+      <div class="text-5xl mb-2">🐱🔪🍎</div>
+      <h2 id="overlay_title" class="text-2xl sm:text-3xl text-amber-300 mb-2">고양이 주방 준비 중...</h2>
+      <p id="overlay_desc" class="text-sm sm:text-base text-amber-100 mb-6 max-w-md">
+        카메라를 켜고 있어요! 잠시만 기다려 주세요.
+      </p>
+      
+      <!-- 최종 결과 표시 영역 -->
+      <div id="result_stats" class="hidden grid grid-cols-2 gap-4 w-full max-w-xs bg-black/40 p-4 rounded-2xl border-2 border-amber-400/50 mb-6">
+        <div>
+          <div class="text-xs text-amber-300">최종 점수</div>
+          <div id="final_score" class="text-3xl text-yellow-400">0</div>
+        </div>
+        <div>
+          <div class="text-xs text-amber-300">깬 과일 수</div>
+          <div id="final_sliced" class="text-3xl text-emerald-400">0개</div>
+        </div>
+      </div>
+
+      <button id="start_btn" class="hidden cute-btn px-8 py-3 rounded-2xl text-xl text-white">
+        게임 시작하기! 🐾
+      </button>
+    </div>
+
+  </div>
+
+  <!-- 하단 안내 문구 -->
+  <div class="w-full max-w-[640px] flex flex-wrap items-center justify-between mt-3 px-3 text-xs sm:text-sm text-amber-900 gap-2">
+    <div>✨ 중앙의 <b>점선 무늬</b>를 따라 그리거나 자유롭게 <b>큰 무늬</b>를 그리면 마법 폭격 발동!</div>
+    <div>💣 폭탄은 건드리지 마세요!</div>
+  </div>
+
+  <script>
+    // ==========================================
+    // 1. 기본 요소 및 게임 상태 변수 설정
+    // ==========================================
+    const videoElement = document.getElementById('webcam');
+    const canvas = document.getElementById('output_canvas');
+    const ctx = canvas.getContext('2d');
+    const cat3dCanvas = document.getElementById('cat3d_canvas');
+
+    const overlayUI = document.getElementById('overlay_ui');
+    const loadingSpinner = document.getElementById('loading_spinner');
+    const overlayTitle = document.getElementById('overlay_title');
+    const overlayDesc = document.getElementById('overlay_desc');
+    const resultStats = document.getElementById('result_stats');
+    const finalScoreEl = document.getElementById('final_score');
+    const finalSlicedEl = document.getElementById('final_sliced');
+    const startBtn = document.getElementById('start_btn');
+
+    let gameState = 'LOADING'; // 'LOADING', 'READY', 'PLAYING', 'GAMEOVER'
+    let cameraReady = false;
+    let score = 0;
+    let slicedCount = 0;
+    let lives = 3;
+    let frameCount = 0;
+
+    // 고양이 캐릭터 상태 (표정, 애니메이션, 말풍선)
+    let catMood = 'happy'; // 'happy', 'excited', 'shocked'
+    let catMoodTimer = 0;
+    let catSpeech = '점선을 따라 그리거나 자유롭게 휘둘러봐! 🐾';
+    let catSpeechTimer = 180;
+
+    // 손가락 위치 및 궤적 버퍼
+    let fingerPos = { x: 320, y: 240, active: false };
+    let prevFingerPos = null;
+    let fingerSpeed = 0;
+    let bladeTrail = [];
+    let strokePoints = [];
+    let magicPatternTrails = [];
+    let patternCooldown = 0;
+    let currentMissionPattern = null;
+
+    // 게임 오브젝트 배열
+    let fruits = [];
+    let slicedPieces = [];
+    let particles = [];
+    let floatingTexts = [];
+
+    // 과일 종류 데이터
+    const FRUIT_TYPES = [
+      { emoji: '🍉', color: '#ef4444', radius: 36, points: 10 },
+      { emoji: '🍎', color: '#dc2626', radius: 30, points: 10 },
+      { emoji: '🍊', color: '#f97316', radius: 28, points: 10 },
+      { emoji: '🍌', color: '#facc15', radius: 30, points: 15 },
+      { emoji: '🍓', color: '#fb7185', radius: 26, points: 15 },
+      { emoji: '🍇', color: '#a855f7', radius: 32, points: 20 }
+    ];
+
+    // 마법 무늬(패턴) 종류 및 중앙 점선 가이드 좌표
+    const PATTERNS = [
+      {
+        id: 'VERTICAL', symbol: '│', name: '세로 베기', color: '#38bdf8',
+        guide: [{ x: 320, y: 120 }, { x: 320, y: 340 }]
+      },
+      {
+        id: 'HORIZONTAL', symbol: '─', name: '가로 베기', color: '#f43f5e',
+        guide: [{ x: 190, y: 230 }, { x: 450, y: 230 }]
+      },
+      {
+        id: 'V_SHAPE', symbol: 'V', name: 'V자 브이', color: '#facc15',
+        guide: [{ x: 220, y: 140 }, { x: 320, y: 320 }, { x: 420, y: 140 }]
+      },
+      {
+        id: 'ZIGZAG', symbol: '⚡', name: '번개 무늬', color: '#c084fc',
+        guide: [{ x: 230, y: 130 }, { x: 400, y: 195 }, { x: 240, y: 265 }, { x: 410, y: 330 }]
+      },
+      {
+        id: 'CIRCLE', symbol: '○', name: '마법 원', color: '#34d399',
+        guide: [
+          { x: 320, y: 130 }, { x: 410, y: 170 }, { x: 430, y: 240 },
+          { x: 400, y: 310 }, { x: 320, y: 340 }, { x: 240, y: 310 },
+          { x: 210, y: 240 }, { x: 230, y: 170 }, { x: 320, y: 130 }
+        ]
+      }
+    ];
+
+    // ==========================================
+    // 2. Three.js 기반 3D 검은 고양이 캐릭터 생성
+    // ==========================================
+    let catScene, catCamera, catRenderer, catGroup, catHead, catTail, leftPaw, rightPaw;
+
+    function init3DBlackCat() {
+      if (typeof THREE === 'undefined') return;
+      catScene = new THREE.Scene();
+      catCamera = new THREE.PerspectiveCamera(40, 1, 0.1, 100);
+      catCamera.position.set(0, 0.3, 4.3);
+
+      catRenderer = new THREE.WebGLRenderer({ canvas: cat3dCanvas, alpha: true, antialias: true });
+      catRenderer.setSize(220, 220);
+
+      // 조명 설정 (검은 털의 입체감을 살리는 림라이트 포함)
+      const ambientLight = new THREE.AmbientLight(0xffffff, 0.75);
+      catScene.add(ambientLight);
+
+      const frontLight = new THREE.DirectionalLight(0xfffbeb, 1.1);
+      frontLight.position.set(2, 4, 5);
+      catScene.add(frontLight);
+
+      const rimLight = new THREE.DirectionalLight(0xf59e0b, 1.4);
+      rimLight.position.set(-4, 3, -3);
+      catScene.add(rimLight);
+
+      catGroup = new THREE.Group();
+      catScene.add(catGroup);
+
+      // 재질 정의
+      const blackFurMat = new THREE.MeshStandardMaterial({ color: 0x1e1b18, roughness: 0.55, metalness: 0.1 });
+      const innerEarMat = new THREE.MeshStandardMaterial({ color: 0xf472b6, roughness: 0.6 });
+      const eyeMat = new THREE.MeshStandardMaterial({ color: 0xfacc15, emissive: 0xca8a04, emissiveIntensity: 0.35, roughness: 0.2 });
+      const pupilMat = new THREE.MeshBasicMaterial({ color: 0x09090b });
+      const collarMat = new THREE.MeshStandardMaterial({ color: 0xdc2626, roughness: 0.4 });
+      const bellMat = new THREE.MeshStandardMaterial({ color: 0xfbbf24, metalness: 0.8, roughness: 0.2 });
+
+      // 몸통
+      const bodyGeo = new THREE.SphereGeometry(0.75, 24, 24);
+      bodyGeo.scale(0.95, 1.15, 0.9);
+      const bodyMesh = new THREE.Mesh(bodyGeo, blackFurMat);
+      bodyMesh.position.set(0, -0.75, 0);
+      catGroup.add(bodyMesh);
+
+      // 빨간 목줄 & 황금 방울
+      const collarGeo = new THREE.TorusGeometry(0.55, 0.08, 12, 24);
+      collarGeo.rotateX(Math.PI / 2);
+      const collarMesh = new THREE.Mesh(collarGeo, collarMat);
+      collarMesh.position.set(0, -0.15, 0);
+      catGroup.add(collarMesh);
+
+      const bellMesh = new THREE.Mesh(new THREE.SphereGeometry(0.14, 16, 16), bellMat);
+      bellMesh.position.set(0, -0.22, 0.56);
+      catGroup.add(bellMesh);
+
+      // 머리 그룹
+      catHead = new THREE.Group();
+      catHead.position.set(0, 0.5, 0.05);
+      catGroup.add(catHead);
+
+      const headGeo = new THREE.SphereGeometry(0.82, 28, 28);
+      headGeo.scale(1.12, 0.96, 0.98);
+      catHead.add(new THREE.Mesh(headGeo, blackFurMat));
+
+      // 왼쪽 / 오른쪽 귀
+      const earGeo = new THREE.ConeGeometry(0.32, 0.65, 16);
+      const innerEarGeo = new THREE.ConeGeometry(0.18, 0.42, 16);
+
+      const leftEar = new THREE.Mesh(earGeo, blackFurMat);
+      leftEar.position.set(-0.52, 0.72, 0);
+      leftEar.rotation.z = 0.35;
+      catHead.add(leftEar);
+
+      const leftInnerEar = new THREE.Mesh(innerEarGeo, innerEarMat);
+      leftInnerEar.position.set(-0.5, 0.68, 0.1);
+      leftInnerEar.rotation.z = 0.35;
+      catHead.add(leftInnerEar);
+
+      const rightEar = new THREE.Mesh(earGeo, blackFurMat);
+      rightEar.position.set(0.52, 0.72, 0);
+      rightEar.rotation.z = -0.35;
+      catHead.add(rightEar);
+
+      const rightInnerEar = new THREE.Mesh(innerEarGeo, innerEarMat);
+      rightInnerEar.position.set(0.5, 0.68, 0.1);
+      rightInnerEar.rotation.z = -0.35;
+      catHead.add(rightInnerEar);
+
+      // 반짝이는 황금 눈
+      const eyeGeo = new THREE.SphereGeometry(0.19, 16, 16);
+      const pupilGeo = new THREE.SphereGeometry(0.11, 12, 12);
+      pupilGeo.scale(0.55, 1.15, 0.6);
+
+      const leftEye = new THREE.Mesh(eyeGeo, eyeMat);
+      leftEye.position.set(-0.33, 0.08, 0.72);
+      catHead.add(leftEye);
+
+      const leftPupil = new THREE.Mesh(pupilGeo, pupilMat);
+      leftPupil.position.set(-0.33, 0.08, 0.86);
+      catHead.add(leftPupil);
+
+      const rightEye = new THREE.Mesh(eyeGeo, eyeMat);
+      rightEye.position.set(0.33, 0.08, 0.72);
+      catHead.add(rightEye);
+
+      const rightPupil = new THREE.Mesh(pupilGeo, pupilMat);
+      rightPupil.position.set(0.33, 0.08, 0.86);
+      catHead.add(rightPupil);
+
+      // 분홍 코
+      const noseMesh = new THREE.Mesh(new THREE.SphereGeometry(0.08, 12, 12), innerEarMat);
+      noseMesh.position.set(0, -0.1, 0.82);
+      catHead.add(noseMesh);
+
+      // 앞발
+      const pawGeo = new THREE.SphereGeometry(0.24, 16, 16);
+      leftPaw = new THREE.Mesh(pawGeo, blackFurMat);
+      leftPaw.position.set(-0.55, -0.55, 0.65);
+      catGroup.add(leftPaw);
+
+      rightPaw = new THREE.Mesh(pawGeo, blackFurMat);
+      rightPaw.position.set(0.55, -0.55, 0.65);
+      catGroup.add(rightPaw);
+
+      // 꼬리
+      const tailGeo = new THREE.CylinderGeometry(0.09, 0.12, 1.1, 12);
+      catTail = new THREE.Mesh(tailGeo, blackFurMat);
+      catTail.position.set(-0.65, -0.65, -0.55);
+      catTail.rotation.z = 0.65;
+      catGroup.add(catTail);
+    }
+
+    // ==========================================
+    // 3. Tone.js 사운드 효과 (벨 및 베기 소리)
+    // ==========================================
+    let audioInitialized = false;
+    let sliceSynth, magicSynth, bombSynth;
+
+    function initAudio() {
+      if (audioInitialized || typeof Tone === 'undefined') return;
+      try {
+        Tone.start();
+        sliceSynth = new Tone.PolySynth(Tone.Synth, {
+          oscillator: { type: 'triangle' },
+          envelope: { attack: 0.01, decay: 0.15, sustain: 0.02, release: 0.2 }
+        }).toDestination();
+        sliceSynth.volume.value = -8;
+
+        magicSynth = new Tone.PolySynth(Tone.Synth, {
+          oscillator: { type: 'sine' },
+          envelope: { attack: 0.02, decay: 0.3, sustain: 0.1, release: 0.4 }
+        }).toDestination();
+        magicSynth.volume.value = -6;
+
+        bombSynth = new Tone.MembraneSynth().toDestination();
+        bombSynth.volume.value = -4;
+        audioInitialized = true;
+      } catch (e) {
+        console.warn('Audio init skipped:', e);
+      }
+    }
+
+    function playSliceSound(combo = 1) {
+      if (!audioInitialized || !sliceSynth) return;
+      const notes = ['C5', 'D5', 'E5', 'G5', 'A5', 'C6'];
+      const note = notes[Math.min(notes.length - 1, combo - 1)];
+      sliceSynth.triggerAttackRelease(note, '16n');
+    }
+
+    function playMagicSound() {
+      if (!audioInitialized || !magicSynth) return;
+      magicSynth.triggerAttackRelease(['C5', 'E5', 'G5', 'B5'], '8n');
+    }
+
+    function playBombSound() {
+      if (!audioInitialized || !bombSynth) return;
+      bombSynth.triggerAttackRelease('C2', '4n');
+    }
+
+    // ==========================================
+    // 4. 손가락 무늬(패턴) 인식 및 마법 발동
+    // ==========================================
+    function pickNextMissionPattern() {
+      const candidates = PATTERNS.filter(p => !currentMissionPattern || p.id !== currentMissionPattern.id);
+      currentMissionPattern = candidates[Math.floor(Math.random() * candidates.length)];
+      catSpeech = `중앙 점선 [${currentMissionPattern.name}] 또는 자유 무늬를 그려봐! ✨`;
+      catSpeechTimer = 240;
+    }
+
+    function detectPattern(points) {
+      if (!Array.isArray(points) || points.length < 7) return null;
+
+      let minX = Infinity;
+      let maxX = -Infinity;
+      let minY = Infinity;
+      let maxY = -Infinity;
+      let totalDist = 0;
+
+      for (let i = 0; i < points.length; i++) {
+        const p = points[i];
+        if (!p) continue;
+        if (p.x < minX) minX = p.x;
+        if (p.x > maxX) maxX = p.x;
+        if (p.y < minY) minY = p.y;
+        if (p.y > maxY) maxY = p.y;
+        if (i > 0 && points[i - 1]) {
+          totalDist += Math.hypot(p.x - points[i - 1].x, p.y - points[i - 1].y);
+        }
+      }
+
+      const width = maxX - minX;
+      const height = maxY - minY;
+      const start = points[0];
+      const end = points[points.length - 1];
+      if (!start || !end) return null;
+
+      const startEndDist = Math.hypot(end.x - start.x, end.y - start.y);
+
+      // 너무 짧은 움직임은 무늬로 인식하지 않음
+      if (totalDist < 150) return null;
+
+      // 1) 원형 무늬 (시작점과 끝점이 가깝고 가로/세로가 모두 큼)
+      if (width > 110 && height > 110 && startEndDist < 110 && totalDist > 340) {
+        return PATTERNS.find(p => p.id === 'CIRCLE');
+      }
+
+      // 2) 세로 직선 무늬
+      if (height > 145 && width < 75 && Math.abs(end.y - start.y) > 130) {
+        return PATTERNS.find(p => p.id === 'VERTICAL');
+      }
+
+      // 3) 가로 직선 무늬
+      if (width > 165 && height < 75 && Math.abs(end.x - start.x) > 150) {
+        return PATTERNS.find(p => p.id === 'HORIZONTAL');
+      }
+
+      // 4) V자 브이 무늬 (가운데 점이 양 끝점보다 아래에 위치)
+      const mid = points[Math.floor(points.length / 2)];
+      if (mid && width > 110 && height > 105 && mid.y - start.y > 85 && mid.y - end.y > 85) {
+        return PATTERNS.find(p => p.id === 'V_SHAPE');
+      }
+
+      // 5) 지그재그 / 자유 대형 무늬 (방향 전환 횟수 계산)
+      let dirChangesX = 0;
+      let prevDx = 0;
+      for (let i = 1; i < points.length; i++) {
+        const dx = points[i].x - points[i - 1].x;
+        if (Math.abs(dx) > 4) {
+          if (prevDx !== 0 && Math.sign(dx) !== Math.sign(prevDx)) {
+            dirChangesX++;
+          }
+          prevDx = dx;
+        }
+      }
+      if (dirChangesX >= 2 && totalDist > 260) {
+        return PATTERNS.find(p => p.id === 'ZIGZAG');
+      }
+
+      // 2번 기능: 어떤 모양이든 크게 휘둘러 궤적이 길면 자유 마법 패턴으로 인정
+      if (totalDist > 380 && (width > 160 || height > 160)) {
+        return currentMissionPattern || PATTERNS[0];
+      }
+
+      return null;
+    }
+
+    function triggerPatternMagic(pattern) {
+      if (!pattern || !strokePoints || strokePoints.length === 0) return;
+
+      const isMissionMatch = currentMissionPattern && currentMissionPattern.id === pattern.id;
+      const midPoint = strokePoints[Math.floor(strokePoints.length / 2)] || { x: 320, y: 240 };
+      const centerX = midPoint.x;
+      const centerY = midPoint.y;
+
+      // 화려한 마법 궤적 잔상 추가
+      magicPatternTrails.push({
+        points: strokePoints.map(p => ({ x: p.x, y: p.y })),
+        color: pattern.color,
+        life: 1.0
+      });
+
+      // 화면 속 폭탄을 제외한 모든 과일을 마법으로 일괄 파괴!
+      let destroyedCount = 0;
+      for (let i = fruits.length - 1; i >= 0; i--) {
+        if (!fruits[i].isBomb) {
+          sliceFruit(i, true);
+          destroyedCount++;
+        }
+      }
+
+      const bonusPoints = isMissionMatch ? 50 : 30;
+      score += bonusPoints;
+      patternCooldown = 45;
+
+      // 고양이 반응 및 말풍선 업데이트
+      catMood = 'excited';
+      catMoodTimer = 60;
+      catSpeech = isMissionMatch
+        ? `대성공! [${pattern.name}] 마법 폭발 +${bonusPoints}점! 😻`
+        : `멋진 자유 무늬 마법이야! +${bonusPoints}점! ✨`;
+      catSpeechTimer = 180;
+
+      floatingTexts.push({
+        x: centerX,
+        y: centerY,
+        vy: -1.8,
+        alpha: 1,
+        color: pattern.color,
+        text: isMissionMatch
+          ? `✨ ${pattern.name} 완성! +${bonusPoints}점 ✨`
+          : `🪄 자유 무늬 폭발! +${bonusPoints}점`
+      });
+
+      playMagicSound();
+      strokePoints = [];
+      pickNextMissionPattern();
+    }
+
+    // ==========================================
+    // 5. 과일 생성, 충돌 및 게임 진행 로직
+    // ==========================================
+    function spawnFruitOrBomb() {
+      const isBomb = Math.random() < 0.16 && score >= 20;
+      const startX = 90 + Math.random() * (canvas.width - 180);
+      const centerOffset = (canvas.width / 2 - startX) * 0.015;
+
+      if (isBomb) {
+        fruits.push({
+          isBomb: true,
+          emoji: '💣',
+          color: '#18181b',
+          radius: 30,
+          points: 0,
+          x: startX,
+          y: canvas.height + 40,
+          vx: centerOffset + (Math.random() - 0.5) * 2.2,
+          vy: -(11.5 + Math.random() * 2.5),
+          gravity: 0.23,
+          rotation: 0,
+          vRot: (Math.random() - 0.5) * 0.1
+        });
+      } else {
+        const type = FRUIT_TYPES[Math.floor(Math.random() * FRUIT_TYPES.length)];
+        fruits.push({
+          isBomb: false,
+          emoji: type.emoji,
+          color: type.color,
+          radius: type.radius,
+          points: type.points,
+          x: startX,
+          y: canvas.height + 40,
+          vx: centerOffset + (Math.random() - 0.5) * 2.4,
+          vy: -(11.8 + Math.random() * 2.6),
+          gravity: 0.23,
+          rotation: 0,
+          vRot: (Math.random() - 0.5) * 0.12
+        });
+      }
+    }
+
+    function sliceFruit(index, fromMagic = false) {
+      const f = fruits[index];
+      if (!f) return;
+      fruits.splice(index, 1);
+
+      // 폭탄을 건드린 경우
+      if (f.isBomb) {
+        lives--;
+        catMood = 'shocked';
+        catMoodTimer = 60;
+        catSpeech = '으악! 폭탄은 건드리면 안 돼냥! 🙀';
+        catSpeechTimer = 150;
+        playBombSound();
+
+        for (let i = 0; i < 22; i++) {
+          const angle = (Math.PI * 2 * i) / 22;
+          const speed = 3 + Math.random() * 6;
+          particles.push({
+            x: f.x,
+            y: f.y,
+            vx: Math.cos(angle) * speed,
+            vy: Math.sin(angle) * speed,
+            size: 5 + Math.random() * 5,
+            color: i % 2 === 0 ? '#ef4444' : '#f97316',
+            alpha: 1
+          });
+        }
+
+        floatingTexts.push({
+          x: f.x,
+          y: f.y - 10,
+          vy: -1.5,
+          alpha: 1,
+          color: '#ef4444',
+          text: '💥 쾅! 목숨 -1'
+        });
+
+        if (lives <= 0) {
+          endGame();
+        }
+        return;
+      }
+
+      // 일반 과일 쪼개기 성공
+      score += f.points;
+      slicedCount++;
+
+      if (!fromMagic) {
+        catMood = 'excited';
+        catMoodTimer = 30;
+        playSliceSound(1);
+      }
+
+      // 반으로 갈라진 조각 2개 생성
+      for (let side of [-1, 1]) {
+        slicedPieces.push({
+          emoji: f.emoji,
+          radius: f.radius,
+          x: f.x + side * 12,
+          y: f.y,
+          vx: f.vx + side * (2.5 + Math.random() * 2),
+          vy: f.vy - 1.5,
+          rotation: f.rotation,
+          vRot: side * 0.15,
+          alpha: 1
+        });
+      }
+
+      // 과즙 파티클 생성
+      for (let i = 0; i < 14; i++) {
+        const angle = Math.random() * Math.PI * 2;
+        const speed = 2 + Math.random() * 5;
+        particles.push({
+          x: f.x,
+          y: f.y,
+          vx: Math.cos(angle) * speed,
+          vy: Math.sin(angle) * speed,
+          size: 4 + Math.random() * 4,
+          color: f.color,
+          alpha: 1
+        });
+      }
+
+      floatingTexts.push({
+        x: f.x,
+        y: f.y - 15,
+        vy: -1.4,
+        alpha: 1,
+        color: '#fde047',
+        text: `+${f.points}`
+      });
+    }
+
+    function handleFingerMove(x, y) {
+      if (prevFingerPos) {
+        fingerSpeed = Math.hypot(x - prevFingerPos.x, y - prevFingerPos.y);
+      } else {
+        fingerSpeed = 0;
+      }
+      prevFingerPos = { x, y };
+
+      fingerPos = { x, y, active: true };
+      const now = Date.now();
+      bladeTrail.push({ x, y, time: now });
+
+      if (gameState === 'PLAYING') {
+        strokePoints.push({ x, y, time: now });
+        if (strokePoints.length > 45) {
+          strokePoints.shift();
+        }
+
+        if (patternCooldown > 0) {
+          patternCooldown--;
+        } else if (strokePoints.length >= 8) {
+          const matched = detectPattern(strokePoints);
+          if (matched) {
+            triggerPatternMagic(matched);
+          }
+        }
+      }
+    }
+
+    function handleFingerEnd() {
+      fingerPos.active = false;
+      prevFingerPos = null;
+      strokePoints = [];
+    }
+
+    function startGame() {
+      score = 0;
+      slicedCount = 0;
+      lives = 3;
+      fruits = [];
+      slicedPieces = [];
+      particles = [];
+      floatingTexts = [];
+      bladeTrail = [];
+      strokePoints = [];
+      magicPatternTrails = [];
+      patternCooldown = 0;
+      catMood = 'happy';
+      pickNextMissionPattern();
+      gameState = 'PLAYING';
+      overlayUI.classList.add('hidden');
+    }
+
+    function endGame() {
+      gameState = 'GAMEOVER';
+      overlayTitle.textContent = '게임 종료! 수고했다냥 🐾';
+      overlayDesc.textContent = '3D 검은 고양이와 함께 멋진 과일 파티를 즐겼어요!';
+      finalScoreEl.textContent = `${score}점`;
+      finalSlicedEl.textContent = `${slicedCount}개`;
+      resultStats.classList.remove('hidden');
+      startBtn.textContent = '다시 도전하기! 🔄';
+      startBtn.classList.remove('hidden');
+      overlayUI.classList.remove('hidden');
+    }
+
+    // ==========================================
+    // 6. 3D 검은 고양이 캐릭터 애니메이션 & 말풍선 렌더링
+    // ==========================================
+    function drawCatCharacter() {
+      if (catGroup && catHead) {
+        // 손가락 위치를 바라보도록 고개 회전
+        const targetRotY = fingerPos.active ? ((fingerPos.x / canvas.width) - 0.5) * 0.75 : Math.sin(frameCount * 0.03) * 0.15;
+        const targetRotX = fingerPos.active ? ((fingerPos.y / canvas.height) - 0.5) * 0.45 : 0;
+        catHead.rotation.y += (targetRotY - catHead.rotation.y) * 0.12;
+        catHead.rotation.x += (targetRotX - catHead.rotation.x) * 0.12;
+
+        // 꼬리 살랑살랑
+        if (catTail) {
+          catTail.rotation.z = 0.65 + Math.sin(frameCount * 0.12) * 0.25;
+        }
+
+        // 기분에 따른 점프 & 앞발 흔들기
+        if (catMoodTimer > 0) {
+          catMoodTimer--;
+          if (catMood === 'excited') {
+            catGroup.position.y = Math.abs(Math.sin(frameCount * 0.35)) * 0.28;
+            if (leftPaw) leftPaw.position.y = -0.35 + Math.sin(frameCount * 0.4) * 0.15;
+            if (rightPaw) rightPaw.position.y = -0.35 - Math.sin(frameCount * 0.4) * 0.15;
+          } else if (catMood === 'shocked') {
+            catGroup.position.x = Math.sin(frameCount * 0.8) * 0.12;
+          }
+        } else {
+          catMood = 'happy';
+          catGroup.position.y += (0 - catGroup.position.y) * 0.15;
+          catGroup.position.x += (0 - catGroup.position.x) * 0.15;
+          if (leftPaw) leftPaw.position.y += (-0.55 - leftPaw.position.y) * 0.15;
+          if (rightPaw) rightPaw.position.y += (-0.55 - rightPaw.position.y) * 0.15;
+        }
+      }
+
+      // Three.js 씬 렌더링 후 메인 게임 캔버스 좌측 하단에 그리기
+      if (catRenderer && catScene && catCamera) {
+        catRenderer.render(catScene, catCamera);
+        ctx.drawImage(cat3dCanvas, -10, 265, 220, 220);
+      }
+
+      // 3D 검은 고양이 옆 귀여운 말풍선 그리기
+      if (catSpeechTimer > 0) {
+        catSpeechTimer--;
+      }
+      if (catSpeech) {
+        ctx.save();
+        ctx.font = '16px Jua, sans-serif';
+        const textWidth = ctx.measureText(catSpeech).width;
+        const bubbleW = Math.min(390, Math.max(170, textWidth + 28));
+        const bubbleH = 44;
+        const bubbleX = 175;
+        const bubbleY = 395;
+
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.94)';
+        ctx.strokeStyle = currentMissionPattern ? currentMissionPattern.color : '#f59e0b';
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        if (typeof ctx.roundRect === 'function') {
+          ctx.roundRect(bubbleX, bubbleY, bubbleW, bubbleH, 16);
+        } else {
+          ctx.rect(bubbleX, bubbleY, bubbleW, bubbleH);
+        }
+        ctx.fill();
+        ctx.stroke();
+
+        // 말풍선 꼬리 삼각형
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.94)';
+        ctx.beginPath();
+        ctx.moveTo(bubbleX, bubbleY + 16);
+        ctx.lineTo(bubbleX - 14, bubbleY + 26);
+        ctx.lineTo(bubbleX, bubbleY + 32);
+        ctx.closePath();
+        ctx.fill();
+
+        // 말풍선 텍스트
+        ctx.fillStyle = '#451a03';
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(catSpeech, bubbleX + 14, bubbleY + bubbleH / 2 + 1);
+        ctx.restore();
+      }
+    }
+
+    // ==========================================
+    // 7. 손가락 궤적, 반투명 점선 가이드 및 노란 점 그리기
+    // ==========================================
+    function drawPatternGuide() {
+      if (!currentMissionPattern || !currentMissionPattern.guide) return;
+      const guide = currentMissionPattern.guide;
+      if (guide.length < 2) return;
+
+      ctx.save();
+      ctx.strokeStyle = currentMissionPattern.color;
+      ctx.lineWidth = 8;
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      ctx.setLineDash([16, 14]);
+      ctx.lineDashOffset = -(frameCount * 0.8);
+      ctx.globalAlpha = 0.42;
+
+      ctx.beginPath();
+      ctx.moveTo(guide[0].x, guide[0].y);
+      for (let i = 1; i < guide.length; i++) {
+        ctx.lineTo(guide[i].x, guide[i].y);
+      }
+      ctx.stroke();
+
+      // 시작점 표시 (START)
+      ctx.setLineDash([]);
+      ctx.globalAlpha = 0.75;
+      ctx.fillStyle = currentMissionPattern.color;
+      ctx.beginPath();
+      ctx.arc(guide[0].x, guide[0].y, 12, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = '#ffffff';
+      ctx.font = 'bold 11px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('START', guide[0].x, guide[0].y - 20);
+      ctx.restore();
+    }
+
+    function drawFingerBlade() {
+      const now = Date.now();
+      bladeTrail = bladeTrail.filter(p => now - p.time < 220);
+
+      // 마법 무늬 잔상
+      for (let i = magicPatternTrails.length - 1; i >= 0; i--) {
+        const m = magicPatternTrails[i];
+        m.life -= 0.035;
+        if (m.life <= 0) {
+          magicPatternTrails.splice(i, 1);
+          continue;
+        }
+        if (m.points && m.points.length > 1) {
+          ctx.save();
+          ctx.strokeStyle = m.color || '#facc15';
+          ctx.shadowColor = m.color || '#facc15';
+          ctx.shadowBlur = 18;
+          ctx.lineWidth = 12 * m.life;
+          ctx.lineCap = 'round';
+          ctx.lineJoin = 'round';
+          ctx.globalAlpha = m.life;
+          ctx.beginPath();
+          ctx.moveTo(m.points[0].x, m.points[0].y);
+          for (let j = 1; j < m.points.length; j++) {
+            ctx.lineTo(m.points[j].x, m.points[j].y);
+          }
+          ctx.stroke();
+          ctx.restore();
+        }
+      }
+
+      // 실시간 손가락 칼날 궤적
+      if (bladeTrail.length > 1) {
+        for (let i = 1; i < bladeTrail.length; i++) {
+          const p1 = bladeTrail[i - 1];
+          const p2 = bladeTrail[i];
+          const ratio = i / bladeTrail.length;
+
+          ctx.save();
+          ctx.strokeStyle = `rgba(253, 224, 71, ${ratio * 0.9})`;
+          ctx.shadowColor = '#f59e0b';
+          ctx.shadowBlur = 12;
+          ctx.lineWidth = ratio * 14;
+          ctx.lineCap = 'round';
+          ctx.beginPath();
+          ctx.moveTo(p1.x, p1.y);
+          ctx.lineTo(p2.x, p2.y);
+          ctx.stroke();
+          ctx.restore();
+        }
+      }
+
+      // 검지 손가락 끝 노란 점 포인터
+      if (fingerPos.active) {
+        ctx.save();
+        ctx.fillStyle = '#facc15';
+        ctx.shadowColor = '#fef08a';
+        ctx.shadowBlur = 15;
+        ctx.beginPath();
+        ctx.arc(fingerPos.x, fingerPos.y, 11, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 2.5;
+        ctx.stroke();
+        ctx.restore();
+      }
+    }
+
+    // ==========================================
+    // 8. 상단 HUD (점수 & 하트 목숨) 및 메인 게임 루프
+    // ==========================================
+    function drawHUD() {
+      ctx.save();
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.45)';
+      ctx.beginPath();
+      if (typeof ctx.roundRect === 'function') {
+        ctx.roundRect(16, 14, 155, 44, 14);
+      } else {
+        ctx.rect(16, 14, 155, 44);
+      }
+      ctx.fill();
+
+      ctx.fillStyle = '#fde047';
+      ctx.font = '24px Jua, sans-serif';
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(`🍉 ${score}점`, 30, 37);
+
+      ctx.textAlign = 'right';
+      let heartsText = '';
+      for (let i = 0; i < 3; i++) {
+        heartsText += i < lives ? '❤️' : '🖤';
+      }
+      ctx.font = '24px sans-serif';
+      ctx.fillText(heartsText, canvas.width - 20, 37);
+      ctx.restore();
+    }
+
+    function gameLoop() {
+      frameCount++;
+
+      // 1. 배경 그리기 (웹캠 거울 반전 또는 따뜻한 주방 배경)
+      if (cameraReady && videoElement.readyState >= 2) {
+        ctx.save();
+        ctx.translate(canvas.width, 0);
+        ctx.scale(-1, 1);
+        ctx.drawImage(videoElement, 0, 0, canvas.width, canvas.height);
+        ctx.restore();
+
+        ctx.fillStyle = 'rgba(69, 26, 3, 0.25)';
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+      } else {
+        const grad = ctx.createLinearGradient(0, 0, 0, canvas.height);
+        grad.addColorStop(0, '#78350f');
+        grad.addColorStop(1, '#451a03');
+        ctx.fillStyle = grad;
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+      }
+
+      if (gameState === 'PLAYING') {
+        // 중앙 반투명 점선 가이드
+        drawPatternGuide();
+
+        // 과일 생성
+        const spawnRate = Math.max(38, 72 - Math.floor(score / 60));
+        if (frameCount % spawnRate === 0) {
+          spawnFruitOrBomb();
+        }
+
+        // 과일 이동, 충돌 판정, 그리기
+        for (let i = fruits.length - 1; i >= 0; i--) {
+          const f = fruits[i];
+          f.x += f.vx;
+          f.y += f.vy;
+          f.vy += f.gravity;
+          f.rotation += f.vRot;
+
+          // 손가락 칼날과 충돌 체크
+          if (fingerPos.active) {
+            const dist = Math.hypot(fingerPos.x - f.x, fingerPos.y - f.y);
+            if (dist < f.radius + 14) {
+              sliceFruit(i);
+              continue;
+            }
+          }
+
+          // 화면 아래로 떨어진 경우 처리
+          if (f.y > canvas.height + 65 && f.vy > 0) {
+            fruits.splice(i, 1);
+            continue;
+          }
+
+          // 과일 또는 폭탄 그리기
+          ctx.save();
+          ctx.translate(f.x, f.y);
+          ctx.rotate(f.rotation);
+          ctx.font = `${f.radius * 1.75}px sans-serif`;
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText(f.emoji, 0, 0);
+          ctx.restore();
+        }
+      }
+
+      // 쪼개진 과일 조각 업데이트 및 그리기
+      for (let i = slicedPieces.length - 1; i >= 0; i--) {
+        const p = slicedPieces[i];
+        p.x += p.vx;
+        p.y += p.vy;
+        p.vy += 0.35;
+        p.rotation += p.vRot;
+        p.alpha -= 0.025;
+
+        if (p.alpha <= 0) {
+          slicedPieces.splice(i, 1);
+          continue;
+        }
+
+        ctx.save();
+        ctx.globalAlpha = p.alpha;
+        ctx.translate(p.x, p.y);
+        ctx.rotate(p.rotation);
+        ctx.font = `${p.radius * 1.3}px sans-serif`;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(p.emoji, 0, 0);
+        ctx.restore();
+      }
+
+      // 과즙 파티클 업데이트 및 그리기
+      for (let i = particles.length - 1; i >= 0; i--) {
+        const pt = particles[i];
+        pt.x += pt.vx;
+        pt.y += pt.vy;
+        pt.vy += 0.25;
+        pt.alpha -= 0.03;
+
+        if (pt.alpha <= 0) {
+          particles.splice(i, 1);
+          continue;
+        }
+
+        ctx.save();
+        ctx.globalAlpha = pt.alpha;
+        ctx.fillStyle = pt.color;
+        ctx.beginPath();
+        ctx.arc(pt.x, pt.y, pt.size, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+
+      // 콤보 및 보너스 텍스트 팝업
+      for (let i = floatingTexts.length - 1; i >= 0; i--) {
+        const ft = floatingTexts[i];
+        ft.y += ft.vy;
+        ft.alpha -= 0.022;
+        if (ft.alpha <= 0) {
+          floatingTexts.splice(i, 1);
+          continue;
+        }
+        ctx.save();
+        ctx.globalAlpha = ft.alpha;
+        ctx.fillStyle = ft.color || '#fde047';
+        ctx.strokeStyle = '#451a03';
+        ctx.lineWidth = 4;
+        ctx.font = '24px Jua, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.strokeText(ft.text, ft.x, ft.y);
+        ctx.fillText(ft.text, ft.x, ft.y);
+        ctx.restore();
+      }
+
+      // 3D 검은 고양이 & 말풍선 렌더링
+      drawCatCharacter();
+
+      // 손가락 칼날 궤적 & 노란 점 그리기
+      drawFingerBlade();
+
+      // 상단 점수 및 목숨 HUD
+      if (gameState === 'PLAYING') {
+        drawHUD();
+      }
+
+      requestAnimationFrame(gameLoop);
+    }
+
+    // ==========================================
+    // 9. 마우스 / 터치 입력 및 MediaPipe 웹캠 연결
+    // ==========================================
+    function updatePointer(clientX, clientY) {
+      const rect = canvas.getBoundingClientRect();
+      const scaleX = canvas.width / rect.width;
+      const scaleY = canvas.height / rect.height;
+      const x = (clientX - rect.left) * scaleX;
+      const y = (clientY - rect.top) * scaleY;
+      handleFingerMove(x, y);
+    }
+
+    canvas.addEventListener('mousemove', (e) => {
+      updatePointer(e.clientX, e.clientY);
+    });
+
+    canvas.addEventListener('touchmove', (e) => {
+      e.preventDefault();
+      if (e.touches.length > 0) {
+        updatePointer(e.touches[0].clientX, e.touches[0].clientY);
+      }
+    }, { passive: false });
+
+    canvas.addEventListener('touchend', () => {
+      handleFingerEnd();
+    });
+
+    function showReadyOverlay() {
+      loadingSpinner.classList.add('hidden');
+      overlayTitle.textContent = '3D 검은 고양이 과일 깨기!';
+      overlayDesc.textContent = cameraReady
+        ? '웹캠 준비 완료! 검지 손가락으로 과일을 베거나 중앙 점선 무늬를 따라 그려보세요!'
+        : '카메라를 켤 수 없어요. 주소창의 자물쇠에서 카메라를 허용해 주세요. (마우스나 터치로도 플레이할 수 있어요!)';
+      startBtn.classList.remove('hidden');
+    }
+
+    startBtn.addEventListener('click', () => {
+      initAudio();
+      startGame();
+    });
+
+    window.addEventListener('load', () => {
+      init3DBlackCat();
+      gameLoop();
+
+      // MediaPipe Hands 초기화
+      if (typeof Hands !== 'undefined' && typeof Camera !== 'undefined') {
+        const hands = new Hands({
+          locateFile: (file) => `https://cdn.jsdelivr.net/npm/@mediapipe/hands@0.4.1675469240/${file}`
+        });
+
+        hands.setOptions({
+          maxNumHands: 1,
+          modelComplexity: 0,
+          minDetectionConfidence: 0.5,
+          minTrackingConfidence: 0.5
+        });
+
+        hands.onResults((results) => {
+          if (results.multiHandLandmarks && results.multiHandLandmarks.length > 0) {
+            const indexTip = results.multiHandLandmarks[0][8];
+            const mirroredX = (1 - indexTip.x) * canvas.width;
+            const y = indexTip.y * canvas.height;
+            handleFingerMove(mirroredX, y);
+          } else {
+            handleFingerEnd();
+          }
+        });
+
+        const camera = new Camera(videoElement, {
+          onFrame: async () => {
+            await hands.send({ image: videoElement });
+          },
+          width: 640,
+          height: 480
+        });
+
+        camera.start()
+          .then(() => {
+            cameraReady = true;
+            showReadyOverlay();
+          })
+          .catch(() => {
+            cameraReady = false;
+            showReadyOverlay();
+          });
+      } else {
+        cameraReady = false;
+        showReadyOverlay();
+      }
+    });
+  </script>
+</body>
+</html>
