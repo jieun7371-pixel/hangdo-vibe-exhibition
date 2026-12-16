@@ -1,0 +1,865 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>🍤 새우깡 팡팡</title>
+  <!-- Tailwind CSS를 불러와서 화면을 깔끔하게 꾸며줍니다 -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  
+  <!-- 요청하신 MediaPipe 라이브러리 스크립트 2개 -->
+  <script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils@0.3.1675466862/camera_utils.js" crossorigin="anonymous"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands@0.4.1675469240/hands.js" crossorigin="anonymous"></script>
+</head>
+<body class="bg-slate-900 text-white min-h-screen flex flex-col items-center justify-center p-4 font-sans">
+
+  <!-- 상단 간단한 안내 문구 -->
+  <div class="text-center mb-4">
+    <h1 class="text-2xl sm:text-3xl font-bold text-yellow-400 mb-1">🍤 새우깡 팡팡!</h1>
+    <p class="text-slate-300 text-sm sm:text-base">검지 손가락 끝(노란 점)으로 🍤는 잡고 💣는 피하세요!</p>
+  </div>
+
+  <!-- 비디오와 캔버스, 그리고 게임 화면(시작/종료/에러)들을 담는 상자 -->
+  <div class="relative w-full max-w-[640px] bg-slate-800 rounded-2xl overflow-hidden shadow-2xl border-2 border-slate-700 flex items-center justify-center">
+    
+    <!-- 웹캠 원본 영상을 받아올 비디오 태그 -->
+    <video id="input_video" class="hidden" playsinline></video>
+    
+    <!-- 실제 화면에 보여줄 640x480 크기의 캔버스 -->
+    <canvas id="output_canvas" width="640" height="480" class="w-full h-auto block bg-black"></canvas>
+
+    <!-- 1. 카메라 로딩 및 에러 안내 화면 -->
+    <div id="status_box" class="absolute inset-0 flex flex-col items-center justify-center bg-slate-900/95 p-6 text-center z-30">
+      <div id="loading_spinner" class="w-12 h-12 border-4 border-yellow-400 border-t-transparent rounded-full animate-spin mb-4"></div>
+      <p id="status_message" class="text-lg font-medium text-white">카메라와 AI 모델을 준비하고 있어요...</p>
+    </div>
+
+    <!-- 2. 시작 화면 ("🍤 새우깡 팡팡" 제목 + "시작" 버튼) -->
+    <div id="start_screen" class="hidden absolute inset-0 flex flex-col items-center justify-center bg-slate-900/80 backdrop-blur-sm p-6 text-center z-20">
+      <h2 class="text-4xl sm:text-5xl font-extrabold text-yellow-400 mb-3 drop-shadow-lg">🍤 새우깡 팡팡</h2>
+      <p class="text-slate-200 text-sm sm:text-base mb-6 leading-relaxed">
+        제한시간 안에 목표 점수를 넘기면 <span class="text-emerald-400 font-bold">다음 스테이지 + 시간 연장!</span><br>
+        <span class="text-amber-300 font-semibold">👑 왕새우(+3점)</span> · <span class="text-sky-300 font-semibold">🧲 자석(자동 흡수!)</span> · <span class="text-emerald-300 font-semibold">🛡️ 방패(폭탄 1회 방어)</span><br>
+        <span class="text-pink-400 font-semibold">🔥 10·20·30콤보 달성 시 2배·3배·4배 피버!</span>
+      </p>
+      <button id="start_btn" class="px-10 py-4 bg-yellow-400 hover:bg-yellow-300 active:scale-95 text-slate-900 font-extrabold text-2xl rounded-2xl shadow-lg transition transform cursor-pointer">
+        시작
+      </button>
+    </div>
+
+    <!-- 3. 게임 종료 화면 ("끝! 내 점수: ○○", 신기록 표시, 최고 점수, "다시 하기" 버튼) -->
+    <div id="end_screen" class="hidden absolute inset-0 flex flex-col items-center justify-center bg-slate-900/85 backdrop-blur-sm p-6 text-center z-20">
+      <!-- 신기록 달성 시에만 나타나는 배지 -->
+      <div id="new_record_badge" class="hidden text-2xl sm:text-3xl font-extrabold text-emerald-400 mb-2 animate-bounce">
+        🎉 신기록!
+      </div>
+      <h2 id="final_score_text" class="text-3xl sm:text-5xl font-extrabold text-yellow-400 mb-2 drop-shadow-lg">끝! 내 점수: 0</h2>
+      <p id="high_score_text" class="text-xl sm:text-2xl font-bold text-slate-200 mb-2">최고 점수: 0</p>
+      <p id="max_combo_text" class="text-base sm:text-lg font-semibold text-amber-300 mb-8">최대 콤보: 0연속</p>
+      <button id="restart_btn" class="px-8 py-4 bg-yellow-400 hover:bg-yellow-300 active:scale-95 text-slate-900 font-extrabold text-xl rounded-2xl shadow-lg transition transform cursor-pointer">
+        다시 하기
+      </button>
+    </div>
+
+  </div>
+
+  <script>
+    // ==========================================
+    // [게임 설정 값] 나중에 이 숫자들만 바꾸면 게임 규칙을 쉽게 조절할 수 있어요!
+    // ==========================================
+    const CONFIG = {
+      GOOD: 48,            // 손가락과 아이템이 닿았다고 인정하는 거리 (픽셀)
+      BAD: 0.24,           // 폭탄(💣)이 나올 기본 확률 (24%)
+      GOLD: 0.11,          // 보너스 왕새우(👑)가 나올 확률 (11%)
+      POWERUP: 0.08,       // 특수 아이템(🧲 자석, 🛡️ 방패)이 나올 확률 (8%)
+      GAME_TIME: 30,       // 게임 시작 기본 제한시간 (30초)
+      SPAWN: 720,          // 새 아이템이 나타나는 기본 간격 (0.72초)
+      SPEED: 4.2,          // 아이템이 아래로 떨어지는 기본 속도
+      MAX_SPEED_MULT: 1.5, // 스테이지 진행 중 시간 경과에 따른 최대 가속 배율
+      ITEM_SIZE: 46,       // 이모지 크기 (픽셀)
+      // 스테이지별 정보: nextGoal(다음 스테이지로 가기 위한 목표 점수), bonusTime(클리어 시 추가되는 시간)
+      STAGES: [
+        { level: 1, name: 'STAGE 1', nextGoal: 50,   bonusTime: 25, color: '#4ADE80', speedMult: 1.0,  spawnMult: 1.0,  bombBonus: 0.00 },
+        { level: 2, name: 'STAGE 2', nextGoal: 150,  bonusTime: 20, color: '#38BDF8', speedMult: 1.2,  spawnMult: 0.88, bombBonus: 0.04 },
+        { level: 3, name: 'STAGE 3', nextGoal: 500,  bonusTime: 20, color: '#C084FC', speedMult: 1.42, spawnMult: 0.76, bombBonus: 0.08 },
+        { level: 4, name: 'STAGE 4', nextGoal: null, bonusTime: 0,  color: '#F43F5E', speedMult: 1.68, spawnMult: 0.65, bombBonus: 0.12 }
+      ]
+    };
+
+    // 1. HTML에서 필요한 요소(비디오, 캔버스, 안내창, 버튼 등)들을 가져옵니다.
+    const videoElement = document.getElementById('input_video');
+    const canvasElement = document.getElementById('output_canvas');
+    const canvasCtx = canvasElement.getContext('2d');
+    const statusBox = document.getElementById('status_box');
+    const loadingSpinner = document.getElementById('loading_spinner');
+    const statusMessage = document.getElementById('status_message');
+
+    // 시작 화면과 종료 화면 관련 요소들
+    const startScreen = document.getElementById('start_screen');
+    const startBtn = document.getElementById('start_btn');
+    const endScreen = document.getElementById('end_screen');
+    const restartBtn = document.getElementById('restart_btn');
+    const finalScoreText = document.getElementById('final_score_text');
+    const highScoreText = document.getElementById('high_score_text');
+    const maxComboText = document.getElementById('max_combo_text');
+    const newRecordBadge = document.getElementById('new_record_badge');
+
+    // ==========================================
+    // [최고 점수 저장 및 불러오기] (localStorage & try-catch 안전 처리)
+    // ==========================================
+    const HIGH_SCORE_KEY = 'shrimp_pang_high_score';
+
+    function getSavedHighScore() {
+      try {
+        const saved = localStorage.getItem(HIGH_SCORE_KEY);
+        return saved ? parseInt(saved, 10) || 0 : 0;
+      } catch (e) {
+        console.warn('최고 점수 불러오기 실패:', e);
+        return 0;
+      }
+    }
+
+    function saveHighScore(newScore) {
+      try {
+        localStorage.setItem(HIGH_SCORE_KEY, String(newScore));
+      } catch (e) {
+        console.warn('최고 점수 저장 실패:', e);
+      }
+    }
+
+    // ==========================================
+    // [Web Audio API 효과음 생성기] (외부 파일 없이 비프음 만들기)
+    // ==========================================
+    let audioCtx = null;
+
+    function playBeep(type) {
+      try {
+        if (!audioCtx) {
+          const AudioContext = window.AudioContext || window.webkitAudioContext;
+          audioCtx = new AudioContext();
+        }
+        if (audioCtx.state === 'suspended') {
+          audioCtx.resume();
+        }
+
+        const oscillator = audioCtx.createOscillator();
+        const gainNode = audioCtx.createGain();
+
+        if (type === 'gold') {
+          // 👑 왕새우 & 특수 아이템: 반짝이는 화음 효과음
+          oscillator.type = 'triangle';
+          oscillator.frequency.setValueAtTime(1046, audioCtx.currentTime); // 도(C6)
+          oscillator.frequency.setValueAtTime(1318, audioCtx.currentTime + 0.07); // 미(E6)
+          oscillator.frequency.setValueAtTime(1568, audioCtx.currentTime + 0.14); // 솔(G6)
+          
+          gainNode.gain.setValueAtTime(0.3, audioCtx.currentTime);
+          gainNode.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.25);
+          
+          oscillator.connect(gainNode);
+          gainNode.connect(audioCtx.destination);
+          oscillator.start();
+          oscillator.stop(audioCtx.currentTime + 0.25);
+        } else if (type === 'shield') {
+          // 🛡️ 방패로 폭탄을 막아냈을 때: 띵~ 하고 튕겨내는 금속음
+          oscillator.type = 'sine';
+          oscillator.frequency.setValueAtTime(600, audioCtx.currentTime);
+          oscillator.frequency.exponentialRampToValueAtTime(1400, audioCtx.currentTime + 0.18);
+          
+          gainNode.gain.setValueAtTime(0.3, audioCtx.currentTime);
+          gainNode.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.2);
+          
+          oscillator.connect(gainNode);
+          gainNode.connect(audioCtx.destination);
+          oscillator.start();
+          oscillator.stop(audioCtx.currentTime + 0.2);
+        } else if (type === 'stageup') {
+          // 🚀 스테이지 업! 웅장하고 신나는 4연속 상승 화음
+          oscillator.type = 'triangle';
+          oscillator.frequency.setValueAtTime(523.25, audioCtx.currentTime);        // 도(C5)
+          oscillator.frequency.setValueAtTime(659.25, audioCtx.currentTime + 0.08); // 미(E5)
+          oscillator.frequency.setValueAtTime(783.99, audioCtx.currentTime + 0.16); // 솔(G5)
+          oscillator.frequency.setValueAtTime(1046.5, audioCtx.currentTime + 0.24); // 높은 도(C6)
+
+          gainNode.gain.setValueAtTime(0.35, audioCtx.currentTime);
+          gainNode.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.42);
+
+          oscillator.connect(gainNode);
+          gainNode.connect(audioCtx.destination);
+          oscillator.start();
+          oscillator.stop(audioCtx.currentTime + 0.42);
+        } else if (type === 'good') {
+          // 🍤 새우튀김을 잡았을 때: 콤보가 높을수록 음정이 조금씩 올라가서 더 신나요!
+          const pitchBoost = Math.min(combo * 35, 450);
+          oscillator.type = 'sine';
+          oscillator.frequency.setValueAtTime(880 + pitchBoost, audioCtx.currentTime);
+          oscillator.frequency.exponentialRampToValueAtTime(1250 + pitchBoost, audioCtx.currentTime + 0.1);
+          
+          gainNode.gain.setValueAtTime(0.25, audioCtx.currentTime);
+          gainNode.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.12);
+          
+          oscillator.connect(gainNode);
+          gainNode.connect(audioCtx.destination);
+          oscillator.start();
+          oscillator.stop(audioCtx.currentTime + 0.12);
+        } else {
+          // 💣 폭탄에 닿았을 때: 낮고 묵직한 경고음
+          oscillator.type = 'sawtooth';
+          oscillator.frequency.setValueAtTime(180, audioCtx.currentTime);
+          oscillator.frequency.exponentialRampToValueAtTime(75, audioCtx.currentTime + 0.22);
+          
+          gainNode.gain.setValueAtTime(0.35, audioCtx.currentTime);
+          gainNode.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.22);
+          
+          oscillator.connect(gainNode);
+          gainNode.connect(audioCtx.destination);
+          oscillator.start();
+          oscillator.stop(audioCtx.currentTime + 0.22);
+        }
+      } catch (e) {
+        // 브라우저 오디오 정책으로 소리가 안 나더라도 게임은 정상 진행됩니다.
+      }
+    }
+
+    // 게임 상태 및 변수들
+    let gameState = 'LOADING';   // 현재 상태: 'LOADING', 'START', 'PLAYING', 'ENDED'
+    let score = 0;               // 현재 점수
+    let stageIndex = 0;          // 현재 스테이지 번호 (0: 1단계, 1: 2단계, 2: 3단계, 3: 4단계)
+    let currentStage = CONFIG.STAGES[0]; // 현재 스테이지 객체
+    let stageBanner = null;      // 스테이지가 바뀔 때 화면 중앙에 크게 뜨는 알림 정보
+    let combo = 0;               // 현재 연속 콤보 수
+    let maxCombo = 0;            // 이번 판 최대 콤보 수
+    let shakeFrames = 0;         // 폭탄 터졌을 때 화면 흔들림 남은 프레임
+    let magnetEndTime = 0;       // 🧲 자석 아이템이 끝나는 시각
+    let hasShield = false;       // 🛡️ 폭탄을 1번 막아주는 방패 보유 여부
+    let highScore = getSavedHighScore(); // 저장된 최고 점수 불러오기
+    let stageDuration = CONFIG.GAME_TIME; // 현재 스테이지에 주어진 총 시간 (초)
+    let timeLeft = CONFIG.GAME_TIME;      // 남은 시간 (초)
+    let stageStartTime = 0;      // 현재 스테이지가 시작된 시각
+    let lastSpawnTime = 0;       // 마지막으로 아이템이 생성된 시각
+    let items = [];              // 화면에 떨어지고 있는 아이템 목록
+    let popups = [];             // 잠깐 떠올랐다 사라지는 점수 글자 목록
+    let particles = [];          // 터치할 때 팡! 하고 터지는 반짝이 입자 목록
+    let fingerTrail = [];        // 손가락 끝을 따라오는 빛나는 궤적 목록
+
+    // 게임을 시작(또는 다시 시작)할 때 모든 값을 초기화하는 함수
+    function startGame() {
+      try {
+        if (!audioCtx) {
+          const AudioContext = window.AudioContext || window.webkitAudioContext;
+          audioCtx = new AudioContext();
+        }
+        if (audioCtx.state === 'suspended') {
+          audioCtx.resume();
+        }
+      } catch (e) {}
+
+      score = 0;
+      stageIndex = 0;
+      currentStage = CONFIG.STAGES[0];
+      stageBanner = null;
+      combo = 0;
+      maxCombo = 0;
+      shakeFrames = 0;
+      magnetEndTime = 0;
+      hasShield = false;
+      stageDuration = CONFIG.GAME_TIME;
+      timeLeft = CONFIG.GAME_TIME;
+      items = [];
+      popups = [];
+      particles = [];
+      fingerTrail = [];
+      stageStartTime = Date.now();
+      lastSpawnTime = Date.now();
+      gameState = 'PLAYING';
+
+      startScreen.classList.add('hidden');
+      endScreen.classList.add('hidden');
+      newRecordBadge.classList.add('hidden');
+    }
+
+    // 시작 버튼과 다시 하기 버튼에 클릭 이벤트를 연결합니다.
+    startBtn.addEventListener('click', startGame);
+    restartBtn.addEventListener('click', startGame);
+
+    // 새로운 아이템(새우튀김, 왕새우, 특수 아이템, 또는 폭탄)을 화면 위쪽 무작위 위치에 만드는 함수
+    function spawnItem() {
+      const margin = 45;
+      const randomX = Math.random() * (canvasElement.width - margin * 2) + margin;
+      
+      // 스테이지가 올라갈수록 폭탄 확률도 조금씩 높아집니다.
+      const bombChance = CONFIG.BAD + currentStage.bombBonus;
+      const rand = Math.random();
+      let type = 'shrimp';
+      let emoji = '🍤';
+      let speedMult = 1.0;
+
+      if (rand < bombChance) {
+        type = 'bomb';
+        emoji = '💣';
+      } else if (rand < bombChance + CONFIG.GOLD) {
+        type = 'gold';
+        emoji = '👑';
+        speedMult = 1.35;
+      } else if (rand < bombChance + CONFIG.GOLD + CONFIG.POWERUP) {
+        // 자석 또는 방패 무작위 등장!
+        if (Math.random() < 0.5) {
+          type = 'magnet';
+          emoji = '🧲';
+        } else {
+          type = 'shield';
+          emoji = '🛡️';
+        }
+        speedMult = 1.15;
+      }
+
+      items.push({
+        x: randomX,
+        y: -30,
+        type: type,
+        emoji: emoji,
+        speedMult: speedMult,
+        wobbleOffset: Math.random() * Math.PI * 2
+      });
+    }
+
+    // 아이템을 잡거나 폭탄이 터질 때 화려한 파티클(불꽃놀이 입자)을 만드는 함수
+    function createParticles(x, y, colors, count = 14) {
+      for (let i = 0; i < count; i++) {
+        const angle = (Math.PI * 2 * i) / count + (Math.random() - 0.5) * 0.4;
+        const speed = 2.5 + Math.random() * 5.5;
+        particles.push({
+          x: x,
+          y: y,
+          vx: Math.cos(angle) * speed,
+          vy: Math.sin(angle) * speed,
+          radius: 4 + Math.random() * 4,
+          color: colors[Math.floor(Math.random() * colors.length)],
+          alpha: 1.0
+        });
+      }
+    }
+
+    // 점수를 얻거나 잃었을 때 그 자리에 글자를 추가하는 함수
+    function addPopup(x, y, text, color) {
+      popups.push({
+        x: x,
+        y: y,
+        text: text,
+        color: color,
+        alpha: 1.0 // 투명도 (1.0에서 시작해 점점 0이 되면서 사라집니다)
+      });
+    }
+
+    // 테두리가 있는 선명한 글씨를 캔버스에 그리는 도우미 함수
+    function drawTextWithOutline(text, x, y, font, fillColor, align = 'left', baseline = 'top', alpha = 1.0) {
+      canvasCtx.save();
+      canvasCtx.globalAlpha = alpha;
+      canvasCtx.font = font;
+      canvasCtx.textAlign = align;
+      canvasCtx.textBaseline = baseline;
+      
+      canvasCtx.lineWidth = 6;
+      canvasCtx.strokeStyle = 'rgba(0, 0, 0, 0.85)';
+      canvasCtx.strokeText(text, x, y);
+      
+      canvasCtx.fillStyle = fillColor;
+      canvasCtx.fillText(text, x, y);
+      canvasCtx.restore();
+    }
+
+    // 현재 콤보에 따른 피버 단계(1~3단계) 및 점수 배율(2배~4배) 정보를 반환하는 함수
+    function getFeverInfo(currentCombo) {
+      if (currentCombo >= 30) {
+        return {
+          level: 3,
+          mult: 4,
+          label: '3단계 피버! (4배!)',
+          color: '#FACC15',
+          trailRgb: '250, 204, 21',
+          spawnMult: 0.62
+        };
+      } else if (currentCombo >= 20) {
+        return {
+          level: 2,
+          mult: 3,
+          label: '2단계 피버! (3배!)',
+          color: '#C084FC',
+          trailRgb: '192, 132, 252',
+          spawnMult: 0.70
+        };
+      } else if (currentCombo >= 10) {
+        return {
+          level: 1,
+          mult: 2,
+          label: '1단계 피버! (2배!)',
+          color: '#F43F5E',
+          trailRgb: '244, 63, 94',
+          spawnMult: 0.78
+        };
+      }
+      return {
+        level: 0,
+        mult: 1,
+        label: '',
+        color: '#FACC15',
+        trailRgb: '250, 204, 21',
+        spawnMult: 1.0
+      };
+    }
+
+    // 2. AI가 손 모양을 분석할 때마다 실행되는 함수 (매 프레임마다 계속 실행돼요)
+    function onResults(results) {
+      // 카메라가 처음 준비되면 로딩 창을 닫고 '시작 화면'을 보여줍니다.
+      if (gameState === 'LOADING') {
+        gameState = 'START';
+        statusBox.classList.add('hidden');
+        startScreen.classList.remove('hidden');
+      }
+
+      // 캔버스 초기화 및 거울 모드(좌우 반전) 카메라 영상 그리기
+      canvasCtx.save();
+      canvasCtx.clearRect(0, 0, canvasElement.width, canvasElement.height);
+
+      // 폭탄에 닿았을 때 화면이 부르르 떨리는 효과 (스크린 쉐이크)
+      if (shakeFrames > 0) {
+        const shakeX = (Math.random() - 0.5) * 18;
+        const shakeY = (Math.random() - 0.5) * 18;
+        canvasCtx.translate(shakeX, shakeY);
+        shakeFrames--;
+      }
+
+      canvasCtx.save();
+      canvasCtx.translate(canvasElement.width, 0);
+      canvasCtx.scale(-1, 1);
+      canvasCtx.drawImage(results.image, 0, 0, canvasElement.width, canvasElement.height);
+      canvasCtx.restore();
+
+      // 내 검지 손가락 끝(8번 랜드마크) 위치 계산하기
+      let fingerX = null;
+      let fingerY = null;
+
+      const landmarks = results.multiHandLandmarks && results.multiHandLandmarks[0];
+      const indexFingerTip = landmarks && landmarks[8];
+
+      if (indexFingerTip && typeof indexFingerTip.x === 'number' && typeof indexFingerTip.y === 'number') {
+        fingerX = (1 - indexFingerTip.x) * canvasElement.width;
+        fingerY = indexFingerTip.y * canvasElement.height;
+
+        // 손가락 궤적(트레일) 기록 추가
+        fingerTrail.push({ x: fingerX, y: fingerY });
+        if (fingerTrail.length > 10) {
+          fingerTrail.shift();
+        }
+      } else if (fingerTrail.length > 0) {
+        fingerTrail.shift();
+      }
+
+      // ==========================================
+      // [게임 진행 중일 때만 실행되는 로직]
+      // ==========================================
+      if (gameState === 'PLAYING') {
+        const currentTime = Date.now();
+        const fever = getFeverInfo(combo);
+        const isMagnetActive = currentTime < magnetEndTime;
+
+        // 1) 현재 스테이지의 남은 시간 및 진행률 계산하기
+        const elapsedSeconds = (currentTime - stageStartTime) / 1000;
+        timeLeft = Math.max(0, Math.ceil(stageDuration - elapsedSeconds));
+        
+        const progress = Math.min(1, elapsedSeconds / stageDuration);
+        // 기본 시간 가속에 현재 스테이지의 속도 배율을 곱해줍니다.
+        const currentSpeed = CONFIG.SPEED * (1 + (CONFIG.MAX_SPEED_MULT - 1) * progress) * currentStage.speedMult;
+
+        // 시간이 0초가 되었을 때: 목표 점수를 넘겼으면 다음 스테이지로 시간 연장! 아니면 게임 종료!
+        if (timeLeft <= 0) {
+          if (currentStage.nextGoal !== null && score >= currentStage.nextGoal) {
+            // 다음 스테이지로 승급하며 시간이 쭉 오르는 연출!
+            const addedTime = currentStage.bonusTime;
+            stageIndex += 1;
+            currentStage = CONFIG.STAGES[stageIndex];
+            stageDuration = addedTime;
+            timeLeft = addedTime;
+            stageStartTime = currentTime;
+
+            // 화면에 남아있던 폭탄은 깔끔하게 비워줍니다.
+            items = items.filter(it => it.type !== 'bomb');
+
+            playBeep('stageup');
+            createParticles(canvasElement.width / 2, canvasElement.height / 2, [currentStage.color, '#FDE047', '#FFFFFF'], 36);
+            addPopup(canvasElement.width - 110, 85, `+${addedTime}초 연장! ⏰`, '#4ADE80');
+
+            stageBanner = {
+              text: `🎉 ${currentStage.name} 진출!`,
+              subText: `목표 달성 보너스! 제한시간 +${addedTime}초 충전!`,
+              color: currentStage.color,
+              endTime: currentTime + 2400
+            };
+          } else {
+            // 목표 점수 미달이거나 마지막 STAGE 4 종료 시 게임 끝!
+            gameState = 'ENDED';
+            
+            if (score > highScore) {
+              highScore = score;
+              saveHighScore(highScore);
+              newRecordBadge.classList.remove('hidden');
+            } else {
+              newRecordBadge.classList.add('hidden');
+            }
+
+            finalScoreText.textContent = `끝! 내 점수: ${score} (${currentStage.name})`;
+            highScoreText.textContent = `최고 점수: ${highScore}`;
+            maxComboText.textContent = `최대 콤보: ${maxCombo}연속`;
+            endScreen.classList.remove('hidden');
+          }
+        }
+
+        // 2) 일정 시간(SPAWN)마다 새로운 아이템 생성 (스테이지 & 피버 단계에 따라 더 자주 등장!)
+        const currentSpawnRate = CONFIG.SPAWN * currentStage.spawnMult * fever.spawnMult;
+        if (currentTime - lastSpawnTime >= currentSpawnRate) {
+          spawnItem();
+          lastSpawnTime = currentTime;
+        }
+
+        // 3) 떨어지는 아이템들 이동 및 충돌 판정
+        canvasCtx.textAlign = 'center';
+        canvasCtx.textBaseline = 'middle';
+
+        for (let i = items.length - 1; i >= 0; i--) {
+          const item = items[i];
+          item.y += currentSpeed * item.speedMult;
+          let drawX = item.x + Math.sin(item.y * 0.03 + item.wobbleOffset) * 14;
+
+          // 🧲 자석 효과가 켜져 있으면 폭탄을 제외한 모든 좋은 아이템이 내 손가락으로 빨려옵니다!
+          if (isMagnetActive && fingerX !== null && fingerY !== null && item.type !== 'bomb') {
+            const dx = fingerX - item.x;
+            const dy = fingerY - item.y;
+            const dist = Math.hypot(dx, dy);
+            if (dist < 260 && dist > 1) {
+              item.x += (dx / dist) * 14;
+              item.y += (dy / dist) * 14;
+              drawX = item.x;
+            }
+          }
+
+          let isTouched = false;
+          if (fingerX !== null && fingerY !== null) {
+            const distance = Math.hypot(fingerX - drawX, fingerY - item.y);
+            
+            if (distance <= CONFIG.GOOD) {
+              isTouched = true;
+
+              if (item.type === 'shrimp') {
+                const prevLevel = fever.level;
+                combo += 1;
+                if (combo > maxCombo) maxCombo = combo;
+                const newFever = getFeverInfo(combo);
+
+                // 새로운 피버 단계(10·20·30콤보)에 진입했을 때 축하 연출!
+                if (newFever.level > prevLevel) {
+                  playBeep('stageup');
+                  createParticles(drawX, item.y, [newFever.color, '#FFFFFF', '#FDE047'], 28);
+                  addPopup(drawX, item.y - 34, `🔥 ${newFever.label}`, newFever.color);
+                }
+
+                const bonus = (combo > 0 && combo % 5 === 0) ? 1 : 0;
+                const gained = (1 + bonus) * newFever.mult;
+                score += gained;
+                
+                playBeep('good');
+                createParticles(drawX, item.y, ['#FACC15', '#FB923C', '#FEF08A'], 12);
+                const label = newFever.level > 0
+                  ? `+${gained} (${newFever.mult}배!)`
+                  : (bonus > 0 ? `+${gained} (${combo}콤보!)` : `+${gained}`);
+                addPopup(drawX, item.y, label, newFever.level > 0 ? newFever.color : '#4ADE80');
+              } else if (item.type === 'gold') {
+                const prevLevel = fever.level;
+                combo += 1;
+                if (combo > maxCombo) maxCombo = combo;
+                const newFever = getFeverInfo(combo);
+
+                if (newFever.level > prevLevel) {
+                  playBeep('stageup');
+                  addPopup(drawX, item.y - 34, `🔥 ${newFever.label}`, newFever.color);
+                }
+
+                const gained = 3 * newFever.mult;
+                score += gained;
+                
+                playBeep('gold');
+                createParticles(drawX, item.y, ['#FDE047', '#38BDF8', '#FFFFFF', '#F472B6'], 24);
+                addPopup(drawX, item.y, `+${gained} 👑잭팟!`, '#FDE047');
+              } else if (item.type === 'magnet') {
+                // 🧲 4초 동안 주변 새우를 싹쓸이하는 자석 발동!
+                magnetEndTime = currentTime + 4000;
+                playBeep('gold');
+                createParticles(drawX, item.y, ['#38BDF8', '#818CF8', '#FFFFFF'], 20);
+                addPopup(drawX, item.y, '🧲 자석 발동!', '#38BDF8');
+              } else if (item.type === 'shield') {
+                // 🛡️ 폭탄 1회 방어막 장착!
+                hasShield = true;
+                playBeep('gold');
+                createParticles(drawX, item.y, ['#34D399', '#A7F3D0', '#FFFFFF'], 20);
+                addPopup(drawX, item.y, '🛡️ 방패 획득!', '#34D399');
+              } else {
+                // 💣 폭탄 터치 시 방패가 있으면 방어!
+                if (hasShield) {
+                  hasShield = false;
+                  playBeep('shield');
+                  createParticles(drawX, item.y, ['#34D399', '#FFFFFF', '#60A5FA'], 22);
+                  addPopup(drawX, item.y, '🛡️ 방어 성공!', '#34D399');
+                } else {
+                  combo = 0;
+                  score = Math.max(0, score - 2);
+                  shakeFrames = 14;
+                  
+                  playBeep('bad');
+                  createParticles(drawX, item.y, ['#EF4444', '#F97316', '#334155'], 22);
+                  addPopup(drawX, item.y, '-2 펑!', '#F87171');
+                }
+              }
+            }
+          }
+
+          if (isTouched || item.y > canvasElement.height + 40) {
+            items.splice(i, 1);
+            continue;
+          }
+
+          // 특수 아이템 및 왕새우 뒤에 빛나는 후광 효과 그리기
+          if (item.type === 'gold' || item.type === 'magnet' || item.type === 'shield') {
+            canvasCtx.save();
+            canvasCtx.beginPath();
+            canvasCtx.arc(drawX, item.y, 28, 0, Math.PI * 2);
+            if (item.type === 'gold') canvasCtx.fillStyle = 'rgba(250, 204, 21, 0.35)';
+            else if (item.type === 'magnet') canvasCtx.fillStyle = 'rgba(56, 189, 248, 0.35)';
+            else canvasCtx.fillStyle = 'rgba(52, 211, 153, 0.35)';
+            canvasCtx.fill();
+            canvasCtx.restore();
+            canvasCtx.font = `${CONFIG.ITEM_SIZE + 6}px sans-serif`;
+          } else {
+            canvasCtx.font = `${CONFIG.ITEM_SIZE}px sans-serif`;
+          }
+
+          canvasCtx.fillText(item.emoji, drawX, item.y);
+        }
+
+        // 4) 팡! 하고 터지는 파티클(불꽃 입자) 그리기
+        for (let i = particles.length - 1; i >= 0; i--) {
+          const p = particles[i];
+          p.x += p.vx;
+          p.y += p.vy;
+          p.vy += 0.2; // 중력처럼 살짝 아래로 떨어짐
+          p.alpha -= 0.035;
+
+          if (p.alpha <= 0) {
+            particles.splice(i, 1);
+            continue;
+          }
+
+          canvasCtx.save();
+          canvasCtx.globalAlpha = p.alpha;
+          canvasCtx.beginPath();
+          canvasCtx.arc(p.x, p.y, p.radius, 0, Math.PI * 2);
+          canvasCtx.fillStyle = p.color;
+          canvasCtx.fill();
+          canvasCtx.restore();
+        }
+
+        // 5) 잠깐 떠올랐다 사라지는 점수 텍스트(+1, -2 등) 그리기
+        for (let i = popups.length - 1; i >= 0; i--) {
+          const popup = popups[i];
+          popup.y -= 1.8;
+          popup.alpha -= 0.025;
+
+          if (popup.alpha <= 0) {
+            popups.splice(i, 1);
+            continue;
+          }
+
+          drawTextWithOutline(
+            popup.text,
+            popup.x,
+            popup.y,
+            'bold 28px sans-serif',
+            popup.color,
+            'center',
+            'middle',
+            popup.alpha
+          );
+        }
+
+        // 6) 왼쪽 위에 점수, 콤보, 활성화된 버프 상태 표시하기
+        drawTextWithOutline(`점수 ${score}`, 24, 24, 'bold 36px sans-serif', '#FACC15', 'left', 'top');
+        
+        let statusY = 68;
+        if (fever.level > 0) {
+          const nextComboTip = fever.level === 1 ? ' → 20콤보 3배!' : (fever.level === 2 ? ' → 30콤보 4배!' : ' MAX!');
+          drawTextWithOutline(`🔥 ${combo}콤보 ${fever.label}${nextComboTip}`, 24, statusY, 'bold 21px sans-serif', fever.color, 'left', 'top');
+          statusY += 30;
+        } else if (combo >= 2) {
+          drawTextWithOutline(`🔥 ${combo} 콤보! (10콤보 시 2배)`, 24, statusY, 'bold 20px sans-serif', '#FB923C', 'left', 'top');
+          statusY += 30;
+        }
+        if (isMagnetActive) {
+          const magSec = ((magnetEndTime - currentTime) / 1000).toFixed(1);
+          drawTextWithOutline(`🧲 자석 작동 중 (${magSec}초)`, 24, statusY, 'bold 20px sans-serif', '#38BDF8', 'left', 'top');
+          statusY += 30;
+        }
+        if (hasShield) {
+          drawTextWithOutline(`🛡️ 폭탄 방패 장착됨!`, 24, statusY, 'bold 20px sans-serif', '#34D399', 'left', 'top');
+        }
+
+        // 오른쪽 위에 남은 시간, 현재 스테이지, 다음 스테이지 목표 점수 표시
+        const timeColor = timeLeft <= 5 ? '#F87171' : '#FFFFFF';
+        drawTextWithOutline(`남은 시간 ${timeLeft}초`, canvasElement.width - 24, 24, 'bold 36px sans-serif', timeColor, 'right', 'top');
+        drawTextWithOutline(`${currentStage.name}`, canvasElement.width - 24, 68, 'bold 24px sans-serif', currentStage.color, 'right', 'top');
+
+        if (currentStage.nextGoal !== null) {
+          const isGoalReached = score >= currentStage.nextGoal;
+          const goalText = isGoalReached
+            ? `목표 ${currentStage.nextGoal}점 달성! (+${currentStage.bonusTime}초 확보)`
+            : `다음 스테이지 목표: ${currentStage.nextGoal}점`;
+          const goalColor = isGoalReached ? '#4ADE80' : '#E2E8F0';
+          drawTextWithOutline(goalText, canvasElement.width - 24, 98, 'bold 18px sans-serif', goalColor, 'right', 'top');
+        } else {
+          drawTextWithOutline(`최종 스테이지! 최고 점수 도전!`, canvasElement.width - 24, 98, 'bold 18px sans-serif', '#FDA4AF', 'right', 'top');
+        }
+
+        // 7) 스테이지 업 시 화면 중앙에 화려한 알림 배너 표시 (2.4초간)
+        if (stageBanner && currentTime < stageBanner.endTime) {
+          const remaining = (stageBanner.endTime - currentTime) / 2400;
+          const bannerAlpha = remaining < 0.25 ? remaining / 0.25 : 1.0;
+          drawTextWithOutline(
+            stageBanner.text,
+            canvasElement.width / 2,
+            canvasElement.height / 2 - 20,
+            'extrabold 48px sans-serif',
+            stageBanner.color,
+            'center',
+            'middle',
+            bannerAlpha
+          );
+          drawTextWithOutline(
+            stageBanner.subText,
+            canvasElement.width / 2,
+            canvasElement.height / 2 + 26,
+            'bold 22px sans-serif',
+            '#FFFFFF',
+            'center',
+            'middle',
+            bannerAlpha
+          );
+        }
+      }
+
+      // ==========================================
+      // [검지 손가락 끝 노란 점 & 빛나는 꼬리 궤적 그리기]
+      // ==========================================
+      const activeFever = gameState === 'PLAYING' ? getFeverInfo(combo) : getFeverInfo(0);
+
+      if (fingerTrail.length > 1) {
+        for (let i = 0; i < fingerTrail.length; i++) {
+          const pt = fingerTrail[i];
+          const ratio = (i + 1) / fingerTrail.length;
+          canvasCtx.beginPath();
+          canvasCtx.arc(pt.x, pt.y, (14 + activeFever.level * 2) * ratio, 0, 2 * Math.PI);
+          canvasCtx.fillStyle = activeFever.level > 0
+            ? `rgba(${activeFever.trailRgb}, ${0.5 * ratio})`
+            : `rgba(250, 204, 21, ${0.4 * ratio})`;
+          canvasCtx.fill();
+        }
+      }
+
+      if (fingerX !== null && fingerY !== null) {
+        const now = Date.now();
+        // 3단계 피버(30콤보 이상)일 때 손가락 주변에 황금빛 아우라 파동 추가!
+        if (activeFever.level === 3) {
+          canvasCtx.save();
+          canvasCtx.beginPath();
+          canvasCtx.arc(fingerX, fingerY, 22 + Math.sin(now * 0.03) * 5, 0, 2 * Math.PI);
+          canvasCtx.strokeStyle = 'rgba(250, 204, 21, 0.9)';
+          canvasCtx.lineWidth = 3;
+          canvasCtx.stroke();
+          canvasCtx.restore();
+        }
+
+        // 🧲 자석 활성화 시 손가락 주변에 파란 자기장 파동 표시
+        if (gameState === 'PLAYING' && now < magnetEndTime) {
+          canvasCtx.save();
+          canvasCtx.beginPath();
+          canvasCtx.arc(fingerX, fingerY, 36 + Math.sin(now * 0.02) * 6, 0, 2 * Math.PI);
+          canvasCtx.strokeStyle = 'rgba(56, 189, 248, 0.8)';
+          canvasCtx.lineWidth = 3;
+          canvasCtx.stroke();
+          canvasCtx.restore();
+        }
+
+        // 🛡️ 방패 보유 시 손가락 주변에 초록 보호막 원 표시
+        if (gameState === 'PLAYING' && hasShield) {
+          canvasCtx.save();
+          canvasCtx.beginPath();
+          canvasCtx.arc(fingerX, fingerY, 26, 0, 2 * Math.PI);
+          canvasCtx.strokeStyle = 'rgba(52, 211, 153, 0.9)';
+          canvasCtx.lineWidth = 4;
+          canvasCtx.stroke();
+          canvasCtx.restore();
+        }
+
+        canvasCtx.beginPath();
+        canvasCtx.arc(fingerX, fingerY, 14, 0, 2 * Math.PI);
+        canvasCtx.fillStyle = activeFever.level > 0 ? activeFever.color : '#FACC15';
+        canvasCtx.fill();
+
+        canvasCtx.lineWidth = 3;
+        canvasCtx.strokeStyle = '#FFFFFF';
+        canvasCtx.stroke();
+      }
+
+      canvasCtx.restore(); // 화면 흔들림(translate) 복구
+    }
+
+    // 3. MediaPipe Hands(손 인식 AI) 설정하기
+    const hands = new Hands({
+      locateFile: (file) => {
+        return `https://cdn.jsdelivr.net/npm/@mediapipe/hands@0.4.1675469240/${file}`;
+      }
+    });
+
+    hands.setOptions({
+      maxNumHands: 1,
+      modelComplexity: 0,
+      minDetectionConfidence: 0.5,
+      minTrackingConfidence: 0.5
+    });
+
+    hands.onResults(onResults);
+
+    // 4. 웹캠을 켜고 실시간으로 영상을 AI에게 보내는 설정입니다.
+    const camera = new Camera(videoElement, {
+      onFrame: async () => {
+        await hands.send({ image: videoElement });
+      },
+      width: 640,
+      height: 480
+    });
+
+    // 5. 카메라 시작 및 에러 처리
+    try {
+      camera.start().catch((error) => {
+        console.error('카메라 실행 오류:', error);
+        showCameraError();
+      });
+    } catch (error) {
+      console.error('카메라 초기화 오류:', error);
+      showCameraError();
+    }
+
+    function showCameraError() {
+      loadingSpinner.classList.add('hidden');
+      statusBox.classList.remove('hidden');
+      statusMessage.textContent = "카메라를 켤 수 없어요. 주소창의 자물쇠에서 카메라를 허용해 주세요";
+      statusMessage.classList.add('text-red-400');
+    }
+  </script>
+</body>
+</html>
