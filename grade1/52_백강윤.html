@@ -1,0 +1,2840 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <!-- 모든 기기 화면에서 비율이 깨지지 않도록 뷰포트 설정 -->
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>원신 (Genshin Impact) // 티바트 3D 오픈월드</title>
+
+    <!-- Tailwind CSS 및 Three.js 3D 엔진 불러오기 -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+
+    <!-- 깔끔한 판타지 감성 폰트 불러오기 -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@700;900&family=Noto+Sans+KR:wght@500;700;900&display=swap" rel="stylesheet">
+
+    <style>
+        /* 1. 전체 화면 3D 오픈월드 기본 스타일 */
+        * {
+            box-sizing: border-box;
+            user-select: none;
+            -webkit-tap-highlight-color: transparent;
+        }
+        html, body {
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            font-family: 'Noto Sans KR', sans-serif;
+            background-color: #1e3a8a;
+            touch-action: none;
+        }
+
+        /* 2. 티바트 영문 타이틀용 세리프 폰트 */
+        .teyvat-serif {
+            font-family: 'Cinzel', 'Noto Sans KR', serif;
+        }
+
+        /* 3. 원신 스타일 반투명 금테 HUD 패널 */
+        .genshin-panel {
+            background: rgba(15, 23, 42, 0.72);
+            border: 1.5px solid rgba(253, 224, 71, 0.55);
+            backdrop-filter: blur(8px);
+            box-shadow: 0 4px 20px rgba(0, 0, 0, 0.35);
+        }
+
+        /* 4. 상단 원형 아이콘 버튼 */
+        .genshin-circle-btn {
+            background: rgba(15, 23, 42, 0.76);
+            border: 1.5px solid rgba(253, 224, 71, 0.65);
+            backdrop-filter: blur(6px);
+            transition: transform 0.12s ease, border-color 0.15s ease, box-shadow 0.15s ease;
+        }
+        .genshin-circle-btn:hover {
+            border-color: #fef08a;
+            box-shadow: 0 0 14px rgba(250, 204, 21, 0.55);
+        }
+        .genshin-circle-btn:active {
+            transform: scale(0.92);
+        }
+
+        /* 5. 우측 하단 스킬 & 전투 액션 버튼 */
+        .action-btn {
+            backdrop-filter: blur(6px);
+            transition: transform 0.1s ease, box-shadow 0.15s ease;
+        }
+        .action-btn:active {
+            transform: scale(0.91);
+        }
+
+        /* 6. 원소 폭발(Q) 에너지 100% 충전 발광 효과 */
+        @keyframes burstGlow {
+            0%, 100% { box-shadow: 0 0 14px rgba(250, 204, 21, 0.75); }
+            50% { box-shadow: 0 0 28px rgba(253, 224, 71, 1), 0 0 12px #ffffff; }
+        }
+        .burst-ready {
+            animation: burstGlow 1.2s infinite ease-in-out;
+        }
+
+        /* 7. 원소 폭발 발동 시 좌측 컷인 배너 애니메이션 */
+        @keyframes burstCutinAnim {
+            0% { opacity: 0; transform: translateX(-40px) scale(0.95); }
+            15% { opacity: 1; transform: translateX(0) scale(1); }
+            85% { opacity: 1; transform: translateX(0) scale(1); }
+            100% { opacity: 0; transform: translateX(-30px) scale(0.98); }
+        }
+        .cutin-active {
+            animation: burstCutinAnim 1.45s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+        }
+    </style>
+</head>
+<body>
+
+    <!-- ========================================================= -->
+    <!-- [3D 월드 캔버스] Three.js 티바트 오픈월드 렌더링 영역      -->
+    <!-- ========================================================= -->
+    <div id="world-container" class="fixed inset-0 w-full h-full"></div>
+
+    <!-- ========================================================= -->
+    <!-- [원신 인게임 HUD 오버레이]                                -->
+    <!-- ========================================================= -->
+    <div id="hud-layer" class="fixed inset-0 pointer-events-none z-20 flex flex-col justify-between p-3 sm:p-5">
+
+        <!-- [상단 HUD] 좌측: 원형 미니맵 + 모험 등급/탐험도 | 우측: 원석/신의 눈동자/워프/기원/가이드 -->
+        <div class="flex items-start justify-between gap-2">
+
+            <!-- 좌측 상단: 티바트 원형 미니맵 + 현재 지역 및 탐험도 -->
+            <div class="flex items-center gap-2.5 sm:gap-3.5 pointer-events-auto">
+                <!-- 원형 미니맵 레이더 -->
+                <div class="relative w-24 h-24 sm:w-28 sm:h-28 rounded-full border-2 border-amber-300/80 bg-slate-950/85 shadow-[0_0_20px_rgba(251,191,36,0.3)] overflow-hidden shrink-0">
+                    <canvas id="minimap-canvas" width="112" height="112" class="w-full h-full"></canvas>
+                    <!-- 나침반 방위 표기 -->
+                    <span class="teyvat-serif absolute top-0.5 left-1/2 -translate-x-1/2 text-[9px] font-black text-amber-300 drop-shadow">N</span>
+                    <span class="teyvat-serif absolute bottom-0.5 left-1/2 -translate-x-1/2 text-[8px] font-bold text-slate-300">S</span>
+                    <span class="teyvat-serif absolute left-1 top-1/2 -translate-y-1/2 text-[8px] font-bold text-slate-300">W</span>
+                    <span class="teyvat-serif absolute right-1 top-1/2 -translate-y-1/2 text-[8px] font-bold text-slate-300">E</span>
+                </div>
+
+                <!-- 모험 등급(AR), 현재 지역명, 티바트 탐험도 패널 -->
+                <div class="genshin-panel rounded-2xl px-3.5 py-2.5 text-white min-w-[175px] sm:min-w-[235px]">
+                    <div class="flex items-center justify-between gap-2 mb-1">
+                        <span class="text-[11px] sm:text-xs font-black text-amber-300">모험 등급 AR.<span id="hud-ar-lv">1</span></span>
+                        <span class="text-[10px] sm:text-xs font-bold text-emerald-300">탐험도 <span id="hud-explore-pct">0</span>%</span>
+                    </div>
+
+                    <!-- 현재 위치한 티바트 지역 배너 -->
+                    <div class="flex items-center gap-1.5 text-[11px] sm:text-xs font-bold text-sky-200 bg-sky-500/15 border border-sky-300/30 rounded-lg px-2 py-0.5 mb-1.5 truncate">
+                        <span>🧭</span>
+                        <span id="hud-region-name" class="truncate">몬드 · 바람이 시작되는 곳</span>
+                    </div>
+
+                    <!-- 모험 경력 경험치 바 -->
+                    <div class="w-full h-1.5 bg-slate-900 rounded-full overflow-hidden border border-amber-300/30 mb-1.5">
+                        <div id="hud-ar-bar" class="h-full bg-gradient-to-r from-amber-300 to-yellow-200 transition-all duration-200" style="width: 15%;"></div>
+                    </div>
+
+                    <!-- 스태미나 & 무기 축복 공격력 요약 -->
+                    <div class="flex items-center justify-between text-[10px] sm:text-[11px] text-slate-200">
+                        <span>⚡ 스태미나 <strong id="hud-stam-text" class="text-amber-300">100</strong></span>
+                        <span>⚔️ 축복 <strong id="hud-atk-bonus" class="text-emerald-300">+0%</strong></span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 우측 상단: 원석, 신의 눈동자, 워프 지도, 별빛 기원, 가이드 -->
+            <div class="flex flex-wrap items-center justify-end gap-1.5 sm:gap-2 pointer-events-auto">
+                <!-- 보유 원석 & 바람의 신의 눈동자 현황 -->
+                <div class="genshin-panel rounded-2xl px-3 py-1.5 sm:px-4 sm:py-2 flex items-center gap-3 text-xs sm:text-sm font-black">
+                    <span class="text-sky-200 flex items-center gap-1" title="보유 원석 (Primogems)">
+                        <span class="text-pink-300">✦</span>
+                        <span id="hud-primogems" class="text-white">320</span>
+                    </span>
+                    <span class="text-emerald-300 flex items-center gap-1" title="봉헌한 바람의 신의 눈동자">
+                        <span>💠</span>
+                        <span id="hud-anemoculus" class="text-white">0/28</span>
+                    </span>
+                </div>
+
+                <!-- 워프 포인트 빠른 이동 지도 열기 -->
+                <button id="btn-open-warp" type="button" title="티바트 워프 포인트 지도"
+                    class="genshin-circle-btn px-3 py-2 rounded-full flex items-center gap-1 text-sky-200 text-xs sm:text-sm font-black cursor-pointer">
+                    <span>🧭</span>
+                    <span>워프</span>
+                </button>
+
+                <!-- 별빛 기원(Wish) 소환 창 열기 -->
+                <button id="btn-open-wish" type="button" title="별빛 기원 (전설 무기 소환)"
+                    class="genshin-circle-btn relative px-3 py-2 rounded-full flex items-center gap-1 text-amber-200 text-xs sm:text-sm font-black cursor-pointer">
+                    <span class="text-amber-300">✨</span>
+                    <span>기원</span>
+                    <span id="wish-dot" class="w-2.5 h-2.5 rounded-full bg-rose-500 border border-white"></span>
+                </button>
+
+                <!-- 조작 & 원소 반응 가이드 -->
+                <button id="btn-help" type="button" title="티바트 모험 & 원소 반응 가이드"
+                    class="genshin-circle-btn w-9 h-9 sm:w-10 sm:h-10 rounded-full flex items-center justify-center text-amber-200 font-black text-sm sm:text-base cursor-pointer">
+                    ?
+                </button>
+
+                <!-- 효과음 토글 -->
+                <button id="btn-sound" type="button" title="효과음 켜기/끄기"
+                    class="genshin-circle-btn w-9 h-9 sm:w-10 sm:h-10 rounded-full flex items-center justify-center text-white text-sm sm:text-base cursor-pointer">
+                    🔊
+                </button>
+            </div>
+        </div>
+
+        <!-- [중앙 알림 배너 & 데미지/원소 반응 플로팅 레이어] -->
+        <div id="floating-layer" class="fixed inset-0 pointer-events-none overflow-hidden"></div>
+
+        <!-- 원소 폭발(Q) 발동 시 캐릭터 컷인 배너 -->
+        <div id="burst-cutin" class="fixed left-4 top-1/3 z-20 pointer-events-none opacity-0">
+            <div class="bg-gradient-to-r from-slate-950/90 via-slate-900/80 to-transparent border-l-4 border-amber-300 pl-4 pr-10 py-3 rounded-r-2xl shadow-2xl">
+                <p id="cutin-element" class="text-xs font-black tracking-widest text-amber-300">ELEMENTAL BURST</p>
+                <p id="cutin-title" class="text-lg sm:text-2xl font-black text-white">빛나는 기적♪</p>
+            </div>
+        </div>
+
+        <div id="center-banner" class="self-center pointer-events-none transition-opacity duration-300 opacity-0">
+            <div class="bg-slate-950/85 border-y-2 border-amber-300/80 px-6 py-2 text-center rounded-full shadow-xl">
+                <p id="center-banner-text" class="text-xs sm:text-base font-black text-amber-200 tracking-wide">
+                    ✨ 바람의 일곱신상 공명: 파티 전원 체력과 스태미나가 회복되었습니다!
+                </p>
+            </div>
+        </div>
+
+        <!-- [하단 HUD] 좌측: 조작 안내 | 중앙: 현재 캐릭터 HP | 우측: 4인 파티 교체 + 전투 버튼 -->
+        <div class="flex items-end justify-between gap-2">
+
+            <!-- 좌측 하단: PC 조작 요약 -->
+            <div class="hidden md:block genshin-panel rounded-2xl px-3.5 py-2 text-[11px] text-slate-200 leading-relaxed pointer-events-auto">
+                <span class="text-amber-300 font-bold">WASD</span> 이동 · <span class="text-amber-300 font-bold">드래그</span> 시점 회전 · <span class="text-amber-300 font-bold">Shift</span> 대시 · <span class="text-amber-300 font-bold">Space×2</span> 바람의 날개 활강<br>
+                <span class="text-rose-300 font-bold">클릭</span> 일반 공격 · <span class="text-sky-300 font-bold">E</span> 원소 전투 스킬 · <span class="text-amber-300 font-bold">Q</span> 원소 폭발 · <span class="text-emerald-300 font-bold">1~4</span> 파티 교대
+            </div>
+
+            <!-- 중앙 하단: 현재 출전 캐릭터 이름 & HP 게이지 -->
+            <div class="genshin-panel rounded-2xl px-4 py-2 text-center pointer-events-auto mx-auto md:mx-0">
+                <div class="flex items-center justify-center gap-2 text-xs sm:text-sm font-black mb-1">
+                    <span id="hud-char-elem-icon">💧</span>
+                    <span id="hud-char-name" class="text-white">바바라 (물)</span>
+                    <span id="hud-hp-text" class="text-emerald-300 text-xs">1,350 / 1,350</span>
+                </div>
+                <div class="w-40 sm:w-56 h-2.5 bg-slate-950 rounded-full overflow-hidden border border-emerald-300/50">
+                    <div id="hud-hp-bar" class="h-full bg-gradient-to-r from-emerald-400 to-lime-300 transition-all duration-150" style="width: 100%;"></div>
+                </div>
+            </div>
+
+            <!-- 우측 영역: 4인 파티 교대 카드(세로) + 원형 액션 버튼(대시/점프·활강/E/Q/공격) -->
+            <div class="flex items-end gap-2 sm:gap-3 pointer-events-auto">
+
+                <!-- 4인 원소 파티 실시간 교체 슬롯 (1~4번) -->
+                <div id="party-list" class="flex flex-col gap-1.5 mb-1">
+                    <!-- 자바스크립트로 바바라(물) / 케이아(얼음) / 데히야(불) / 여행자(남자) 생성 -->
+                </div>
+
+                <!-- 우측 하단 원신 스타일 원형 액션 버튼 5종 -->
+                <div class="relative w-44 h-40 sm:w-52 sm:h-48 shrink-0">
+                    <!-- 1. 대시 (Shift) -->
+                    <button id="btn-dash" type="button" title="질주 대시 (Shift)"
+                        class="action-btn absolute bottom-1 left-1 sm:left-2 w-11 h-11 sm:w-12 sm:h-12 rounded-full bg-slate-900/85 border border-amber-300/70 text-white flex flex-col items-center justify-center shadow-lg cursor-pointer">
+                        <span class="text-base sm:text-lg">💨</span>
+                        <span class="text-[8px] font-bold text-amber-200">대시</span>
+                    </button>
+
+                    <!-- 2. 점프 & 바람의 날개 활강 (Space) -->
+                    <button id="btn-jump" type="button" title="점프 및 공중 바람의 날개 활강 (Space)"
+                        class="action-btn absolute bottom-14 left-0 sm:bottom-16 sm:left-0 w-11 h-11 sm:w-12 sm:h-12 rounded-full bg-slate-900/85 border border-sky-300/80 text-white flex flex-col items-center justify-center shadow-lg cursor-pointer">
+                        <span id="jump-btn-icon" class="text-base sm:text-lg">🪽</span>
+                        <span id="jump-btn-label" class="text-[8px] font-bold text-sky-200">점프</span>
+                    </button>
+
+                    <!-- 3. 원소 전투 스킬 (E) -->
+                    <button id="btn-skill-e" type="button" title="원소 전투 스킬 (E)"
+                        class="action-btn absolute bottom-1 left-14 sm:left-16 w-13 h-13 sm:w-14 sm:h-14 rounded-full bg-slate-900/90 border-2 border-sky-300 text-white flex flex-col items-center justify-center shadow-[0_0_14px_rgba(56,189,248,0.45)] cursor-pointer overflow-hidden">
+                        <span id="skill-e-icon" class="text-lg sm:text-xl">💧</span>
+                        <span id="skill-e-text" class="text-[9px] font-black text-sky-200">E 스킬</span>
+                    </button>
+
+                    <!-- 4. 원소 폭발 (Q) -->
+                    <button id="btn-burst-q" type="button" title="원소 폭발 필살기 (Q)"
+                        class="action-btn absolute top-2 right-14 sm:top-3 sm:right-16 w-14 h-14 sm:w-16 sm:h-16 rounded-full bg-slate-900/90 border-2 border-amber-300 text-white flex flex-col items-center justify-center shadow-xl cursor-pointer overflow-hidden">
+                        <div id="burst-fill-wave" class="absolute bottom-0 left-0 right-0 bg-gradient-to-t from-amber-400/70 to-yellow-200/40 transition-all duration-150" style="height: 100%;"></div>
+                        <span id="burst-q-icon" class="relative z-10 text-xl sm:text-2xl">✨</span>
+                        <span class="relative z-10 text-[9px] font-black text-white">Q 폭발</span>
+                    </button>
+
+                    <!-- 5. 일반 공격 버튼 -->
+                    <button id="btn-attack" type="button" title="일반 공격 (클릭)"
+                        class="action-btn absolute bottom-1 right-1 w-16 h-16 sm:w-20 sm:h-20 rounded-full bg-gradient-to-br from-amber-300 to-yellow-500 border-2 border-white text-slate-950 flex flex-col items-center justify-center shadow-[0_0_22px_rgba(251,191,36,0.75)] cursor-pointer">
+                        <span class="text-2xl sm:text-3xl">⚔️</span>
+                        <span class="text-[10px] sm:text-xs font-black">공격</span>
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ========================================================= -->
+    <!-- [모달 1] 시작 타이틀 화면 (티바트 여정 시작)              -->
+    <!-- ========================================================= -->
+    <div id="title-modal" class="fixed inset-0 z-30 bg-slate-950/75 backdrop-blur-md flex items-center justify-center p-4 text-center">
+        <div class="max-w-xl w-full bg-slate-900/95 border-2 border-amber-300/80 rounded-3xl p-6 sm:p-9 shadow-[0_0_50px_rgba(251,191,36,0.3)]">
+            <p class="teyvat-serif text-xs sm:text-sm font-black tracking-[0.28em] text-amber-300 mb-2">
+                GENSHIN IMPACT // TEYVAT 3D OPEN WORLD
+            </p>
+            <h1 class="text-3xl sm:text-5xl font-black text-white mb-3 tracking-tight drop-shadow">
+                원신 · 티바트 모험기
+            </h1>
+            <p class="text-xs sm:text-base text-slate-200 leading-relaxed mb-6 break-keep">
+                광활한 <span class="text-emerald-300 font-bold">몬드성 · 바람이 시작되는 곳 · 드래곤스파인 설산 · 리월 절운간</span>을 자유롭게 누비고, <span class="text-sky-300 font-bold">바람의 날개</span>로 하늘을 활강하세요!<br>
+                <span class="text-amber-300 font-bold">바바라 · 케이아 · 데히야 · 여행자(남자)</span> 4인 파티의 <span class="text-rose-300 font-bold">원소 반응</span>으로 강화된 마물과 보스를 정복하세요.
+            </p>
+
+            <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 mb-6 text-xs text-left">
+                <div class="bg-white/5 border border-emerald-300/30 rounded-xl p-2.5">
+                    <p class="font-black text-emerald-300">1,200×1,200m 대륙</p>
+                    <p class="text-slate-300 mt-0.5">몬드·설산·리월·이나즈마·수메르</p>
+                </div>
+                <div class="bg-white/5 border border-sky-300/30 rounded-xl p-2.5">
+                    <p class="font-black text-sky-300">바람의 날개 & 윈드필드</p>
+                    <p class="text-slate-300 mt-0.5">Space 2회 활강 & 상승기류</p>
+                </div>
+                <div class="bg-white/5 border border-rose-300/30 rounded-xl p-2.5">
+                    <p class="font-black text-rose-300">4인 파티 & 원소 반응</p>
+                    <p class="text-slate-300 mt-0.5">증발·융해·과부하·빙결·감전·확산</p>
+                </div>
+                <div class="bg-white/5 border border-amber-300/30 rounded-xl p-2.5">
+                    <p class="font-black text-amber-300">선령 & 신의 눈동자</p>
+                    <p class="text-slate-300 mt-0.5">28개 눈동자·보물상자·별빛 기원</p>
+                </div>
+            </div>
+
+            <button id="btn-start-game" type="button"
+                class="w-full sm:w-auto px-10 py-4 bg-gradient-to-r from-amber-300 to-yellow-400 hover:from-amber-200 hover:to-yellow-300 text-slate-950 text-lg sm:text-2xl font-black rounded-2xl border-2 border-white shadow-[0_0_25px_rgba(251,191,36,0.75)] transition transform active:scale-95 cursor-pointer">
+                ✦ 티바트 세계로 입장하기
+            </button>
+        </div>
+    </div>
+
+    <!-- ========================================================= -->
+    <!-- [모달 2] 티바트 워프 포인트 빠른 이동 지도                -->
+    <!-- ========================================================= -->
+    <div id="warp-modal" class="hidden fixed inset-0 z-30 bg-slate-950/80 backdrop-blur-md flex items-center justify-center p-4">
+        <div class="w-full max-w-md bg-slate-900 border-2 border-sky-300/80 rounded-3xl p-6 text-white shadow-2xl">
+            <div class="flex items-center justify-between mb-4">
+                <div>
+                    <p class="teyvat-serif text-[10px] text-sky-300 font-black tracking-widest">TELEPORT WAYPOINTS</p>
+                    <h2 class="text-xl font-black text-white">🧭 티바트 워프 포인트 지도</h2>
+                </div>
+                <button id="btn-close-warp" type="button" class="w-8 h-8 rounded-full bg-white/10 hover:bg-white/20 font-black cursor-pointer">✕</button>
+            </div>
+            <p class="text-xs text-slate-300 mb-4">원하는 거점을 선택하면 즉시 공간 이동하며, 일곱신상 선택 시 파티 전체가 회복됩니다.</p>
+            <div id="warp-list" class="space-y-2.5">
+                <!-- 자바스크립트에서 4대 거점 워프 버튼 생성 -->
+            </div>
+        </div>
+    </div>
+
+    <!-- ========================================================= -->
+    <!-- [모달 3] 별빛 기원 (Wish) 전설 무기 축복 소환             -->
+    <!-- ========================================================= -->
+    <div id="wish-modal" class="hidden fixed inset-0 z-30 bg-slate-950/85 backdrop-blur-md flex items-center justify-center p-4 text-center">
+        <div class="w-full max-w-md bg-gradient-to-b from-indigo-950 to-slate-950 border-2 border-amber-300 rounded-3xl p-6 text-white shadow-[0_0_50px_rgba(251,191,36,0.35)]">
+            <div class="flex items-center justify-between mb-3">
+                <span class="teyvat-serif text-xs font-black text-amber-300 tracking-widest">STARLIGHT WISH // 기원</span>
+                <button id="btn-close-wish" type="button" class="w-8 h-8 rounded-full bg-white/10 hover:bg-white/20 font-black cursor-pointer">✕</button>
+            </div>
+            <div class="text-5xl my-3">🌠</div>
+            <h2 class="text-2xl font-black text-amber-200 mb-1">별빛의 축복 기원</h2>
+            <p class="text-xs text-slate-300 mb-4">원석 <strong class="text-pink-300">✦ 160개</strong>를 사용하여 5성 전설 무기를 소환하고 파티 전체 공격력을 영구 강화하세요!</p>
+
+            <div id="wish-result-box" class="hidden bg-amber-400/15 border border-amber-300 rounded-2xl p-4 mb-4">
+                <p id="wish-star-text" class="text-sm font-black text-amber-300">★★★★★ 5성 전설 획득!</p>
+                <p id="wish-item-name" class="text-lg font-black text-white mt-0.5">천공의 검 · 영구 공격력 +20%</p>
+            </div>
+
+            <button id="btn-pull-wish" type="button"
+                class="w-full py-3.5 rounded-2xl bg-gradient-to-r from-amber-300 to-yellow-400 hover:from-amber-200 hover:to-yellow-300 text-slate-950 text-base font-black shadow-lg cursor-pointer transition">
+                ✦ 1회 기원하기 (원석 160 소모)
+            </button>
+        </div>
+    </div>
+
+    <!-- ========================================================= -->
+    <!-- [모달 4] 티바트 모험 & 원소 반응 가이드                   -->
+    <!-- ========================================================= -->
+    <div id="help-modal" class="hidden fixed inset-0 z-30 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4">
+        <div class="w-full max-w-md bg-slate-900 border-2 border-amber-300/80 rounded-3xl p-6 text-white shadow-2xl">
+            <div class="flex items-center justify-between mb-4">
+                <h3 class="text-xl font-black text-amber-300">📖 티바트 원소 반응 & 탐험 가이드</h3>
+                <button id="btn-close-help" type="button" class="w-8 h-8 rounded-full bg-white/10 hover:bg-white/20 font-black cursor-pointer">✕</button>
+            </div>
+            <ul class="space-y-2 text-xs sm:text-sm text-slate-200 leading-relaxed">
+                <li><strong class="text-amber-300">원소 반응 시스템:</strong> 적에게 원소를 부착한 뒤 다른 원소 캐릭터(1~4번)로 공격하면 강력한 반응이 일어납니다!</li>
+                <li><strong class="text-rose-300">증발(불+물) & 융해(불+얼음):</strong> 2.0배 치명 피해를 입힙니다.</li>
+                <li><strong class="text-purple-300">과부하(불+번개) & 초전도(얼음+번개):</strong> 광역 원소 폭발 및 적 방어력 약화를 일으킵니다.</li>
+                <li><strong class="text-emerald-300">확산(바람+원소):</strong> 주변 모든 적에게 원소 피해를 전파합니다.</li>
+                <li><strong class="text-sky-300">탐험 요소:</strong> 바람의 신의 눈동자(20개), 봉인된 보물상자(10개), 길잡이 선령(4마리), 상승기류 윈드필드를 찾아 티바트 탐험도 100%에 도전하세요!</li>
+            </ul>
+        </div>
+    </div>
+
+    <!-- ========================================================= -->
+    <!-- 자바스크립트: Three.js 3D 티바트 오픈월드 & 원소 전투 엔진  -->
+    <!-- ========================================================= -->
+    <script>
+        /* -----------------------------------------------------------
+           [1단계] 4인 대표 캐릭터 파티 & 원소 반응 데이터
+        ----------------------------------------------------------- */
+        const PARTY_MEMBERS = [
+            {
+                id: 0,
+                name: "바바라 (물)",
+                shortName: "바바라",
+                element: "HYDRO",
+                elemKr: "물",
+                icon: "💧",
+                colorHex: 0x38bdf8,
+                colorCss: "#38bdf8",
+                hairHex: 0xfef3c7,
+                outfitHex: 0xf8fafc,
+                capeHex: 0x38bdf8,
+                weaponType: "catalyst",
+                hp: 1350,
+                maxHp: 1350,
+                atk: 215,
+                energy: 100,
+                skillName: "공연, 시작♪",
+                burstName: "빛나는 기적♪"
+            },
+            {
+                id: 1,
+                name: "케이아 (얼음)",
+                shortName: "케이아",
+                element: "CRYO",
+                elemKr: "얼음",
+                icon: "❄️",
+                colorHex: 0x7dd3fc,
+                colorCss: "#7dd3fc",
+                hairHex: 0x1e3a8a,
+                outfitHex: 0x0f172a,
+                capeHex: 0xe0f2fe,
+                weaponType: "sword",
+                hp: 1280,
+                maxHp: 1280,
+                atk: 265,
+                energy: 100,
+                skillName: "서리 습격",
+                burstName: "냉혹한 빙화"
+            },
+            {
+                id: 2,
+                name: "데히야 (불)",
+                shortName: "데히야",
+                element: "PYRO",
+                elemKr: "불",
+                icon: "🔥",
+                colorHex: 0xf97316,
+                colorCss: "#fb923c",
+                hairHex: 0x1c1917,
+                outfitHex: 0x7f1d1d,
+                capeHex: 0xf59e0b,
+                weaponType: "claymore",
+                hp: 1620,
+                maxHp: 1620,
+                atk: 305,
+                energy: 100,
+                skillName: "용광로 지옥",
+                burstName: "화염 사자의 송곳니"
+            },
+            {
+                id: 3,
+                name: "여행자 (남자 · 바람)",
+                shortName: "여행자(남)",
+                element: "ANEMO",
+                elemKr: "바람",
+                icon: "🌪️",
+                colorHex: 0x34d399,
+                colorCss: "#34d399",
+                hairHex: 0xfef08a,
+                outfitHex: 0x27272a,
+                capeHex: 0xf59e0b,
+                weaponType: "sword",
+                hp: 1300,
+                maxHp: 1300,
+                atk: 255,
+                energy: 100,
+                skillName: "풍압검",
+                burstName: "격동의 바람 · 성운 회오리"
+            }
+        ];
+
+        const WARP_POINTS = [
+            { id: 0, name: "바람이 시작되는 곳 · 일곱신상", region: "몬드 중앙", x: 0, z: 14, unlocked: true, isStatue: true },
+            { id: 1, name: "몬드성 · 분수대 중앙 광장", region: "몬드 서부", x: -170, z: -26, unlocked: true, isStatue: false },
+            { id: 2, name: "드래곤스파인 · 한천의 못 설산", region: "남동쪽 설산", x: 142, z: 136, unlocked: true, isStatue: false },
+            { id: 3, name: "리월 · 절운간 황금 봉우리", region: "남서쪽 리월", x: -146, z: 142, unlocked: true, isStatue: false },
+            { id: 4, name: "이나즈마 · 나루카미 번개 제단", region: "북동쪽 외곽 군도", x: 340, z: -310, unlocked: true, isStatue: false },
+            { id: 5, name: "수메르 · 비취 지혜의 거목", region: "북서쪽 외곽 우림", x: -350, z: -290, unlocked: true, isStatue: false }
+        ];
+
+        const LEGENDARY_WEAPONS = [
+            "★★★★★ 천공의 검",
+            "★★★★★ 늑대의 말로",
+            "★★★★★ 아모스의 활",
+            "★★★★★ 예초의 번개",
+            "★★★★★ 반암결록"
+        ];
+
+        /* -----------------------------------------------------------
+           [2단계] 전역 3D 월드 & 플레이어 상태 변수
+        ----------------------------------------------------------- */
+        let scene, camera, renderer;
+        let playerGroup, leftArm, rightArm, leftLeg, rightLeg, gliderGroup, groundShadowMesh;
+        let charAccessories = {};
+        let activeCharIdx = 0;
+        let isGameStarted = false;
+        let soundEnabled = true;
+
+        const pState = {
+            x: 0,
+            y: 0,
+            z: 22,
+            vy: 0,
+            yaw: Math.PI,
+            isGrounded: true,
+            isGliding: false,
+            stamina: 100,
+            maxStamina: 100,
+            primogems: 320,
+            arExp: 0,
+            arLv: 1,
+            atkBonusPct: 0,
+            attackCd: 0,
+            skillCd: 0,
+            dashCd: 0,
+            invulnTimer: 0,
+            walkCycle: 0,
+            swingTimer: 0
+        };
+
+        const camState = {
+            yaw: 0,
+            pitch: 0.36,
+            distance: 13.5,
+            isDragging: false,
+            lastX: 0,
+            lastY: 0,
+            shakeTimer: 0,
+            shakeIntensity: 0
+        };
+
+        // 3D 동적 객체 & 애니메이션 배열
+        const enemies = [];
+        const enemyProjectiles = [];
+        const particles3D = [];
+        const slashArcs = [];
+        const anemoculusList = [];
+        const chestList = [];
+        const seelieList = [];
+        const windFields = [];
+        const collectibles = [];
+        const windmillBlades = [];
+        const flyingBirds = [];
+        const crystalButterflies = [];
+        const fireflies = [];
+        const liyueCranes = [];
+        const lakeFishes = [];
+        const fountainDrops = [];
+        const campfireFlames = [];
+        const dragonspineShards = [];
+        const statueOrbs = [];
+        const weatherParticles = [];
+        const playerElementOrbs = [];
+        let celestiaRingGroup = null;
+        let statueAuraRing = null;
+        let lakeSailboat = null;
+        let guildCrystalMesh = null;
+
+        // 절차적 텍스처 저장 변수
+        let tudorWallTex, roofTileTex, lakeWaterTex, cobbleTex, grassDetailTex, roseWindowTex, chestWoodTex, woodPlankTex, runicWaterTex;
+
+        // 키보드 및 터치 입력 상태
+        const keys = {};
+        const touchMove = { active: false, id: null, startX: 0, startY: 0, dx: 0, dy: 0 };
+
+        /* -----------------------------------------------------------
+           [3단계] 웹 오디오 효과음 합성기 (외부 파일 없이 동작)
+        ----------------------------------------------------------- */
+        function playSFX(type) {
+            if (!soundEnabled) return;
+            try {
+                const AudioCtx = window.AudioContext || window.webkitAudioContext;
+                const ctx = new AudioCtx();
+                const osc = ctx.createOscillator();
+                const gain = ctx.createGain();
+                osc.connect(gain);
+                gain.connect(ctx.destination);
+
+                if (type === "attack") {
+                    osc.type = "triangle";
+                    osc.frequency.setValueAtTime(340, ctx.currentTime);
+                    osc.frequency.exponentialRampToValueAtTime(140, ctx.currentTime + 0.14);
+                    gain.gain.setValueAtTime(0.14, ctx.currentTime);
+                    gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.15);
+                    osc.start();
+                    osc.stop(ctx.currentTime + 0.15);
+                } else if (type === "skill") {
+                    osc.type = "sine";
+                    osc.frequency.setValueAtTime(520, ctx.currentTime);
+                    osc.frequency.exponentialRampToValueAtTime(880, ctx.currentTime + 0.25);
+                    gain.gain.setValueAtTime(0.16, ctx.currentTime);
+                    gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.26);
+                    osc.start();
+                    osc.stop(ctx.currentTime + 0.26);
+                } else if (type === "burst") {
+                    osc.type = "sawtooth";
+                    osc.frequency.setValueAtTime(220, ctx.currentTime);
+                    osc.frequency.exponentialRampToValueAtTime(760, ctx.currentTime + 0.45);
+                    gain.gain.setValueAtTime(0.18, ctx.currentTime);
+                    gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.48);
+                    osc.start();
+                    osc.stop(ctx.currentTime + 0.48);
+                } else if (type === "collect" || type === "wish") {
+                    osc.type = "sine";
+                    osc.frequency.setValueAtTime(660, ctx.currentTime);
+                    osc.frequency.setValueAtTime(990, ctx.currentTime + 0.1);
+                    osc.frequency.setValueAtTime(1320, ctx.currentTime + 0.2);
+                    gain.gain.setValueAtTime(0.15, ctx.currentTime);
+                    gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.35);
+                    osc.start();
+                    osc.stop(ctx.currentTime + 0.35);
+                }
+            } catch (e) {}
+        }
+
+        /* -----------------------------------------------------------
+           [4단계] 티바트 대륙 지형 높이 함수 (평지·호수·언덕·설산·리월)
+        ----------------------------------------------------------- */
+        function getTerrainHeight(x, z) {
+            // 중앙 일곱신상 광장 평탄화
+            if (Math.hypot(x, z) < 26) return 0;
+
+            // 서쪽 몬드성 내부 평탄화
+            if (Math.hypot(x + 170, z + 42) < 48) return 0.1;
+
+            // 시드르 호수 수면 아래 바닥 깊이
+            if (x > -240 && x < -75 && z > -125 && z < 30 && Math.hypot(x + 170, z + 42) > 48) {
+                return -1.8;
+            }
+
+            // 남동쪽 드래곤스파인 설산 봉우리 (145, 140)
+            const distSnow = Math.hypot(x - 145, z - 140);
+            const snowPeak = distSnow < 95 ? Math.cos((distSnow / 95) * (Math.PI / 2)) * 28 : 0;
+
+            // 남서쪽 리월 절운간 구릉지 (-145, 145)
+            const distLiyue = Math.hypot(x + 145, z - 145);
+            const liyueHill = distLiyue < 90 ? Math.cos((distLiyue / 90) * (Math.PI / 2)) * 12 : 0;
+
+            // 북동쪽 이나즈마 번개 고원 (340, -320)
+            const distInazuma = Math.hypot(x - 340, z + 320);
+            const inazumaHill = distInazuma < 110 ? Math.cos((distInazuma / 110) * (Math.PI / 2)) * 16 : 0;
+
+            // 북서쪽 수메르 비취 고원 (-350, -300)
+            const distSumeru = Math.hypot(x + 350, z + 300);
+            const sumeruHill = distSumeru < 115 ? Math.cos((distSumeru / 115) * (Math.PI / 2)) * 14 : 0;
+
+            // 기본 초원 구릉 굴곡
+            const rolling = Math.sin(x * 0.022) * Math.cos(z * 0.022) * 3.6 + Math.sin((x + z) * 0.013) * 2.2;
+            return Math.max(-1.6, rolling + snowPeak + liyueHill + inazumaHill + sumeruHill);
+        }
+
+        /* -----------------------------------------------------------
+           [5단계] 건축·수면·초원 프로시저럴 텍스처 생성기
+        ----------------------------------------------------------- */
+        function createTeyvatTextures() {
+            // 1. 몬드성 튜더 양식 목조 프레임 & 창문 텍스처
+            const wCanvas = document.createElement("canvas");
+            wCanvas.width = 128;
+            wCanvas.height = 128;
+            const wCtx = wCanvas.getContext("2d");
+            wCtx.fillStyle = "#f8fafc";
+            wCtx.fillRect(0, 0, 128, 128);
+            wCtx.strokeStyle = "#78350f";
+            wCtx.lineWidth = 8;
+            wCtx.strokeRect(4, 4, 120, 120);
+            wCtx.beginPath();
+            wCtx.moveTo(0, 64);
+            wCtx.lineTo(128, 64);
+            wCtx.moveTo(64, 0);
+            wCtx.lineTo(64, 128);
+            wCtx.stroke();
+            wCtx.fillStyle = "#fef08a";
+            wCtx.fillRect(22, 20, 26, 28);
+            wCtx.fillRect(80, 20, 26, 28);
+            wCtx.fillRect(22, 80, 26, 28);
+            wCtx.fillRect(80, 80, 26, 28);
+            tudorWallTex = new THREE.CanvasTexture(wCanvas);
+
+            // 2. 몬드 붉은 점토 기와 텍스처
+            const rCanvas = document.createElement("canvas");
+            rCanvas.width = 64;
+            rCanvas.height = 64;
+            const rCtx = rCanvas.getContext("2d");
+            rCtx.fillStyle = "#b91c1c";
+            rCtx.fillRect(0, 0, 64, 64);
+            rCtx.strokeStyle = "#7f1d1d";
+            rCtx.lineWidth = 3;
+            for (let y = 8; y < 64; y += 12) {
+                rCtx.beginPath();
+                rCtx.moveTo(0, y);
+                rCtx.lineTo(64, y);
+                rCtx.stroke();
+            }
+            roofTileTex = new THREE.CanvasTexture(rCanvas);
+            roofTileTex.wrapS = THREE.RepeatWrapping;
+            roofTileTex.wrapT = THREE.RepeatWrapping;
+            roofTileTex.repeat.set(4, 4);
+
+            // 3. 시드르 호수 맑은 에메랄드빛 물결 텍스처
+            const lCanvas = document.createElement("canvas");
+            lCanvas.width = 128;
+            lCanvas.height = 128;
+            const lCtx = lCanvas.getContext("2d");
+            lCtx.fillStyle = "#0284c7";
+            lCtx.fillRect(0, 0, 128, 128);
+            lCtx.strokeStyle = "rgba(186, 230, 253, 0.55)";
+            lCtx.lineWidth = 2;
+            for (let y = 10; y < 128; y += 18) {
+                lCtx.beginPath();
+                lCtx.moveTo(0, y);
+                lCtx.bezierCurveTo(32, y - 6, 96, y + 6, 128, y);
+                lCtx.stroke();
+            }
+            lakeWaterTex = new THREE.CanvasTexture(lCanvas);
+            lakeWaterTex.wrapS = THREE.RepeatWrapping;
+            lakeWaterTex.wrapT = THREE.RepeatWrapping;
+            lakeWaterTex.repeat.set(16, 16);
+
+            // 4. 몬드성 광장 & 석조 대교 조약돌 보도블록 텍스처
+            const cCanvas = document.createElement("canvas");
+            cCanvas.width = 128;
+            cCanvas.height = 128;
+            const cCtx = cCanvas.getContext("2d");
+            cCtx.fillStyle = "#cbd5e1";
+            cCtx.fillRect(0, 0, 128, 128);
+            cCtx.strokeStyle = "#94a3b8";
+            cCtx.lineWidth = 2;
+            for (let y = 0; y < 128; y += 16) {
+                for (let x = 0; x < 128; x += 24) {
+                    cCtx.strokeRect(x + (y % 32 === 0 ? 0 : 12), y, 22, 14);
+                }
+            }
+            cobbleTex = new THREE.CanvasTexture(cCanvas);
+            cobbleTex.wrapS = THREE.RepeatWrapping;
+            cobbleTex.wrapT = THREE.RepeatWrapping;
+            cobbleTex.repeat.set(14, 14);
+
+            // 5. 초원 지면 풀잎 결 텍스처
+            const gCanvas = document.createElement("canvas");
+            gCanvas.width = 128;
+            gCanvas.height = 128;
+            const gCtx = gCanvas.getContext("2d");
+            gCtx.fillStyle = "#ffffff";
+            gCtx.fillRect(0, 0, 128, 128);
+            for (let i = 0; i < 240; i++) {
+                gCtx.fillStyle = i % 2 === 0 ? "rgba(187, 247, 208, 0.35)" : "rgba(21, 128, 61, 0.14)";
+                gCtx.fillRect(Math.random() * 126, Math.random() * 126, 2, 5);
+            }
+            grassDetailTex = new THREE.CanvasTexture(gCanvas);
+            grassDetailTex.wrapS = THREE.RepeatWrapping;
+            grassDetailTex.wrapT = THREE.RepeatWrapping;
+            grassDetailTex.repeat.set(36, 36);
+
+            // 6. 대성당 고딕 스테인드글라스 장미창 텍스처
+            const rwCanvas = document.createElement("canvas");
+            rwCanvas.width = 128;
+            rwCanvas.height = 128;
+            const rwCtx = rwCanvas.getContext("2d");
+            rwCtx.fillStyle = "#1e3a8a";
+            rwCtx.beginPath();
+            rwCtx.arc(64, 64, 60, 0, Math.PI * 2);
+            rwCtx.fill();
+            const petalColors = ["#38bdf8", "#facc15", "#f472b6", "#34d399"];
+            for (let p = 0; p < 12; p++) {
+                const a = (p / 12) * Math.PI * 2;
+                rwCtx.fillStyle = petalColors[p % petalColors.length];
+                rwCtx.beginPath();
+                rwCtx.arc(64 + Math.cos(a) * 34, 64 + Math.sin(a) * 34, 11, 0, Math.PI * 2);
+                rwCtx.fill();
+            }
+            roseWindowTex = new THREE.CanvasTexture(rwCanvas);
+
+            // 7. 보물상자 황금 판금 텍스처
+            const chCanvas = document.createElement("canvas");
+            chCanvas.width = 64;
+            chCanvas.height = 64;
+            const chCtx = chCanvas.getContext("2d");
+            chCtx.fillStyle = "#92400e";
+            chCtx.fillRect(0, 0, 64, 64);
+            chCtx.strokeStyle = "#facc15";
+            chCtx.lineWidth = 6;
+            chCtx.strokeRect(3, 3, 58, 58);
+            chestWoodTex = new THREE.CanvasTexture(chCanvas);
+
+            // 8. 목조 다리·선박 판자 텍스처
+            const wpCanvas = document.createElement("canvas");
+            wpCanvas.width = 64;
+            wpCanvas.height = 64;
+            const wpCtx = wpCanvas.getContext("2d");
+            wpCtx.fillStyle = "#78350f";
+            wpCtx.fillRect(0, 0, 64, 64);
+            wpCtx.strokeStyle = "#451a03";
+            wpCtx.lineWidth = 2;
+            for (let x = 8; x < 64; x += 8) {
+                wpCtx.beginPath();
+                wpCtx.moveTo(x, 0);
+                wpCtx.lineTo(x, 64);
+                wpCtx.stroke();
+            }
+            woodPlankTex = new THREE.CanvasTexture(wpCanvas);
+
+            // 9. 드래곤스파인 빙결 룬 마법진 텍스처
+            const rnCanvas = document.createElement("canvas");
+            rnCanvas.width = 128;
+            rnCanvas.height = 128;
+            const rnCtx = rnCanvas.getContext("2d");
+            rnCtx.clearRect(0, 0, 128, 128);
+            rnCtx.strokeStyle = "rgba(186, 230, 253, 0.78)";
+            rnCtx.lineWidth = 3;
+            rnCtx.beginPath();
+            rnCtx.arc(64, 64, 54, 0, Math.PI * 2);
+            rnCtx.stroke();
+            rnCtx.beginPath();
+            rnCtx.arc(64, 64, 38, 0, Math.PI * 2);
+            rnCtx.stroke();
+            for (let k = 0; k < 8; k++) {
+                const a = (k / 8) * Math.PI * 2;
+                rnCtx.beginPath();
+                rnCtx.moveTo(64 + Math.cos(a) * 38, 64 + Math.sin(a) * 38);
+                rnCtx.lineTo(64 + Math.cos(a) * 54, 64 + Math.sin(a) * 54);
+                rnCtx.stroke();
+            }
+            runicWaterTex = new THREE.CanvasTexture(rnCanvas);
+        }
+
+        /* -----------------------------------------------------------
+           [6단계] Three.js 1,200×1,200m 티바트 3D 오픈월드 건설
+        ----------------------------------------------------------- */
+        function initThreeWorld() {
+            const container = document.getElementById("world-container");
+
+            scene = new THREE.Scene();
+            scene.background = new THREE.Color(0x60a5fa);
+            scene.fog = new THREE.FogExp2(0x93c5fd, 0.00145);
+
+            camera = new THREE.PerspectiveCamera(56, window.innerWidth / window.innerHeight, 0.1, 1450);
+
+            renderer = new THREE.WebGLRenderer({ antialias: true });
+            renderer.setSize(window.innerWidth, window.innerHeight);
+            renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+            renderer.shadowMap.enabled = true;
+            renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+            container.appendChild(renderer.domElement);
+
+            createTeyvatTextures();
+
+            // 1. 스카이 돔 그라데이션 & 태양 코로나 & 원경 거대 산맥 실루엣
+            buildSkyAndHorizon();
+            buildSkyClouds();
+
+            // 2. 따뜻한 티바트 태양광 & 하늘 반사광
+            const hemiLight = new THREE.HemisphereLight(0xe0f2fe, 0x365314, 0.85);
+            scene.add(hemiLight);
+
+            const sunLight = new THREE.DirectionalLight(0xfffbeb, 1.05);
+            sunLight.position.set(120, 210, 110);
+            sunLight.castShadow = true;
+            sunLight.shadow.mapSize.width = 1024;
+            sunLight.shadow.mapSize.height = 1024;
+            sunLight.shadow.camera.near = 20;
+            sunLight.shadow.camera.far = 550;
+            const d = 180;
+            sunLight.shadow.camera.left = -d;
+            sunLight.shadow.camera.right = d;
+            sunLight.shadow.camera.top = d;
+            sunLight.shadow.camera.bottom = -d;
+            scene.add(sunLight);
+
+            // 3. 640×640m 버텍스 컬러 바이옴 지형 (초원 / 설산 / 리월 단풍 / 호수바닥)
+            buildTeyvatTerrain();
+
+            // 4. 중앙 바람의 일곱신상 신전 & 바네사의 대수목
+            buildStatueAndGreatTree();
+
+            // 5. 서쪽 시드르 호수, 석조 대교, 범선, 몬드성 & 페보니우스 대성당
+            buildLakeAndMondstadt();
+
+            // 6. 남동쪽 드래곤스파인 설산 유적 & 남서쪽 리월 절운간 석봉·정자·폭포
+            buildDragonspineAndLiyue();
+
+            // 7. 천공의 섬 셀레스티아 & 비둘기·수정 나비·반딧불이·날씨 입자
+            buildCelestiaAndWildlife();
+
+            // 8. 탐험 기믹 배치 (신의 눈동자 20개, 보물상자 10개, 선령 4마리, 상승기류 6개, 채집물 24개, 마물 & 보스)
+            spawnExplorationAndEnemies();
+
+            // 9. 플레이어 3D 캐릭터 조형
+            buildPlayerModel();
+            updatePlayerAppearance();
+        }
+
+        function buildSkyAndHorizon() {
+            const skyCanvas = document.createElement("canvas");
+            skyCanvas.width = 32;
+            skyCanvas.height = 256;
+            const sCtx = skyCanvas.getContext("2d");
+            const grad = sCtx.createLinearGradient(0, 0, 0, 256);
+            grad.addColorStop(0, "#1d4ed8");
+            grad.addColorStop(0.48, "#38bdf8");
+            grad.addColorStop(0.82, "#bae6fd");
+            grad.addColorStop(1, "#fef9c3");
+            sCtx.fillStyle = grad;
+            sCtx.fillRect(0, 0, 32, 256);
+            const skyTex = new THREE.CanvasTexture(skyCanvas);
+
+            const skyDome = new THREE.Mesh(
+                new THREE.SphereGeometry(860, 24, 16),
+                new THREE.MeshBasicMaterial({ map: skyTex, side: THREE.BackSide, fog: false })
+            );
+            scene.add(skyDome);
+
+            const sunSphere = new THREE.Mesh(
+                new THREE.SphereGeometry(22, 16, 16),
+                new THREE.MeshBasicMaterial({ color: 0xfef08a, fog: false })
+            );
+            sunSphere.position.set(290, 380, -320);
+            const sunHalo = new THREE.Mesh(
+                new THREE.RingGeometry(24, 46, 32),
+                new THREE.MeshBasicMaterial({ color: 0xfde047, transparent: true, opacity: 0.35, side: THREE.DoubleSide, fog: false })
+            );
+            sunHalo.position.copy(sunSphere.position);
+            sunHalo.lookAt(0, 0, 0);
+            scene.add(sunSphere, sunHalo);
+
+            for (let i = 0; i < 36; i++) {
+                const ang = (i / 36) * Math.PI * 2;
+                const r = 640 + (i % 3) * 32;
+                const h = 85 + (i % 5) * 30;
+                const mtn = new THREE.Mesh(
+                    new THREE.ConeGeometry(68 + (i % 3) * 18, h, 7),
+                    new THREE.MeshLambertMaterial({ color: i % 4 === 0 ? 0xe2e8f0 : 0x475569 })
+                );
+                mtn.position.set(Math.cos(ang) * r, h / 2 - 4, Math.sin(ang) * r);
+                scene.add(mtn);
+            }
+        }
+
+        function buildSkyClouds() {
+            const cloudMat = new THREE.MeshLambertMaterial({ color: 0xffffff, transparent: true, opacity: 0.85 });
+            for (let c = 0; c < 28; c++) {
+                const cloud = new THREE.Group();
+                const cx = (Math.random() - 0.5) * 980;
+                const cz = (Math.random() - 0.5) * 980;
+                const cy = 115 + (c % 4) * 22;
+                for (let p = 0; p < 4; p++) {
+                    const puff = new THREE.Mesh(new THREE.DodecahedronGeometry(7 + (p % 3) * 3.5, 1), cloudMat);
+                    puff.position.set((p - 1.5) * 7.5, (p % 2) * 2.0, (p % 3 - 1) * 3.5);
+                    puff.scale.set(1.4, 0.65, 1.1);
+                    cloud.add(puff);
+                }
+                cloud.position.set(cx, cy, cz);
+                scene.add(cloud);
+            }
+        }
+
+        function buildTeyvatTerrain() {
+            const geo = new THREE.PlaneGeometry(1200, 1200, 160, 160);
+            geo.rotateX(-Math.PI / 2);
+
+            const pos = geo.attributes.position;
+            const colors = [];
+            const col = new THREE.Color();
+
+            for (let i = 0; i < pos.count; i++) {
+                const vx = pos.getX(i);
+                const vz = pos.getZ(i);
+                const vy = getTerrainHeight(vx, vz);
+                pos.setY(i, vy);
+
+                if (vy < -0.4) {
+                    col.setHex(0xd6d3d1); // 호수 바닥 모래
+                } else if (vy > 13.5 && Math.hypot(vx - 145, vz - 140) < 95) {
+                    col.setHex(0xf8fafc); // 드래곤스파인 만년설
+                } else if (Math.hypot(vx - 340, vz + 320) < 110) {
+                    col.setHex(0x7e22ce); // 이나즈마 번개 보랏빛 대지
+                } else if (Math.hypot(vx + 350, vz + 300) < 115) {
+                    col.setHex(0x10b981); // 수메르 비취빛 우림 초원
+                } else if (Math.hypot(vx + 145, vz - 145) < 85) {
+                    col.setHex(0xf59e0b); // 리월 절운간 황금 잔디
+                } else {
+                    const shade = 0.88 + Math.sin(vx * 0.05) * 0.1;
+                    col.setRGB(0.28 * shade, 0.72 * shade, 0.34 * shade); // 몬드 에메랄드 초원
+                }
+                colors.push(col.r, col.g, col.b);
+            }
+
+            geo.setAttribute("color", new THREE.Float32BufferAttribute(colors, 3));
+            geo.computeVertexNormals();
+
+            const terrainMesh = new THREE.Mesh(
+                geo,
+                new THREE.MeshLambertMaterial({ vertexColors: true, map: grassDetailTex })
+            );
+            terrainMesh.receiveShadow = true;
+            scene.add(terrainMesh);
+
+            // 필드 전역 나무 & 바위 숲 배치 (240그루)
+            const trunkMat = new THREE.MeshLambertMaterial({ color: 0x78350f });
+            for (let t = 0; t < 240; t++) {
+                const tx = (Math.random() - 0.5) * 1060;
+                const tz = (Math.random() - 0.5) * 1060;
+                const ty = getTerrainHeight(tx, tz);
+                if (ty < 0.2 || Math.hypot(tx, tz) < 34 || Math.hypot(tx + 170, tz + 42) < 48) continue;
+
+                const tree = new THREE.Group();
+                const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.55, 3.6, 7), trunkMat);
+                trunk.position.y = 1.8;
+                trunk.castShadow = true;
+                tree.add(trunk);
+
+                let leafHex = 0x16a34a;
+                if (ty > 13 && Math.hypot(tx - 145, tz - 140) < 95) leafHex = 0xe2e8f0;
+                else if (Math.hypot(tx - 340, tz + 320) < 110) leafHex = 0xf472b6; // 이나즈마 벚꽃잎
+                else if (Math.hypot(tx + 350, tz + 300) < 115) leafHex = 0x34d399; // 수메르 거목
+                else if (Math.hypot(tx + 145, tz - 145) < 88) leafHex = 0xf59e0b;
+
+                const crown = new THREE.Mesh(
+                    new THREE.DodecahedronGeometry(2.3 + (t % 3) * 0.45, 1),
+                    new THREE.MeshLambertMaterial({ color: leafHex })
+                );
+                crown.position.y = 4.6;
+                crown.castShadow = true;
+                tree.add(crown);
+
+                tree.position.set(tx, ty, tz);
+                scene.add(tree);
+            }
+
+            // 들판의 풍차 국화(주황) & 세실리아(순백) 꽃 군락 160송이
+            const flowerColors = [0xfb923c, 0xfef08a, 0xffffff, 0x38bdf8];
+            for (let f = 0; f < 160; f++) {
+                const fx = (Math.random() - 0.5) * 860;
+                const fz = (Math.random() - 0.5) * 860;
+                const fy = getTerrainHeight(fx, fz);
+                if (fy < 0.15 || Math.hypot(fx + 170, fz + 42) < 46) continue;
+                const flower = new THREE.Mesh(
+                    new THREE.DodecahedronGeometry(0.28, 0),
+                    new THREE.MeshBasicMaterial({ color: flowerColors[f % flowerColors.length] })
+                );
+                flower.position.set(fx, fy + 0.22, fz);
+                scene.add(flower);
+            }
+        }
+
+        function buildStatueAndGreatTree() {
+            const stoneMat = new THREE.MeshLambertMaterial({ color: 0xe2e8f0, map: cobbleTex });
+            const goldMat = new THREE.MeshLambertMaterial({ color: 0xfacc15 });
+
+            // 1. 중앙 바람의 일곱신상 신전 (0, 0, 0)
+            const statueGroup = new THREE.Group();
+            for (let step = 0; step < 3; step++) {
+                const r = 10.5 - step * 1.8;
+                const plat = new THREE.Mesh(new THREE.CylinderGeometry(r, r + 0.6, 0.55, 8), stoneMat);
+                plat.position.y = 0.28 + step * 0.52;
+                plat.receiveShadow = true;
+                statueGroup.add(plat);
+            }
+
+            const pillar = new THREE.Mesh(new THREE.CylinderGeometry(1.5, 2.0, 5.2, 8), stoneMat);
+            pillar.position.y = 4.1;
+            const figureBody = new THREE.Mesh(new THREE.ConeGeometry(1.4, 4.4, 8), stoneMat);
+            figureBody.position.y = 8.4;
+            const orb = new THREE.Mesh(
+                new THREE.OctahedronGeometry(0.95, 0),
+                new THREE.MeshBasicMaterial({ color: 0x34d399 })
+            );
+            orb.position.set(0, 11.4, 0.8);
+
+            statueAuraRing = new THREE.Mesh(
+                new THREE.TorusGeometry(2.5, 0.12, 8, 32),
+                new THREE.MeshBasicMaterial({ color: 0x6ee7b7 })
+            );
+            statueAuraRing.position.set(0, 9.2, -0.4);
+            statueGroup.add(pillar, figureBody, orb, statueAuraRing);
+
+            // 신전 진입로 4방위 석조 화로
+            [[-7, 7], [7, 7], [-7, -7], [7, -7]].forEach(([bx, bz]) => {
+                const brazier = new THREE.Mesh(new THREE.CylinderGeometry(0.65, 0.85, 1.8, 8), goldMat);
+                brazier.position.set(bx, 0.9, bz);
+                const flame = new THREE.Mesh(new THREE.OctahedronGeometry(0.55, 0), new THREE.MeshBasicMaterial({ color: 0x34d399 }));
+                flame.position.set(bx, 2.1, bz);
+                statueGroup.add(brazier, flame);
+                statueOrbs.push(flame);
+            });
+            scene.add(statueGroup);
+
+            // 2. 바네사의 거대한 대수목 (동쪽 언덕: 92, -55)
+            const gx = 92, gz = -55;
+            const gy = getTerrainHeight(gx, gz);
+            const greatTree = new THREE.Group();
+            greatTree.position.set(gx, gy, gz);
+
+            const megaTrunk = new THREE.Mesh(
+                new THREE.CylinderGeometry(3.2, 5.6, 22, 12),
+                new THREE.MeshLambertMaterial({ color: 0x5c2d0c })
+            );
+            megaTrunk.position.y = 11;
+            greatTree.add(megaTrunk);
+
+            const canopyOffsets = [[0, 24, 0, 13], [-8, 21, 5, 9], [8, 22, -4, 9.5], [0, 20, -8, 8.5]];
+            canopyOffsets.forEach(([cx, cy, cz, cr]) => {
+                const leaf = new THREE.Mesh(
+                    new THREE.DodecahedronGeometry(cr, 1),
+                    new THREE.MeshLambertMaterial({ color: 0x22c55e })
+                );
+                leaf.position.set(cx, cy, cz);
+                greatTree.add(leaf);
+            });
+            scene.add(greatTree);
+        }
+
+        function buildLakeAndMondstadt() {
+            // 1. 시드르 호수 수면
+            const waterPlane = new THREE.Mesh(
+                new THREE.PlaneGeometry(175, 165),
+                new THREE.MeshBasicMaterial({ map: lakeWaterTex, transparent: true, opacity: 0.88 })
+            );
+            waterPlane.rotation.x = -Math.PI / 2;
+            waterPlane.position.set(-158, -0.25, -48);
+            scene.add(waterPlane);
+
+            // 2. 시드르 호수 석조 대교 (x: -130 ~ -70, z: -36)
+            const bridgeStoneMat = new THREE.MeshLambertMaterial({ color: 0xe2e8f0, map: cobbleTex });
+            const pierWoodMat = new THREE.MeshLambertMaterial({ color: 0x78350f, map: woodPlankTex });
+            const bridgeDeck = new THREE.Mesh(new THREE.BoxGeometry(62, 1.2, 13), bridgeStoneMat);
+            bridgeDeck.position.set(-100, 0.25, -36);
+            scene.add(bridgeDeck);
+
+            for (let bx = -126; bx <= -74; bx += 13) {
+                for (let side of [-6.1, 6.1]) {
+                    const post = new THREE.Mesh(new THREE.BoxGeometry(0.9, 2.2, 0.9), bridgeStoneMat);
+                    post.position.set(bx, 1.5, -36 + side);
+                    const lamp = new THREE.Mesh(new THREE.SphereGeometry(0.35, 8, 8), new THREE.MeshBasicMaterial({ color: 0xfef08a }));
+                    lamp.position.set(bx, 2.8, -36 + side);
+                    scene.add(post, lamp);
+                }
+            }
+
+            // 3. 시드르 호수를 선회하는 흰 돛단배(범선)
+            lakeSailboat = new THREE.Group();
+            const hull = new THREE.Mesh(new THREE.BoxGeometry(5.6, 1.2, 2.4), pierWoodMat);
+            const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.16, 6.2, 6), pierWoodMat);
+            mast.position.y = 3.1;
+            const sail = new THREE.Mesh(
+                new THREE.PlaneGeometry(3.4, 4.4),
+                new THREE.MeshBasicMaterial({ color: 0xffffff, side: THREE.DoubleSide })
+            );
+            sail.position.set(0.2, 3.4, 0);
+            lakeSailboat.add(hull, mast, sail);
+            lakeSailboat.position.set(-115, 0.2, -75);
+            scene.add(lakeSailboat);
+
+            // 호수 아래 물고기 떼 14마리
+            for (let f = 0; f < 14; f++) {
+                const fish = new THREE.Mesh(
+                    new THREE.ConeGeometry(0.25, 0.9, 5),
+                    new THREE.MeshBasicMaterial({ color: f % 2 === 0 ? 0xf97316 : 0xfacc15 })
+                );
+                fish.rotation.z = Math.PI / 2;
+                const fx = -140 + (Math.random() - 0.5) * 65;
+                const fz = -40 + (Math.random() - 0.5) * 65;
+                fish.position.set(fx, -0.65, fz);
+                scene.add(fish);
+                lakeFishes.push({ mesh: fish, cx: fx, cz: fz, radius: 3 + Math.random() * 4, phase: Math.random() * 6.28 });
+            }
+
+            // 시드르 호수 나무 선착장(부두) & 연꽃잎(수련) 군락
+            const dockPlank = new THREE.Mesh(new THREE.BoxGeometry(11, 0.4, 3.2), pierWoodMat);
+            dockPlank.position.set(-124, 0.1, -18);
+            scene.add(dockPlank);
+            for (let lp = 0; lp < 16; lp++) {
+                const pad = new THREE.Mesh(
+                    new THREE.CircleGeometry(0.75 + (lp % 3) * 0.25, 10),
+                    new THREE.MeshBasicMaterial({ color: 0x15803d })
+                );
+                pad.rotation.x = -Math.PI / 2;
+                pad.position.set(-132 - (lp % 5) * 6, -0.21, -22 + Math.floor(lp / 5) * 7);
+                scene.add(pad);
+            }
+
+            // 4. 몬드성 (성벽, 분수대 광장, 모험가 길드, 연금술 합성대, 풍차 2기, 페보니우스 대성당)
+            const cityGroup = new THREE.Group();
+            const wallMat = new THREE.MeshLambertMaterial({ color: 0xe2e8f0 });
+            const tudorMat = new THREE.MeshLambertMaterial({ map: tudorWallTex });
+            const roofMat = new THREE.MeshLambertMaterial({ map: roofTileTex });
+            const goldTrimMat = new THREE.MeshLambertMaterial({ color: 0xfacc15 });
+
+            // 성 바닥 조약돌 광장
+            const cityPlaza = new THREE.Mesh(new THREE.CylinderGeometry(45, 46, 0.4, 32), bridgeStoneMat);
+            cityPlaza.position.set(-170, 0.05, -42);
+            cityGroup.add(cityPlaza);
+
+            // 몬드성 외곽 성벽 (동쪽 입구 개방)
+            const wallSegments = [
+                [-170, 3, -84, 84, 6, 3],
+                [-170, 3, 2, 84, 6, 3],
+                [-212, 3, -41, 3, 6, 86],
+                [-128, 3, -65, 3, 6, 38],
+                [-128, 3, -15, 3, 6, 32]
+            ];
+            wallSegments.forEach(([wx, wy, wz, ww, wh, wd]) => {
+                const wMesh = new THREE.Mesh(new THREE.BoxGeometry(ww, wh, wd), wallMat);
+                wMesh.position.set(wx, wy, wz);
+                cityGroup.add(wMesh);
+            });
+
+            // 성벽 위 성가퀴(여장) 및 4모서리 감시탑 + 동쪽 성문 아치
+            for (let cx = -210; cx <= -130; cx += 6) {
+                for (let cz of [-84, 2]) {
+                    const merlon = new THREE.Mesh(new THREE.BoxGeometry(2.2, 1.1, 3.3), wallMat);
+                    merlon.position.set(cx, 6.5, cz);
+                    cityGroup.add(merlon);
+                }
+            }
+            [[-212, -84], [-212, 2], [-128, -84], [-128, 2]].forEach(([tx, tz]) => {
+                const watchTower = new THREE.Mesh(new THREE.CylinderGeometry(2.8, 3.2, 11, 8), wallMat);
+                watchTower.position.set(tx, 5.5, tz);
+                const towerRoof = new THREE.Mesh(new THREE.ConeGeometry(3.6, 4.2, 8), roofMat);
+                towerRoof.position.set(tx, 13.0, tz);
+                cityGroup.add(watchTower, towerRoof);
+            });
+
+            // 동쪽 성문 & 페보니우스 기사단 푸른 배너 깃발
+            [-43.5, -28.5].forEach(gz => {
+                const gatePillar = new THREE.Mesh(new THREE.BoxGeometry(3.6, 9.5, 3.6), wallMat);
+                gatePillar.position.set(-128, 4.75, gz);
+                const banner = new THREE.Mesh(new THREE.BoxGeometry(0.2, 4.5, 1.4), new THREE.MeshBasicMaterial({ color: 0x0284c7 }));
+                banner.position.set(-126.1, 6.2, gz);
+                cityGroup.add(gatePillar, banner);
+            });
+            const gateArch = new THREE.Mesh(new THREE.BoxGeometry(3.8, 2.4, 18.6), wallMat);
+            gateArch.position.set(-128, 9.2, -36);
+            cityGroup.add(gateArch);
+
+            // 튜더 양식 시민 가옥 6채
+            const houseCoords = [
+                [-148, -62], [-164, -64], [-148, -16],
+                [-165, -14], [-182, -62], [-182, -16]
+            ];
+            houseCoords.forEach(([hx, hz]) => {
+                const house = new THREE.Group();
+                const body = new THREE.Mesh(new THREE.BoxGeometry(8.5, 6.5, 7.5), tudorMat);
+                body.position.y = 3.25;
+                const roof = new THREE.Mesh(new THREE.ConeGeometry(6.6, 4.4, 4), roofMat);
+                roof.rotation.y = Math.PI / 4;
+                roof.position.y = 8.6;
+                house.add(body, roof);
+                house.position.set(hx, 0.2, hz);
+                cityGroup.add(house);
+            });
+
+            // 몬드성 중앙 분수대 & 물줄기 입자
+            const fountainBase = new THREE.Mesh(new THREE.CylinderGeometry(5.5, 6.0, 1.2, 20), wallMat);
+            fountainBase.position.set(-164, 0.7, -36);
+            const fountainWater = new THREE.Mesh(new THREE.CylinderGeometry(5.0, 5.0, 1.25, 20), new THREE.MeshBasicMaterial({ map: lakeWaterTex }));
+            fountainWater.position.set(-164, 0.72, -36);
+            const fountainTier = new THREE.Mesh(new THREE.CylinderGeometry(2.2, 2.4, 2.8, 16), wallMat);
+            fountainTier.position.set(-164, 2.0, -36);
+            cityGroup.add(fountainBase, fountainWater, fountainTier);
+
+            for (let fd = 0; fd < 8; fd++) {
+                const drop = new THREE.Mesh(new THREE.SphereGeometry(0.22, 6, 6), new THREE.MeshBasicMaterial({ color: 0xbae6fd }));
+                drop.position.set(-164, 3.6, -36);
+                cityGroup.add(drop);
+                fountainDrops.push({ mesh: drop, angle: (fd / 8) * Math.PI * 2, phase: fd * 0.4 });
+            }
+
+            // 모험가 길드 접수처 & 연금술 합성대
+            const guildRoof = new THREE.Mesh(new THREE.BoxGeometry(6.5, 0.5, 4.5), new THREE.MeshLambertMaterial({ color: 0x15803d }));
+            guildRoof.position.set(-144, 4.2, -46);
+            const guildDesk = new THREE.Mesh(new THREE.BoxGeometry(6.0, 1.3, 2.2), pierWoodMat);
+            guildDesk.position.set(-144, 0.8, -46);
+            guildCrystalMesh = new THREE.Mesh(new THREE.OctahedronGeometry(0.75, 0), new THREE.MeshBasicMaterial({ color: 0x38bdf8 }));
+            guildCrystalMesh.position.set(-154, 2.6, -26);
+            cityGroup.add(guildRoof, guildDesk, guildCrystalMesh);
+
+            // 회전하는 몬드 풍차 2기
+            [[-176, -72], [-176, -8]].forEach(([mx, mz]) => {
+                const millTower = new THREE.Mesh(new THREE.CylinderGeometry(2.8, 3.8, 17, 10), tudorMat);
+                millTower.position.set(mx, 8.5, mz);
+                const millCap = new THREE.Mesh(new THREE.ConeGeometry(3.6, 4.5, 10), roofMat);
+                millCap.position.set(mx, 19.2, mz);
+                const hub = new THREE.Group();
+                hub.position.set(mx + 3.0, 14.5, mz);
+                for (let b = 0; b < 4; b++) {
+                    const blade = new THREE.Mesh(new THREE.BoxGeometry(0.25, 8.5, 1.4), new THREE.MeshBasicMaterial({ color: 0xfef3c7 }));
+                    blade.rotation.x = (b * Math.PI) / 2;
+                    hub.add(blade);
+                }
+                cityGroup.add(millTower, millCap, hub);
+                windmillBlades.push(hub);
+            });
+
+            // 페보니우스 대성당 (고딕 스테인드글라스 장미창 + 중앙 첨탑 + 소첨탑 + 성화대)
+            const cathGroup = new THREE.Group();
+            cathGroup.position.set(-196, 0.2, -42);
+
+            const nave = new THREE.Mesh(new THREE.BoxGeometry(16, 15, 13), wallMat);
+            nave.position.y = 7.5;
+            const mainSpire = new THREE.Mesh(new THREE.ConeGeometry(4.5, 18, 8), roofMat);
+            mainSpire.position.set(2, 23, 0);
+            const spireFinial = new THREE.Mesh(new THREE.OctahedronGeometry(1.1, 0), goldTrimMat);
+            spireFinial.position.set(2, 32.8, 0);
+            const roseWin = new THREE.Mesh(new THREE.CircleGeometry(3.2, 24), new THREE.MeshBasicMaterial({ map: roseWindowTex }));
+            roseWin.rotation.y = Math.PI / 2;
+            roseWin.position.set(8.1, 10.5, 0);
+            cathGroup.add(nave, mainSpire, spireFinial, roseWin);
+
+            [-4.8, 4.8].forEach(tz => {
+                const sideTower = new THREE.Mesh(new THREE.CylinderGeometry(1.8, 2.2, 19, 8), wallMat);
+                sideTower.position.set(5.5, 9.5, tz);
+                const sideCap = new THREE.Mesh(new THREE.ConeGeometry(2.4, 7.5, 8), roofMat);
+                sideCap.position.set(5.5, 22.5, tz);
+                const pinnacle = new THREE.Mesh(new THREE.ConeGeometry(1.0, 5.5, 6), wallMat);
+                pinnacle.position.set(-7.5, 17.5, tz * 1.3);
+                const brazier = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.7, 1.6, 8), goldTrimMat);
+                brazier.position.set(10.5, 0.8, tz * 0.65);
+                const holyFlame = new THREE.Mesh(new THREE.OctahedronGeometry(0.45, 0), new THREE.MeshBasicMaterial({ color: 0x38bdf8 }));
+                holyFlame.position.set(10.5, 1.9, tz * 0.65);
+                cathGroup.add(sideTower, sideCap, pinnacle, brazier, holyFlame);
+            });
+
+            // 대성당 앞 광장 바람의 신(바르바토스) 기념 석상
+            const plazaStatueBase = new THREE.Mesh(new THREE.CylinderGeometry(2.4, 2.8, 1.8, 8), wallMat);
+            plazaStatueBase.position.set(-182, 1.0, -42);
+            const plazaStatueBody = new THREE.Mesh(new THREE.ConeGeometry(1.1, 3.6, 8), wallMat);
+            plazaStatueBody.position.set(-182, 3.6, -42);
+            const plazaHalo = new THREE.Mesh(new THREE.TorusGeometry(1.3, 0.1, 8, 24), new THREE.MeshBasicMaterial({ color: 0x34d399 }));
+            plazaHalo.rotation.y = Math.PI / 2;
+            plazaHalo.position.set(-182, 4.6, -42);
+            cityGroup.add(plazaStatueBase, plazaStatueBody, plazaHalo);
+
+            cityGroup.add(cathGroup);
+            scene.add(cityGroup);
+        }
+
+        function buildDragonspineAndLiyue() {
+            // 1. 드래곤스파인 설산 정상 '한천의 못' & 빙결 룬 마법진 & 모닥불 화로
+            const sx = 145, sz = 140;
+            const sy = getTerrainHeight(sx, sz);
+            const snowGroup = new THREE.Group();
+            snowGroup.position.set(sx, sy, sz);
+
+            const runeDisc = new THREE.Mesh(
+                new THREE.PlaneGeometry(18, 18),
+                new THREE.MeshBasicMaterial({ map: runicWaterTex, transparent: true })
+            );
+            runeDisc.rotation.x = -Math.PI / 2;
+            runeDisc.position.y = 0.25;
+            snowGroup.add(runeDisc);
+
+            const skyfrostNail = new THREE.Mesh(
+                new THREE.OctahedronGeometry(3.2, 0),
+                new THREE.MeshBasicMaterial({ color: 0x7dd3fc })
+            );
+            skyfrostNail.scale.set(0.8, 3.2, 0.8);
+            skyfrostNail.position.y = 13;
+            snowGroup.add(skyfrostNail);
+
+            for (let k = 0; k < 6; k++) {
+                const shard = new THREE.Mesh(
+                    new THREE.OctahedronGeometry(0.95, 0),
+                    new THREE.MeshBasicMaterial({ color: 0xbae6fd })
+                );
+                const ang = (k / 6) * Math.PI * 2;
+                shard.position.set(Math.cos(ang) * 7.5, 8 + (k % 2) * 2.5, Math.sin(ang) * 7.5);
+                snowGroup.add(shard);
+                dragonspineShards.push({ mesh: shard, angle: ang, radius: 7.5 });
+            }
+            scene.add(snowGroup);
+
+            // 드래곤스파인 등반로 따뜻한 모닥불 화로 4기
+            [[105, 100], [122, 118], [134, 128], [156, 125]].forEach(([fx, fz]) => {
+                const fy = getTerrainHeight(fx, fz);
+                const pit = new THREE.Mesh(new THREE.CylinderGeometry(1.1, 1.3, 0.5, 8), new THREE.MeshLambertMaterial({ color: 0x334155 }));
+                pit.position.set(fx, fy + 0.25, fz);
+                const fire = new THREE.Mesh(new THREE.ConeGeometry(0.7, 1.6, 6), new THREE.MeshBasicMaterial({ color: 0xf97316 }));
+                fire.position.set(fx, fy + 1.1, fz);
+                scene.add(pit, fire);
+                campfireFlames.push(fire);
+            });
+
+            // 2. 리월 절운간 황금 석봉 기둥, 전통 정자, 폭포수 & 패루
+            const lx = -145, lz = 145;
+            const ly = getTerrainHeight(lx, lz);
+            const liyueGroup = new THREE.Group();
+            liyueGroup.position.set(lx, ly, lz);
+
+            const rockMat = new THREE.MeshLambertMaterial({ color: 0x78350f });
+            const goldRoofMat = new THREE.MeshLambertMaterial({ color: 0xd97706 });
+            const redPillarMat = new THREE.MeshLambertMaterial({ color: 0xb91c1c });
+
+            // 석봉 기둥 4개
+            [[-14, -10, 26], [16, -8, 22], [-10, 16, 19], [14, 14, 24]].forEach(([px, pz, ph]) => {
+                const peak = new THREE.Mesh(new THREE.CylinderGeometry(3.2, 5.2, ph, 7), rockMat);
+                peak.position.set(px, ph / 2 - 2, pz);
+                liyueGroup.add(peak);
+            });
+
+            // 전통 팔각 정자
+            for (let p = 0; p < 6; p++) {
+                const a = (p / 6) * Math.PI * 2;
+                const col = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.32, 5.2, 8), redPillarMat);
+                col.position.set(Math.cos(a) * 3.8, 2.6, Math.sin(a) * 3.8);
+                liyueGroup.add(col);
+            }
+            const pavRoof1 = new THREE.Mesh(new THREE.ConeGeometry(5.8, 2.8, 6), goldRoofMat);
+            pavRoof1.position.y = 6.2;
+            const pavRoof2 = new THREE.Mesh(new THREE.ConeGeometry(3.6, 2.2, 6), goldRoofMat);
+            pavRoof2.position.y = 8.2;
+            liyueGroup.add(pavRoof1, pavRoof2);
+
+            // 절벽 폭포수 스트림
+            const waterfall = new THREE.Mesh(
+                new THREE.PlaneGeometry(4.2, 22),
+                new THREE.MeshBasicMaterial({ map: lakeWaterTex, transparent: true, opacity: 0.85, side: THREE.DoubleSide })
+            );
+            waterfall.position.set(16, 11, -3.5);
+            liyueGroup.add(waterfall);
+
+            scene.add(liyueGroup);
+
+            // 3. 북동쪽 이나즈마 나루카미 번개 제단 & 붉은 도리이(340, -320)
+            const ix = 340, iz = -320;
+            const iy = getTerrainHeight(ix, iz);
+            const inazumaGroup = new THREE.Group();
+            inazumaGroup.position.set(ix, iy, iz);
+            const toriiRed = new THREE.MeshLambertMaterial({ color: 0xdc2626 });
+            [-4.2, 4.2].forEach(px => {
+                const pillar = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.65, 11, 8), toriiRed);
+                pillar.position.set(px, 5.5, 0);
+                inazumaGroup.add(pillar);
+            });
+            const topBeam = new THREE.Mesh(new THREE.BoxGeometry(12.5, 0.9, 1.2), toriiRed);
+            topBeam.position.set(0, 10.8, 0);
+            const electroOrb = new THREE.Mesh(new THREE.OctahedronGeometry(2.2, 0), new THREE.MeshBasicMaterial({ color: 0xc084fc }));
+            electroOrb.position.set(0, 5.2, -5);
+            inazumaGroup.add(topBeam, electroOrb);
+            scene.add(inazumaGroup);
+
+            // 4. 북서쪽 수메르 비취 지혜의 거목 신전 (-350, -300)
+            const smx = -350, smz = -300;
+            const smy = getTerrainHeight(smx, smz);
+            const sumeruGroup = new THREE.Group();
+            sumeruGroup.position.set(smx, smy, smz);
+            const sumeruTrunk = new THREE.Mesh(new THREE.CylinderGeometry(3.8, 6.2, 26, 10), new THREE.MeshLambertMaterial({ color: 0x78350f }));
+            sumeruTrunk.position.y = 13;
+            const sumeruCanopy = new THREE.Mesh(new THREE.DodecahedronGeometry(15, 1), new THREE.MeshLambertMaterial({ color: 0x10b981 }));
+            sumeruCanopy.position.y = 26;
+            const dendroCore = new THREE.Mesh(new THREE.TorusGeometry(4.5, 0.2, 8, 28), new THREE.MeshBasicMaterial({ color: 0x6ee7b7 }));
+            dendroCore.position.set(0, 7, 7);
+            sumeruGroup.add(sumeruTrunk, sumeruCanopy, dendroCore);
+            scene.add(sumeruGroup);
+        }
+
+        function buildCelestiaAndWildlife() {
+            // 1. 천공의 섬 셀레스티아
+            const celGroup = new THREE.Group();
+            celGroup.position.set(-65, 165, -180);
+
+            const islandCore = new THREE.Mesh(
+                new THREE.ConeGeometry(24, 18, 9),
+                new THREE.MeshLambertMaterial({ color: 0xf1f5f9 })
+            );
+            islandCore.rotation.x = Math.PI;
+            celGroup.add(islandCore);
+
+            celestiaRingGroup = new THREE.Group();
+            const ring1 = new THREE.Mesh(new THREE.TorusGeometry(30, 0.45, 8, 36), new THREE.MeshBasicMaterial({ color: 0xfef08a }));
+            ring1.rotation.x = Math.PI / 2;
+            const ring2 = new THREE.Mesh(new THREE.TorusGeometry(22, 0.35, 8, 32), new THREE.MeshBasicMaterial({ color: 0x38bdf8 }));
+            ring2.rotation.x = Math.PI / 3;
+            celestiaRingGroup.add(ring1, ring2);
+            celGroup.add(celestiaRingGroup);
+            scene.add(celGroup);
+
+            // 2. 하늘을 선회하는 하얀 비둘기 떼 14마리
+            for (let b = 0; b < 14; b++) {
+                const bird = new THREE.Mesh(
+                    new THREE.ConeGeometry(0.35, 1.1, 4),
+                    new THREE.MeshBasicMaterial({ color: 0xffffff })
+                );
+                bird.rotation.x = Math.PI / 2;
+                const ang = (b / 14) * Math.PI * 2;
+                bird.position.set(Math.cos(ang) * 45, 24 + (b % 4) * 3, Math.sin(ang) * 45);
+                scene.add(bird);
+                flyingBirds.push({ mesh: bird, angle: ang, radius: 42 + (b % 3) * 14, y: 24 + (b % 4) * 3 });
+            }
+
+            // 3. 수정 나비 18마리 & 반딧불이 24마리
+            for (let cb = 0; cb < 18; cb++) {
+                const bf = new THREE.Mesh(
+                    new THREE.OctahedronGeometry(0.32, 0),
+                    new THREE.MeshBasicMaterial({ color: cb % 2 === 0 ? 0x6ee7b7 : 0x7dd3fc })
+                );
+                const bx = (Math.random() - 0.5) * 240;
+                const bz = (Math.random() - 0.5) * 240;
+                const by = Math.max(1.5, getTerrainHeight(bx, bz) + 2.2);
+                bf.position.set(bx, by, bz);
+                scene.add(bf);
+                crystalButterflies.push({ mesh: bf, baseX: bx, baseY: by, baseZ: bz, phase: Math.random() * 6.28 });
+            }
+
+            for (let ff = 0; ff < 24; ff++) {
+                const fly = new THREE.Mesh(
+                    new THREE.SphereGeometry(0.14, 6, 6),
+                    new THREE.MeshBasicMaterial({ color: 0xfef08a })
+                );
+                const fx = (Math.random() - 0.5) * 260;
+                const fz = (Math.random() - 0.5) * 260;
+                const fy = Math.max(1.2, getTerrainHeight(fx, fz) + 1.5);
+                fly.position.set(fx, fy, fz);
+                scene.add(fly);
+                fireflies.push({ mesh: fly, baseY: fy, phase: Math.random() * 6.28 });
+            }
+
+            // 4. 리월 절운간 선학(두루미) 6마리
+            for (let cr = 0; cr < 6; cr++) {
+                const crane = new THREE.Mesh(
+                    new THREE.ConeGeometry(0.45, 1.5, 4),
+                    new THREE.MeshBasicMaterial({ color: 0xf8fafc })
+                );
+                crane.rotation.x = Math.PI / 2;
+                const ang = (cr / 6) * Math.PI * 2;
+                scene.add(crane);
+                liyueCranes.push({ mesh: crane, angle: ang, radius: 24 + cr * 3 });
+            }
+
+            // 5. 바이옴 실시간 날씨 입자 65개
+            for (let wp = 0; wp < 65; wp++) {
+                const p = new THREE.Mesh(
+                    new THREE.PlaneGeometry(0.24, 0.24),
+                    new THREE.MeshBasicMaterial({ color: 0xa7f3d0, side: THREE.DoubleSide })
+                );
+                p.position.set((Math.random() - 0.5) * 90, 2 + Math.random() * 22, (Math.random() - 0.5) * 90);
+                scene.add(p);
+                weatherParticles.push({ mesh: p, vx: 1.5 + Math.random(), vy: -1.2 - Math.random() });
+            }
+        }
+
+        /* -----------------------------------------------------------
+           [7단계] 탐험 기믹 (눈동자 28, 보물상자 14, 선령 4, 윈드필드 10, 마물)
+        ----------------------------------------------------------- */
+        function spawnExplorationAndEnemies() {
+            // 1. 바람의 신의 눈동자 28개 (확장 외곽 지역 포함)
+            const oculusCoords = [
+                [0, 32], [28, 12], [-34, 18], [45, -35], [-55, -36],
+                [92, -45], [75, 42], [-85, 45], [-164, -36], [-196, -42],
+                [145, 140], [115, 105], [165, 95], [-145, 145], [-115, 115],
+                [-165, 110], [0, -85], [120, -110], [-120, -115], [20, 155],
+                [240, -180], [340, -310], [390, -260], [-250, -180], [-350, -290],
+                [-390, -240], [260, 240], [-260, 240]
+            ];
+            oculusCoords.forEach(([ox, oz], idx) => {
+                const oy = Math.max(1.8, getTerrainHeight(ox, oz) + 2.4);
+                const group = new THREE.Group();
+                const core = new THREE.Mesh(new THREE.OctahedronGeometry(0.85, 0), new THREE.MeshBasicMaterial({ color: 0x34d399 }));
+                const ring = new THREE.Mesh(new THREE.TorusGeometry(1.3, 0.08, 8, 24), new THREE.MeshBasicMaterial({ color: 0xa7f3d0 }));
+                group.add(core, ring);
+                group.position.set(ox, oy, oz);
+                scene.add(group);
+                anemoculusList.push({ id: idx, mesh: group, collected: false });
+            });
+
+            // 2. 봉인된 보물상자 14개 & 강화된 몬스터 야영지
+            const campCoords = [
+                { x: 38, z: 34, boss: false, elem: "PYRO" },
+                { x: -45, z: 42, boss: false, elem: "CRYO" },
+                { x: 65, z: -20, boss: false, elem: "ELECTRO" },
+                { x: -75, z: -78, boss: false, elem: "HYDRO" },
+                { x: 95, z: 58, boss: false, elem: "PYRO" },
+                { x: -95, z: 82, boss: false, elem: "CRYO" },
+                { x: 118, z: -72, boss: false, elem: "ELECTRO" },
+                { x: -195, z: 32, boss: false, elem: "HYDRO" },
+                { x: 260, z: -220, boss: false, elem: "ELECTRO" },
+                { x: -270, z: -210, boss: false, elem: "HYDRO" },
+                { x: 250, z: 220, boss: false, elem: "PYRO" },
+                { x: -250, z: 220, boss: false, elem: "CRYO" },
+                { x: 145, z: 122, boss: true, elem: "CRYO" },     // 드래곤스파인 설산 서리왕
+                { x: -145, z: 125, boss: true, elem: "ELECTRO" }  // 리월 절운간 유적 가디언
+            ];
+
+            campCoords.forEach((camp, campId) => {
+                const cy = Math.max(0.1, getTerrainHeight(camp.x, camp.z));
+                const chestGroup = new THREE.Group();
+                const box = new THREE.Mesh(new THREE.BoxGeometry(1.8, 1.1, 1.3), new THREE.MeshLambertMaterial({ map: chestWoodTex }));
+                box.position.y = 0.55;
+                const sealRing = new THREE.Mesh(new THREE.TorusGeometry(1.6, 0.09, 8, 24), new THREE.MeshBasicMaterial({ color: 0xf43f5e }));
+                sealRing.rotation.x = Math.PI / 2;
+                sealRing.position.y = 0.2;
+                chestGroup.add(box, sealRing);
+                chestGroup.position.set(camp.x, cy, camp.z);
+                scene.add(chestGroup);
+
+                chestList.push({
+                    campId,
+                    mesh: chestGroup,
+                    sealRing,
+                    unlocked: false,
+                    opened: false,
+                    rewardPrimo: camp.boss ? 120 : 40
+                });
+
+                const count = camp.boss ? 1 : 3;
+                for (let i = 0; i < count; i++) {
+                    const ang = (i / count) * Math.PI * 2;
+                    const ex = camp.x + Math.cos(ang) * (camp.boss ? 0 : 4.5);
+                    const ez = camp.z + Math.sin(ang) * (camp.boss ? 0 : 4.5);
+                    spawnMonster(ex, ez, campId, camp.boss, camp.elem);
+                }
+            });
+
+            // 3. 길잡이 선령(Seelie) 4마리
+            const seeliePairs = [
+                { sx: 22, sz: -24, gx: 36, gz: -36 },
+                { sx: -62, sz: 12, gx: -78, gz: 24 },
+                { sx: 85, sz: 85, gx: 102, gz: 102 },
+                { sx: -88, sz: 105, gx: -108, gz: 122 }
+            ];
+            seeliePairs.forEach(sp => {
+                const sy = Math.max(1.2, getTerrainHeight(sp.sx, sp.sz) + 1.5);
+                const gy = Math.max(0.2, getTerrainHeight(sp.gx, sp.gz));
+                const sMesh = new THREE.Mesh(
+                    new THREE.OctahedronGeometry(0.65, 1),
+                    new THREE.MeshBasicMaterial({ color: 0x38bdf8 })
+                );
+                sMesh.position.set(sp.sx, sy, sp.sz);
+
+                const garden = new THREE.Mesh(
+                    new THREE.CylinderGeometry(1.1, 1.3, 1.4, 8),
+                    new THREE.MeshLambertMaterial({ color: 0x94a3b8 })
+                );
+                garden.position.set(sp.gx, gy + 0.7, sp.gz);
+                scene.add(sMesh, garden);
+
+                seelieList.push({ mesh: sMesh, goalX: sp.gx, goalZ: sp.gz, active: false, completed: false });
+            });
+
+            // 4. 상승기류 윈드필드 10개 (장거리 활강용 확장 배치)
+            [[42, -8], [-58, -14], [98, 22], [118, 92], [-115, 92], [15, -62], [210, -160], [-210, -160], [200, 180], [-200, 180]].forEach(([wx, wz]) => {
+                const wy = Math.max(0.1, getTerrainHeight(wx, wz));
+                const ring = new THREE.Mesh(
+                    new THREE.TorusGeometry(2.6, 0.14, 8, 28),
+                    new THREE.MeshBasicMaterial({ color: 0x34d399 })
+                );
+                ring.rotation.x = Math.PI / 2;
+                ring.position.set(wx, wy + 0.35, wz);
+                scene.add(ring);
+                windFields.push({ x: wx, z: wz, ring, cd: 0 });
+            });
+
+            // 5. 채집물 36개 (달콤달콤꽃 & 수정 광맥)
+            for (let c = 0; c < 36; c++) {
+                const cx = (Math.random() - 0.5) * 920;
+                const cz = (Math.random() - 0.5) * 920;
+                const cy = getTerrainHeight(cx, cz);
+                if (cy < 0.2) continue;
+                const isCrystal = c % 2 === 0;
+                const mesh = new THREE.Mesh(
+                    new THREE.OctahedronGeometry(0.55, 0),
+                    new THREE.MeshBasicMaterial({ color: isCrystal ? 0x38bdf8 : 0xfacc15 })
+                );
+                mesh.position.set(cx, cy + 0.55, cz);
+                scene.add(mesh);
+                collectibles.push({ mesh, isCrystal, collected: false });
+            }
+        }
+
+        function spawnMonster(x, z, campId, isBoss, elem) {
+            const ey = Math.max(0.1, getTerrainHeight(x, z));
+            const group = new THREE.Group();
+            const scale = isBoss ? 2.2 : 1.0;
+
+            const elemColors = { PYRO: 0xf97316, CRYO: 0x38bdf8, ELECTRO: 0xa855f7, HYDRO: 0x0ea5e9 };
+            const bodyColor = elemColors[elem] || 0x34d399;
+
+            if (isBoss) {
+                const body = new THREE.Mesh(new THREE.BoxGeometry(2.6, 3.2, 2.0), new THREE.MeshLambertMaterial({ color: 0x334155 }));
+                body.position.y = 2.4;
+                const eye = new THREE.Mesh(new THREE.SphereGeometry(0.55, 10, 10), new THREE.MeshBasicMaterial({ color: bodyColor }));
+                eye.position.set(0, 3.3, 1.05);
+                group.add(body, eye);
+            } else {
+                const slime = new THREE.Mesh(
+                    new THREE.SphereGeometry(1.15, 14, 12),
+                    new THREE.MeshLambertMaterial({ color: bodyColor })
+                );
+                slime.position.y = 1.0;
+                const horn = new THREE.Mesh(new THREE.ConeGeometry(0.35, 0.8, 6), new THREE.MeshBasicMaterial({ color: 0xffffff }));
+                horn.position.y = 2.2;
+                group.add(slime, horn);
+            }
+
+            // 머리 위 HP 바 & 원소 부착 표시 링
+            const hpBg = new THREE.Mesh(new THREE.PlaneGeometry(1.6 * scale, 0.22), new THREE.MeshBasicMaterial({ color: 0x0f172a, side: THREE.DoubleSide }));
+            hpBg.position.y = 2.5 * scale;
+            const hpFill = new THREE.Mesh(new THREE.PlaneGeometry(1.5 * scale, 0.15), new THREE.MeshBasicMaterial({ color: 0xf43f5e, side: THREE.DoubleSide }));
+            hpFill.position.set(0, 2.5 * scale, 0.02);
+
+            const auraRing = new THREE.Mesh(
+                new THREE.TorusGeometry(0.95 * scale, 0.08, 8, 22),
+                new THREE.MeshBasicMaterial({ color: 0xffffff })
+            );
+            auraRing.rotation.x = Math.PI / 2;
+            auraRing.position.y = 2.1 * scale;
+            auraRing.visible = false;
+
+            group.add(hpBg, hpFill, auraRing);
+            group.position.set(x, ey, z);
+            scene.add(group);
+
+            enemies.push({
+                mesh: group,
+                hpFill,
+                auraRing,
+                campId,
+                isBoss,
+                elem,
+                scale,
+                radius: isBoss ? 2.4 : 1.15,
+                hp: isBoss ? 8800 : 1450,
+                maxHp: isBoss ? 8800 : 1450,
+                speed: isBoss ? 5.6 : 6.8,
+                damage: isBoss ? 360 : 165,
+                appliedElement: null,
+                freezeTimer: 0,
+                atkCd: 1.2 + Math.random(),
+                shootCd: 1.8 + Math.random() * 1.2
+            });
+        }
+
+        /* -----------------------------------------------------------
+           [8단계] 4인 캐릭터 3D 모델링 & 외형 전환
+        ----------------------------------------------------------- */
+        function buildPlayerModel() {
+            playerGroup = new THREE.Group();
+
+            // 발밑 원소 정령 공전 구슬 3개
+            for (let o = 0; o < 3; o++) {
+                const orb = new THREE.Mesh(
+                    new THREE.SphereGeometry(0.14, 8, 8),
+                    new THREE.MeshBasicMaterial({ color: 0x38bdf8 })
+                );
+                playerGroup.add(orb);
+                playerElementOrbs.push({ mesh: orb, angle: (o / 3) * Math.PI * 2 });
+            }
+
+            const legMat = new THREE.MeshLambertMaterial({ color: 0x1e293b });
+            leftLeg = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.85, 0.26), legMat);
+            leftLeg.position.set(-0.2, 0.45, 0);
+            rightLeg = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.85, 0.26), legMat);
+            rightLeg.position.set(0.2, 0.45, 0);
+            playerGroup.add(leftLeg, rightLeg);
+
+            const bodyMesh = new THREE.Mesh(new THREE.BoxGeometry(0.76, 0.96, 0.44), new THREE.MeshLambertMaterial({ color: 0xf8fafc }));
+            bodyMesh.position.y = 1.32;
+            charAccessories.bodyMesh = bodyMesh;
+            playerGroup.add(bodyMesh);
+
+            const capeMesh = new THREE.Mesh(new THREE.BoxGeometry(0.72, 1.05, 0.08), new THREE.MeshLambertMaterial({ color: 0x38bdf8 }));
+            capeMesh.position.set(0, 1.25, -0.25);
+            charAccessories.capeMesh = capeMesh;
+            playerGroup.add(capeMesh);
+
+            const headMesh = new THREE.Mesh(new THREE.SphereGeometry(0.35, 16, 16), new THREE.MeshLambertMaterial({ color: 0xfed7aa }));
+            headMesh.position.y = 2.08;
+            playerGroup.add(headMesh);
+
+            const hairMesh = new THREE.Mesh(new THREE.SphereGeometry(0.38, 16, 16), new THREE.MeshLambertMaterial({ color: 0xfef3c7 }));
+            hairMesh.position.set(0, 2.15, -0.05);
+            charAccessories.hairMesh = hairMesh;
+            playerGroup.add(hairMesh);
+
+            // 캐릭터별 고유 외형 파츠 (데히야 사자귀 머리 장식, 바바라 물의 음표 링)
+            const hornsGroup = new THREE.Group();
+            [-0.22, 0.22].forEach(hx => {
+                const horn = new THREE.Mesh(new THREE.ConeGeometry(0.09, 0.34, 5), new THREE.MeshBasicMaterial({ color: 0xf59e0b }));
+                horn.position.set(hx, 2.46, 0.02);
+                hornsGroup.add(horn);
+            });
+            charAccessories.hornsGroup = hornsGroup;
+            playerGroup.add(hornsGroup);
+
+            const raidenRing = new THREE.Mesh(
+                new THREE.TorusGeometry(0.88, 0.055, 8, 28),
+                new THREE.MeshBasicMaterial({ color: 0x38bdf8 })
+            );
+            raidenRing.position.set(0, 1.85, -0.36);
+            charAccessories.raidenRing = raidenRing;
+            playerGroup.add(raidenRing);
+
+            // 팔 & 무기
+            leftArm = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.76, 0.22), legMat);
+            leftArm.position.set(-0.5, 1.35, 0);
+
+            rightArm = new THREE.Group();
+            rightArm.position.set(0.5, 1.65, 0);
+            const armSeg = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.76, 0.22), legMat);
+            armSeg.position.y = -0.35;
+            rightArm.add(armSeg);
+
+            const weaponMesh = new THREE.Mesh(
+                new THREE.BoxGeometry(0.12, 0.22, 1.35),
+                new THREE.MeshBasicMaterial({ color: 0x38bdf8 })
+            );
+            weaponMesh.position.set(0, -0.65, 0.65);
+            charAccessories.weaponMesh = weaponMesh;
+            rightArm.add(weaponMesh);
+
+            playerGroup.add(leftArm, rightArm);
+
+            // 바람의 날개 (6날개 글라이더)
+            gliderGroup = new THREE.Group();
+            gliderGroup.position.set(0, 1.65, -0.32);
+            gliderGroup.visible = false;
+            for (let side of [-1, 1]) {
+                const wing = new THREE.Mesh(
+                    new THREE.BoxGeometry(1.75, 0.08, 0.85),
+                    new THREE.MeshBasicMaterial({ color: 0x38bdf8 })
+                );
+                wing.position.set(side * 1.05, 0.15, -0.15);
+                wing.rotation.y = side * -0.25;
+                gliderGroup.add(wing);
+            }
+            playerGroup.add(gliderGroup);
+
+            // 공중 착지 투영 원형 그림자
+            groundShadowMesh = new THREE.Mesh(
+                new THREE.CircleGeometry(0.75, 20),
+                new THREE.MeshBasicMaterial({ color: 0x0f172a, transparent: true, opacity: 0.42 })
+            );
+            groundShadowMesh.rotation.x = -Math.PI / 2;
+            scene.add(groundShadowMesh);
+
+            scene.add(playerGroup);
+        }
+
+        function updatePlayerAppearance() {
+            const char = PARTY_MEMBERS[activeCharIdx];
+            charAccessories.bodyMesh.material.color.setHex(char.outfitHex);
+            charAccessories.capeMesh.material.color.setHex(char.capeHex);
+            charAccessories.hairMesh.material.color.setHex(char.hairHex);
+            charAccessories.weaponMesh.material.color.setHex(char.colorHex);
+            charAccessories.hornsGroup.visible = char.id === 2;   // 데히야 사자귀 장식
+            charAccessories.raidenRing.visible = char.id === 0;   // 바바라 물의 음표 링
+            playerElementOrbs.forEach(o => o.mesh.material.color.setHex(char.colorHex));
+
+            document.getElementById("hud-char-elem-icon").textContent = char.icon;
+            document.getElementById("hud-char-name").textContent = char.name;
+            document.getElementById("skill-e-icon").textContent = char.icon;
+            renderPartyUI();
+        }
+
+        function renderPartyUI() {
+            const container = document.getElementById("party-list");
+            container.innerHTML = PARTY_MEMBERS.map((m, idx) => {
+                const active = idx === activeCharIdx;
+                const hpPct = Math.max(0, Math.round((m.hp / m.maxHp) * 100));
+                return `
+                    <button type="button" onclick="switchCharacter(${idx})"
+                        class="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-xl border transition cursor-pointer ${
+                            active ? "bg-amber-400/25 border-amber-300 scale-105 shadow-lg" : "bg-slate-900/75 border-white/20 hover:border-amber-200/60"
+                        }">
+                        <div class="text-left">
+                            <p class="text-[11px] font-black text-white leading-tight">${m.shortName}</p>
+                            <div class="w-12 h-1 bg-slate-950 rounded-full overflow-hidden mt-0.5">
+                                <div class="h-full bg-emerald-400" style="width:${hpPct}%"></div>
+                            </div>
+                        </div>
+                        <span class="text-base">${m.icon}</span>
+                    </button>
+                `;
+            }).join("");
+        }
+
+        function switchCharacter(idx) {
+            if (idx < 0 || idx >= PARTY_MEMBERS.length || idx === activeCharIdx) return;
+            if (PARTY_MEMBERS[idx].hp <= 0) {
+                showBanner("⚠️ 전투 불능 상태의 동료입니다. 일곱신상에서 회복하세요!");
+                return;
+            }
+            activeCharIdx = idx;
+            updatePlayerAppearance();
+            spawnParticles3D(pState.x, pState.y + 1.2, pState.z, PARTY_MEMBERS[idx].colorHex, 14);
+            playSFX("skill");
+        }
+
+        /* -----------------------------------------------------------
+           [9단계] 전투, 원소 반응, 원소 전투 스킬(E) & 원소 폭발(Q)
+        ----------------------------------------------------------- */
+        function showBanner(msg) {
+            const banner = document.getElementById("center-banner");
+            document.getElementById("center-banner-text").textContent = msg;
+            banner.style.opacity = "1";
+            clearTimeout(banner._timer);
+            banner._timer = setTimeout(() => { banner.style.opacity = "0"; }, 2600);
+        }
+
+        function spawnFloatingLabel(pos3D, text, colorCss, fontSize = 16) {
+            const vec = pos3D.clone();
+            vec.y += 2.6;
+            vec.project(camera);
+            if (vec.z > 1) return;
+
+            const sx = (vec.x * 0.5 + 0.5) * window.innerWidth;
+            const sy = (-vec.y * 0.5 + 0.5) * window.innerHeight;
+
+            const el = document.createElement("div");
+            el.textContent = text;
+            el.style.cssText = `
+                position: fixed;
+                left: ${sx}px;
+                top: ${sy}px;
+                transform: translate(-50%, -50%);
+                color: ${colorCss};
+                font-weight: 900;
+                font-size: ${fontSize}px;
+                text-shadow: 0 2px 6px rgba(0,0,0,0.9);
+                pointer-events: none;
+                transition: transform 0.7s ease-out, opacity 0.7s ease-out;
+            `;
+            document.getElementById("floating-layer").appendChild(el);
+            requestAnimationFrame(() => {
+                el.style.transform = "translate(-50%, -145%)";
+                el.style.opacity = "0";
+            });
+            setTimeout(() => el.remove(), 720);
+        }
+
+        function spawnParticles3D(x, y, z, colorHex, count = 12) {
+            for (let i = 0; i < count; i++) {
+                const p = new THREE.Mesh(
+                    new THREE.OctahedronGeometry(0.18, 0),
+                    new THREE.MeshBasicMaterial({ color: colorHex })
+                );
+                p.position.set(x, y, z);
+                scene.add(p);
+                particles3D.push({
+                    mesh: p,
+                    vx: (Math.random() - 0.5) * 9,
+                    vy: 2 + Math.random() * 6,
+                    vz: (Math.random() - 0.5) * 9,
+                    life: 0.55
+                });
+            }
+        }
+
+        function applyElementAndDamage(enemy, baseDmg, elem, colorCss) {
+            const atkMult = 1 + pState.atkBonusPct / 100;
+            let finalDmg = Math.round(baseDmg * atkMult);
+            let reactionLabel = "";
+
+            if (enemy.appliedElement && enemy.appliedElement !== elem) {
+                const pair = [enemy.appliedElement, elem].sort().join("+");
+                if (pair === "CRYO+PYRO") {
+                    finalDmg = Math.round(finalDmg * 2.0);
+                    reactionLabel = "🔥❄️ 융해! (2.0x)";
+                } else if (pair === "HYDRO+PYRO") {
+                    finalDmg = Math.round(finalDmg * 2.0);
+                    reactionLabel = "🔥💧 증발! (2.0x)";
+                } else if (pair === "ELECTRO+PYRO") {
+                    finalDmg = Math.round(finalDmg * 1.65);
+                    reactionLabel = "🔥⚡ 과부하!";
+                    spawnParticles3D(enemy.mesh.position.x, enemy.mesh.position.y + 1.2, enemy.mesh.position.z, 0xf97316, 18);
+                } else if (pair === "CRYO+HYDRO") {
+                    enemy.freezeTimer = 3.0;
+                    reactionLabel = "❄️💧 빙결!";
+                } else if (pair === "CRYO+ELECTRO") {
+                    finalDmg = Math.round(finalDmg * 1.5);
+                    reactionLabel = "❄️⚡ 초전도!";
+                } else if (pair.includes("ANEMO")) {
+                    finalDmg = Math.round(finalDmg * 1.45);
+                    reactionLabel = "🌪️ 확산!";
+                }
+                enemy.appliedElement = null;
+                enemy.auraRing.visible = false;
+            } else {
+                enemy.appliedElement = elem;
+                const elemColorMap = { ANEMO: 0x34d399, PYRO: 0xf97316, CRYO: 0x7dd3fc, HYDRO: 0x38bdf8 };
+                enemy.auraRing.material.color.setHex(elemColorMap[elem] || 0xffffff);
+                enemy.auraRing.visible = true;
+            }
+
+            enemy.hp -= finalDmg;
+            enemy.hpFill.scale.x = Math.max(0.01, enemy.hp / enemy.maxHp);
+            spawnFloatingLabel(enemy.mesh.position, reactionLabel ? `${reactionLabel} ${finalDmg}` : `${finalDmg}`, colorCss, reactionLabel ? 19 : 15);
+            spawnParticles3D(enemy.mesh.position.x, enemy.mesh.position.y + 1.1, enemy.mesh.position.z, PARTY_MEMBERS[activeCharIdx].colorHex, 8);
+
+            PARTY_MEMBERS[activeCharIdx].energy = Math.min(100, PARTY_MEMBERS[activeCharIdx].energy + 18);
+        }
+
+        function performNormalAttack() {
+            if (!isGameStarted || pState.attackCd > 0) return;
+            const char = PARTY_MEMBERS[activeCharIdx];
+            pState.attackCd = 0.28;
+            pState.swingTimer = 0.22;
+            playSFX("attack");
+
+            // 전방 초승달 검기 / 원소 파동 이펙트
+            const arc = new THREE.Mesh(
+                new THREE.RingGeometry(1.4, 3.2, 18, 1, -0.9, 1.8),
+                new THREE.MeshBasicMaterial({ color: char.colorHex, side: THREE.DoubleSide, transparent: true, opacity: 0.9 })
+            );
+            arc.rotation.x = -Math.PI / 2;
+            arc.rotation.z = -pState.yaw + Math.PI / 2;
+            arc.position.set(pState.x + Math.sin(pState.yaw) * 2.5, pState.y + 1.1, pState.z + Math.cos(pState.yaw) * 2.5);
+            scene.add(arc);
+            slashArcs.push({ mesh: arc, life: 0.25 });
+
+            // 전방 원소 탄환 투사체 연출 (바바라 법구 / 검기 파동)
+            const waveOrb = new THREE.Mesh(
+                new THREE.SphereGeometry(0.32, 8, 8),
+                new THREE.MeshBasicMaterial({ color: char.colorHex })
+            );
+            waveOrb.position.set(pState.x + Math.sin(pState.yaw) * 1.4, pState.y + 1.2, pState.z + Math.cos(pState.yaw) * 1.4);
+            scene.add(waveOrb);
+            particles3D.push({
+                mesh: waveOrb,
+                vx: Math.sin(pState.yaw) * 24,
+                vy: 0,
+                vz: Math.cos(pState.yaw) * 24,
+                life: 0.3
+            });
+
+            enemies.forEach(e => {
+                const dist = Math.hypot(e.mesh.position.x - pState.x, e.mesh.position.z - pState.z);
+                if (dist < e.radius + 7.2) {
+                    applyElementAndDamage(e, char.atk, char.element, char.colorCss);
+                }
+            });
+        }
+
+        function performSkillE() {
+            if (!isGameStarted || pState.skillCd > 0) return;
+            const char = PARTY_MEMBERS[activeCharIdx];
+            pState.skillCd = 2.5;
+            pState.swingTimer = 0.32;
+            playSFX("skill");
+
+            spawnParticles3D(pState.x, pState.y + 1.3, pState.z, char.colorHex, 24);
+            if (char.id === 0) {
+                PARTY_MEMBERS.forEach(m => { if (m.hp > 0) m.hp = Math.min(m.maxHp, m.hp + 180); });
+                renderPartyUI();
+                showBanner(`💧 바바라 · ${char.skillName}: 파티 전체 HP +180 치유!`);
+            } else {
+                showBanner(`${char.icon} 원소 전투 스킬: ${char.skillName}!`);
+            }
+
+            enemies.forEach(e => {
+                const dist = Math.hypot(e.mesh.position.x - pState.x, e.mesh.position.z - pState.z);
+                if (dist < e.radius + 8.5) {
+                    applyElementAndDamage(e, Math.round(char.atk * 1.85), char.element, char.colorCss);
+                }
+            });
+        }
+
+        function performBurstQ() {
+            if (!isGameStarted) return;
+            const char = PARTY_MEMBERS[activeCharIdx];
+            if (char.energy < 100) {
+                showBanner(`⚡ 원소 에너지가 부족합니다! (${Math.round(char.energy)}%)`);
+                return;
+            }
+            char.energy = 0;
+            playSFX("burst");
+            camState.shakeTimer = 0.35;
+            camState.shakeIntensity = 0.45;
+
+            // 좌측 원소 폭발 캐릭터 컷인 배너 표시
+            const cutin = document.getElementById("burst-cutin");
+            document.getElementById("cutin-element").textContent = `${char.elemKr} 원소 폭발 // ELEMENTAL BURST`;
+            document.getElementById("cutin-title").textContent = `${char.icon} ${char.burstName}!`;
+            cutin.classList.remove("cutin-active");
+            void cutin.offsetWidth;
+            cutin.classList.add("cutin-active");
+
+            spawnParticles3D(pState.x, pState.y + 1.5, pState.z, char.colorHex, 38);
+
+            // 캐릭터별 전용 3D 원소 폭발 광역 파동 고리 연출
+            const burstRing = new THREE.Mesh(
+                new THREE.RingGeometry(2.0, 15.5, 36),
+                new THREE.MeshBasicMaterial({ color: char.colorHex, side: THREE.DoubleSide, transparent: true, opacity: 0.78 })
+            );
+            burstRing.rotation.x = -Math.PI / 2;
+            burstRing.position.set(pState.x, pState.y + 0.4, pState.z);
+            scene.add(burstRing);
+            slashArcs.push({ mesh: burstRing, life: 0.45 });
+
+            enemies.forEach(e => {
+                const dist = Math.hypot(e.mesh.position.x - pState.x, e.mesh.position.z - pState.z);
+                if (dist < e.radius + 16.0) {
+                    applyElementAndDamage(e, Math.round(char.atk * 3.4), char.element, "#fef08a");
+                }
+            });
+        }
+
+        function gainAdventureExp(amount) {
+            pState.arExp += amount;
+            while (pState.arExp >= pState.arLv * 250) {
+                pState.arExp -= pState.arLv * 250;
+                pState.arLv += 1;
+                pState.primogems += 80;
+                showBanner(`🎉 모험 등급 AR.${pState.arLv} 달성! 원석 ✦ +80`);
+            }
+        }
+
+        /* -----------------------------------------------------------
+           [10단계] 워프 지도 & 별빛 기원(Wish) UI 로직
+        ----------------------------------------------------------- */
+        function openWarpModal() {
+            const list = document.getElementById("warp-list");
+            list.innerHTML = WARP_POINTS.map(wp => `
+                <button type="button" onclick="teleportToWaypoint(${wp.id})"
+                    class="w-full flex items-center justify-between bg-white/5 hover:bg-sky-500/20 border border-sky-300/40 rounded-2xl px-4 py-3 text-left transition cursor-pointer">
+                    <div>
+                        <p class="text-sm font-black text-white">${wp.name}</p>
+                        <p class="text-xs text-sky-300">${wp.region}</p>
+                    </div>
+                    <span class="px-3 py-1 rounded-xl bg-sky-400 text-slate-950 text-xs font-black">워프 이동</span>
+                </button>
+            `).join("");
+            document.getElementById("warp-modal").classList.remove("hidden");
+        }
+
+        function teleportToWaypoint(wpId) {
+            const wp = WARP_POINTS.find(w => w.id === wpId);
+            if (!wp) return;
+            pState.x = wp.x;
+            pState.z = wp.z;
+            pState.y = getTerrainHeight(wp.x, wp.z);
+            pState.vy = 0;
+            pState.isGrounded = true;
+            pState.isGliding = false;
+            gliderGroup.visible = false;
+
+            if (wp.isStatue) {
+                PARTY_MEMBERS.forEach(m => { m.hp = m.maxHp; });
+                pState.stamina = pState.maxStamina;
+                renderPartyUI();
+                showBanner("✨ 바람의 일곱신상 공명: 파티 전체 체력 & 스태미나 완전 회복!");
+            } else {
+                showBanner(`🧭 [${wp.name}] 지점으로 공간 이동했습니다.`);
+            }
+            spawnParticles3D(pState.x, pState.y + 1.2, pState.z, 0x38bdf8, 22);
+            playSFX("collect");
+            document.getElementById("warp-modal").classList.add("hidden");
+        }
+
+        function pullStarlightWish() {
+            if (pState.primogems < 160) {
+                showBanner("✦ 원석이 부족합니다! (1회 기원당 160개 필요)");
+                return;
+            }
+            pState.primogems -= 160;
+            pState.atkBonusPct += 20;
+            const item = LEGENDARY_WEAPONS[Math.floor(Math.random() * LEGENDARY_WEAPONS.length)];
+            playSFX("wish");
+
+            const resBox = document.getElementById("wish-result-box");
+            resBox.classList.remove("hidden");
+            document.getElementById("wish-item-name").textContent = `${item} · 파티 공격력 +20% (누적 +${pState.atkBonusPct}%)`;
+            showBanner(`🌠 별빛 기원 성공! ${item} 획득!`);
+        }
+
+        /* -----------------------------------------------------------
+           [11단계] 매 프레임 티바트 3D 월드 & 전투 업데이트 루프
+        ----------------------------------------------------------- */
+        function getCurrentRegionName(x, z) {
+            if (Math.hypot(x + 170, z + 42) < 52) return "몬드 · 몬드성 & 페보니우스 대성당";
+            if (x > -245 && x < -70 && z > -130 && z < 35) return "몬드 · 시드르 호수";
+            if (Math.hypot(x - 145, z - 140) < 92) return "설산 · 드래곤스파인 한천의 못";
+            if (Math.hypot(x + 145, z - 145) < 88) return "리월 · 절운간 황금 봉우리";
+            if (Math.hypot(x - 340, z + 320) < 120) return "이나즈마 · 나루카미 번개 군도";
+            if (Math.hypot(x + 350, z + 300) < 125) return "수메르 · 비취 지혜의 우림";
+            if (Math.hypot(x - 92, z + 55) < 35) return "몬드 · 바람이 시작되는 곳 대수목";
+            return "몬드 · 바람이 시작되는 곳";
+        }
+
+        function updateWorld(dt) {
+            if (pState.attackCd > 0) pState.attackCd -= dt;
+            if (pState.skillCd > 0) pState.skillCd -= dt;
+            if (pState.dashCd > 0) pState.dashCd -= dt;
+            if (pState.invulnTimer > 0) pState.invulnTimer -= dt;
+
+            // 1. 이동 입력 처리
+            let forward = 0;
+            let right = 0;
+            if (keys["KeyW"] || keys["ArrowUp"]) forward += 1;
+            if (keys["KeyS"] || keys["ArrowDown"]) forward -= 1;
+            if (keys["KeyA"] || keys["ArrowLeft"]) right -= 1;
+            if (keys["KeyD"] || keys["ArrowRight"]) right += 1;
+
+            if (touchMove.active) {
+                const dist = Math.hypot(touchMove.dx, touchMove.dy);
+                if (dist > 10) {
+                    right = touchMove.dx / dist;
+                    forward = -touchMove.dy / dist;
+                }
+            }
+
+            const isMoving = Math.hypot(forward, right) > 0.05;
+            if (isMoving) {
+                const len = Math.hypot(forward, right);
+                forward /= len;
+                right /= len;
+
+                const camForwardX = -Math.sin(camState.yaw);
+                const camForwardZ = -Math.cos(camState.yaw);
+                const camRightX = Math.cos(camState.yaw);
+                const camRightZ = -Math.sin(camState.yaw);
+
+                const moveX = camForwardX * forward + camRightX * right;
+                const moveZ = camForwardZ * forward + camRightZ * right;
+                const speed = pState.isGliding ? 14.5 : 12.2;
+
+                pState.x += moveX * speed * dt;
+                pState.z += moveZ * speed * dt;
+                pState.yaw = Math.atan2(moveX, moveZ);
+
+                pState.walkCycle += dt * 12;
+                leftLeg.rotation.x = Math.sin(pState.walkCycle) * 0.65;
+                rightLeg.rotation.x = -Math.sin(pState.walkCycle) * 0.65;
+                leftArm.rotation.x = -Math.sin(pState.walkCycle) * 0.45;
+            } else {
+                leftLeg.rotation.x = 0;
+                rightLeg.rotation.x = 0;
+                leftArm.rotation.x = 0;
+            }
+
+            if (pState.swingTimer > 0) {
+                pState.swingTimer -= dt;
+                rightArm.rotation.x = -1.6;
+            } else {
+                rightArm.rotation.x = pState.isGliding ? -2.6 : -0.25;
+            }
+
+            // 확장된 월드 경계 제한 (1,200×1,200m)
+            pState.x = Math.max(-560, Math.min(560, pState.x));
+            pState.z = Math.max(-560, Math.min(560, pState.z));
+
+            // 2. 상승기류 윈드필드 체크
+            windFields.forEach(wf => {
+                wf.ring.rotation.z += dt * 2.5;
+                if (wf.cd > 0) wf.cd -= dt;
+                if (wf.cd <= 0 && Math.hypot(pState.x - wf.x, pState.z - wf.z) < 3.0) {
+                    wf.cd = 1.2;
+                    pState.isGrounded = false;
+                    pState.isGliding = true;
+                    pState.vy = 22.0;
+                    gliderGroup.visible = true;
+                    playSFX("skill");
+                    spawnParticles3D(wf.x, pState.y + 0.5, wf.z, 0x34d399, 18);
+                    showBanner("🌪️ 상승기류 탑승! 바람의 날개가 펼쳐졌습니다!");
+                }
+            });
+
+            // 3. 점프, 바람의 날개 활강 및 지형 높이 착지
+            const groundY = Math.max(-0.25, getTerrainHeight(pState.x, pState.z));
+            if (!pState.isGrounded) {
+                if (pState.isGliding) {
+                    pState.stamina = Math.max(0, pState.stamina - 6.5 * dt);
+                    pState.vy = Math.max(-3.2, pState.vy - 12 * dt);
+                    if (pState.stamina <= 0) {
+                        pState.isGliding = false;
+                        gliderGroup.visible = false;
+                    }
+                } else {
+                    pState.vy -= 26 * dt;
+                }
+                pState.y += pState.vy * dt;
+
+                if (pState.y <= groundY) {
+                    pState.y = groundY;
+                    pState.vy = 0;
+                    pState.isGrounded = true;
+                    pState.isGliding = false;
+                    gliderGroup.visible = false;
+                }
+            } else {
+                pState.y = groundY;
+                pState.stamina = Math.min(pState.maxStamina, pState.stamina + 16 * dt);
+            }
+
+            playerGroup.position.set(pState.x, pState.y, pState.z);
+            playerGroup.rotation.y = pState.yaw;
+
+            // 공중 착지 투영 그림자 업데이트
+            groundShadowMesh.position.set(pState.x, groundY + 0.06, pState.z);
+            const hDiff = Math.max(0, pState.y - groundY);
+            const sScale = Math.max(0.35, 1 - hDiff * 0.04);
+            groundShadowMesh.scale.set(sScale, sScale, 1);
+
+            // 4. 바람의 일곱신상 근접 시 자동 회복
+            if (Math.hypot(pState.x, pState.z) < 9.5) {
+                let healed = false;
+                PARTY_MEMBERS.forEach(m => {
+                    if (m.hp < m.maxHp) { m.hp = m.maxHp; healed = true; }
+                });
+                if (healed) {
+                    renderPartyUI();
+                    spawnParticles3D(0, 2.0, 0, 0x34d399, 20);
+                    showBanner("✨ 바람의 일곱신상 은총: 파티 전원 HP가 모두 회복되었습니다!");
+                }
+            }
+
+            // 5. 바람의 신의 눈동자 20개 수집
+            let oculusCount = 0;
+            anemoculusList.forEach(oc => {
+                if (oc.collected) { oculusCount++; return; }
+                oc.mesh.rotation.y += dt * 2.2;
+                if (Math.hypot(pState.x - oc.mesh.position.x, pState.z - oc.mesh.position.z) < 2.5 && Math.abs(pState.y - oc.mesh.position.y) < 3.2) {
+                    oc.collected = true;
+                    oc.mesh.visible = false;
+                    oculusCount++;
+                    pState.maxStamina += 5;
+                    pState.stamina = pState.maxStamina;
+                    pState.primogems += 25;
+                    gainAdventureExp(60);
+                    playSFX("collect");
+                    spawnParticles3D(pState.x, pState.y + 1.5, pState.z, 0x34d399, 20);
+                    showBanner(`💠 바람의 신의 눈동자 획득! (${oculusCount}/28) · 최대 스태미나 +5`);
+                }
+            });
+
+            // 6. 길잡이 선령(Seelie) 인도
+            let seelieDone = 0;
+            seelieList.forEach(sl => {
+                if (sl.completed) { seelieDone++; return; }
+                if (!sl.active && Math.hypot(pState.x - sl.mesh.position.x, pState.z - sl.mesh.position.z) < 4.5) {
+                    sl.active = true;
+                    showBanner("👻 선령이 정원을 향해 안내를 시작합니다! 뒤따라가세요.");
+                }
+                if (sl.active) {
+                    const ang = Math.atan2(sl.goalX - sl.mesh.position.x, sl.goalZ - sl.mesh.position.z);
+                    sl.mesh.position.x += Math.sin(ang) * 7.5 * dt;
+                    sl.mesh.position.z += Math.cos(ang) * 7.5 * dt;
+                    sl.mesh.position.y = Math.max(1.2, getTerrainHeight(sl.mesh.position.x, sl.mesh.position.z) + 1.5);
+                    if (Math.hypot(sl.goalX - sl.mesh.position.x, sl.goalZ - sl.mesh.position.z) < 2.0) {
+                        sl.completed = true;
+                        seelieDone++;
+                        pState.primogems += 40;
+                        gainAdventureExp(80);
+                        playSFX("collect");
+                        showBanner("✨ 선령이 정원에 안착했습니다! 원석 ✦ +40");
+                    }
+                }
+            });
+
+            // 7. 채집물 24개 수집
+            collectibles.forEach(col => {
+                if (col.collected) return;
+                col.mesh.rotation.y += dt * 1.8;
+                if (Math.hypot(pState.x - col.mesh.position.x, pState.z - col.mesh.position.z) < 2.2) {
+                    col.collected = true;
+                    col.mesh.visible = false;
+                    playSFX("collect");
+                    if (col.isCrystal) {
+                        pState.primogems += 5;
+                        spawnFloatingLabel(playerGroup.position, "수정 광맥 ✦ +5", "#38bdf8", 15);
+                    } else {
+                        const cur = PARTY_MEMBERS[activeCharIdx];
+                        cur.hp = Math.min(cur.maxHp, cur.hp + 250);
+                        renderPartyUI();
+                        spawnFloatingLabel(playerGroup.position, "달콤달콤꽃 HP +250", "#facc15", 15);
+                    }
+                }
+            });
+
+            // 8. 몬스터 AI & 원거리 원소 탄환 & 보물상자 봉인 해제
+            const elemColors = { PYRO: 0xf97316, CRYO: 0x38bdf8, ELECTRO: 0xa855f7, HYDRO: 0x0ea5e9 };
+            for (let i = enemies.length - 1; i >= 0; i--) {
+                const e = enemies[i];
+                if (e.hp <= 0) {
+                    spawnParticles3D(e.mesh.position.x, e.mesh.position.y + 1.2, e.mesh.position.z, 0xfacc15, 22);
+                    scene.remove(e.mesh);
+                    enemies.splice(i, 1);
+                    gainAdventureExp(e.isBoss ? 280 : 65);
+                    continue;
+                }
+
+                if (e.freezeTimer > 0) {
+                    e.freezeTimer -= dt;
+                    continue;
+                }
+
+                const dist = Math.hypot(pState.x - e.mesh.position.x, pState.z - e.mesh.position.z);
+                if (dist < 38) {
+                    const ang = Math.atan2(pState.x - e.mesh.position.x, pState.z - e.mesh.position.z);
+                    e.mesh.rotation.y = ang;
+                    if (dist > e.radius + 2.0) {
+                        e.mesh.position.x += Math.sin(ang) * e.speed * dt;
+                        e.mesh.position.z += Math.cos(ang) * e.speed * dt;
+                        e.mesh.position.y = Math.max(0.1, getTerrainHeight(e.mesh.position.x, e.mesh.position.z));
+                    } else if (pState.invulnTimer <= 0) {
+                        pState.invulnTimer = 0.75;
+                        const curChar = PARTY_MEMBERS[activeCharIdx];
+                        curChar.hp = Math.max(0, curChar.hp - e.damage);
+                        renderPartyUI();
+                        spawnFloatingLabel(playerGroup.position, `-${e.damage}`, "#f43f5e", 17);
+                        if (curChar.hp <= 0) {
+                            const nextAlive = PARTY_MEMBERS.findIndex(m => m.hp > 0);
+                            if (nextAlive !== -1) {
+                                switchCharacter(nextAlive);
+                            } else {
+                                teleportToWaypoint(0);
+                            }
+                        }
+                    }
+
+                    // 중거리 원소 탄환 발사 (보스는 3갈래 부채꼴 발사)
+                    e.shootCd -= dt;
+                    if (e.shootCd <= 0 && dist > 6.5 && dist < 32) {
+                        e.shootCd = e.isBoss ? 1.8 : 2.9;
+                        const spread = e.isBoss ? [-0.26, 0, 0.26] : [0];
+                        spread.forEach(offset => {
+                            const shotAng = ang + offset;
+                            const spd = e.isBoss ? 19 : 15;
+                            const orb = new THREE.Mesh(
+                                new THREE.SphereGeometry(e.isBoss ? 0.38 : 0.24, 8, 8),
+                                new THREE.MeshBasicMaterial({ color: elemColors[e.elem] || 0xf43f5e })
+                            );
+                            orb.position.set(e.mesh.position.x, e.mesh.position.y + 1.4 * e.scale, e.mesh.position.z);
+                            scene.add(orb);
+                            enemyProjectiles.push({
+                                mesh: orb,
+                                vx: Math.sin(shotAng) * spd,
+                                vz: Math.cos(shotAng) * spd,
+                                dmg: Math.round(e.damage * 0.72),
+                                life: 2.4
+                            });
+                        });
+                    }
+                }
+            }
+
+            // 적 원소 탄환 이동 & 피격 판정
+            for (let i = enemyProjectiles.length - 1; i >= 0; i--) {
+                const ep = enemyProjectiles[i];
+                ep.mesh.position.x += ep.vx * dt;
+                ep.mesh.position.z += ep.vz * dt;
+                ep.life -= dt;
+
+                if (Math.hypot(ep.mesh.position.x - pState.x, ep.mesh.position.z - pState.z) < 1.2 && Math.abs(ep.mesh.position.y - (pState.y + 1.2)) < 1.6) {
+                    if (pState.invulnTimer <= 0) {
+                        pState.invulnTimer = 0.6;
+                        const curChar = PARTY_MEMBERS[activeCharIdx];
+                        curChar.hp = Math.max(0, curChar.hp - ep.dmg);
+                        renderPartyUI();
+                        spawnFloatingLabel(playerGroup.position, `-${ep.dmg}`, "#f43f5e", 16);
+                        if (curChar.hp <= 0) {
+                            const nextAlive = PARTY_MEMBERS.findIndex(m => m.hp > 0);
+                            if (nextAlive !== -1) switchCharacter(nextAlive);
+                            else teleportToWaypoint(0);
+                        }
+                    }
+                    scene.remove(ep.mesh);
+                    enemyProjectiles.splice(i, 1);
+                    continue;
+                }
+
+                if (ep.life <= 0) {
+                    scene.remove(ep.mesh);
+                    enemyProjectiles.splice(i, 1);
+                }
+            }
+
+            let openedChests = 0;
+            chestList.forEach(ch => {
+                if (ch.opened) { openedChests++; return; }
+                if (!ch.unlocked) {
+                    const remains = enemies.some(e => e.campId === ch.campId);
+                    if (!remains) {
+                        ch.unlocked = true;
+                        ch.sealRing.material.color.setHex(0x34d399);
+                    }
+                } else if (Math.hypot(pState.x - ch.mesh.position.x, pState.z - ch.mesh.position.z) < 2.6) {
+                    ch.opened = true;
+                    ch.sealRing.visible = false;
+                    openedChests++;
+                    pState.primogems += ch.rewardPrimo;
+                    gainAdventureExp(100);
+                    playSFX("collect");
+                    spawnParticles3D(ch.mesh.position.x, ch.mesh.position.y + 1.2, ch.mesh.position.z, 0xfacc15, 24);
+                    showBanner(`💎 진귀한 보물상자 개봉! 원석 ✦ +${ch.rewardPrimo}`);
+                }
+            });
+
+            // 9. 환경 애니메이션 (풍차, 셀레스티아, 비둘기, 호수 범선, 물고기, 나비, 파티클)
+            windmillBlades.forEach(hub => { hub.rotation.x += dt * 1.1; });
+            if (celestiaRingGroup) celestiaRingGroup.rotation.y += dt * 0.25;
+            if (statueAuraRing) statueAuraRing.rotation.z += dt * 1.2;
+            if (guildCrystalMesh) guildCrystalMesh.rotation.y += dt * 2.0;
+
+            if (lakeSailboat) {
+                const t = performance.now() * 0.00018;
+                lakeSailboat.position.x = -115 + Math.cos(t) * 24;
+                lakeSailboat.position.z = -75 + Math.sin(t) * 24;
+                lakeSailboat.rotation.y = -t;
+            }
+
+            flyingBirds.forEach(b => {
+                b.angle += dt * 0.28;
+                b.mesh.position.x = Math.cos(b.angle) * b.radius;
+                b.mesh.position.z = Math.sin(b.angle) * b.radius;
+                b.mesh.rotation.y = -b.angle;
+            });
+
+            lakeFishes.forEach(f => {
+                f.phase += dt * 1.4;
+                f.mesh.position.x = f.cx + Math.cos(f.phase) * f.radius;
+                f.mesh.position.z = f.cz + Math.sin(f.phase) * f.radius;
+                f.mesh.rotation.y = -f.phase;
+            });
+
+            crystalButterflies.forEach(cb => {
+                cb.phase += dt * 2.2;
+                cb.mesh.position.y = cb.baseY + Math.sin(cb.phase) * 0.6;
+                cb.mesh.rotation.y += dt * 3;
+            });
+
+            playerElementOrbs.forEach(o => {
+                o.angle += dt * 2.6;
+                o.mesh.position.set(Math.cos(o.angle) * 0.95, 0.35, Math.sin(o.angle) * 0.95);
+            });
+
+            for (let i = particles3D.length - 1; i >= 0; i--) {
+                const p = particles3D[i];
+                p.mesh.position.x += p.vx * dt;
+                p.mesh.position.y += p.vy * dt;
+                p.mesh.position.z += p.vz * dt;
+                p.life -= dt;
+                if (p.life <= 0) {
+                    scene.remove(p.mesh);
+                    particles3D.splice(i, 1);
+                }
+            }
+
+            for (let i = slashArcs.length - 1; i >= 0; i--) {
+                const arc = slashArcs[i];
+                arc.life -= dt;
+                arc.mesh.scale.multiplyScalar(1 + dt * 3.5);
+                arc.mesh.material.opacity = Math.max(0, arc.life * 2);
+                if (arc.life <= 0) {
+                    scene.remove(arc.mesh);
+                    slashArcs.splice(i, 1);
+                }
+            }
+
+            // 10. 상단 & 하단 HUD 실시간 갱신
+            const activeChar = PARTY_MEMBERS[activeCharIdx];
+            document.getElementById("hud-ar-lv").textContent = pState.arLv;
+            document.getElementById("hud-ar-bar").style.width = `${Math.min(100, (pState.arExp / (pState.arLv * 250)) * 100)}%`;
+            document.getElementById("hud-region-name").textContent = getCurrentRegionName(pState.x, pState.z);
+            document.getElementById("hud-stam-text").textContent = Math.round(pState.stamina);
+            document.getElementById("hud-atk-bonus").textContent = `+${pState.atkBonusPct}%`;
+            document.getElementById("hud-primogems").textContent = pState.primogems;
+            document.getElementById("hud-anemoculus").textContent = `${oculusCount}/28`;
+            document.getElementById("wish-dot").style.display = pState.primogems >= 160 ? "inline-block" : "none";
+
+            const explorePct = Math.min(100, Math.round(((oculusCount + openedChests + seelieDone) / 46) * 100));
+            document.getElementById("hud-explore-pct").textContent = explorePct;
+
+            document.getElementById("hud-hp-text").textContent = `${activeChar.hp.toLocaleString()} / ${activeChar.maxHp.toLocaleString()}`;
+            document.getElementById("hud-hp-bar").style.width = `${(activeChar.hp / activeChar.maxHp) * 100}%`;
+
+            const burstBtn = document.getElementById("btn-burst-q");
+            document.getElementById("burst-fill-wave").style.height = `${activeChar.energy}%`;
+            if (activeChar.energy >= 100) burstBtn.classList.add("burst-ready");
+            else burstBtn.classList.remove("burst-ready");
+
+            document.getElementById("jump-btn-label").textContent = pState.isGrounded ? "점프" : (pState.isGliding ? "접기" : "활강");
+        }
+
+        function updateCamera(dt) {
+            let shakeX = 0, shakeY = 0;
+            if (camState.shakeTimer > 0) {
+                camState.shakeTimer -= dt;
+                shakeX = (Math.random() - 0.5) * camState.shakeIntensity;
+                shakeY = (Math.random() - 0.5) * camState.shakeIntensity;
+            }
+
+            const cx = pState.x + Math.sin(camState.yaw) * Math.cos(camState.pitch) * camState.distance + shakeX;
+            const cy = pState.y + 2.2 + Math.sin(camState.pitch) * camState.distance + shakeY;
+            const cz = pState.z + Math.cos(camState.yaw) * Math.cos(camState.pitch) * camState.distance;
+
+            camera.position.set(cx, cy, cz);
+            camera.lookAt(pState.x, pState.y + 1.6, pState.z);
+        }
+
+        function drawMinimap() {
+            const canvas = document.getElementById("minimap-canvas");
+            const ctx = canvas.getContext("2d");
+            const w = canvas.width;
+            const h = canvas.height;
+            const cx = w / 2;
+            const cy = h / 2;
+            const scale = 0.14;
+
+            ctx.clearRect(0, 0, w, h);
+            ctx.fillStyle = "#064e3b";
+            ctx.fillRect(0, 0, w, h);
+
+            // 시드르 호수 영역
+            ctx.fillStyle = "#0284c7";
+            ctx.beginPath();
+            ctx.arc(cx + (-158 - pState.x) * scale, cy + (-48 - pState.z) * scale, 55 * scale, 0, Math.PI * 2);
+            ctx.fill();
+
+            // 일곱신상 위치
+            ctx.fillStyle = "#34d399";
+            ctx.beginPath();
+            ctx.arc(cx + (0 - pState.x) * scale, cy + (0 - pState.z) * scale, 4, 0, Math.PI * 2);
+            ctx.fill();
+
+            // 미수집 신의 눈동자
+            ctx.fillStyle = "#6ee7b7";
+            anemoculusList.forEach(oc => {
+                if (oc.collected) return;
+                ctx.fillRect(cx + (oc.mesh.position.x - pState.x) * scale - 1.5, cy + (oc.mesh.position.z - pState.z) * scale - 1.5, 3, 3);
+            });
+
+            // 몬스터 위치
+            ctx.fillStyle = "#f43f5e";
+            enemies.forEach(e => {
+                ctx.beginPath();
+                ctx.arc(cx + (e.mesh.position.x - pState.x) * scale, cy + (e.mesh.position.z - pState.z) * scale, e.isBoss ? 4 : 2.2, 0, Math.PI * 2);
+                ctx.fill();
+            });
+
+            // 중앙 플레이어 방향 화살표
+            ctx.save();
+            ctx.translate(cx, cy);
+            ctx.rotate(-pState.yaw + Math.PI);
+            ctx.fillStyle = "#fef08a";
+            ctx.beginPath();
+            ctx.moveTo(0, -6);
+            ctx.lineTo(4.5, 5);
+            ctx.lineTo(0, 2.5);
+            ctx.lineTo(-4.5, 5);
+            ctx.closePath();
+            ctx.fill();
+            ctx.restore();
+        }
+
+        /* -----------------------------------------------------------
+           [12단계] 입력 이벤트 바인딩 및 메인 애니메이션 루프
+        ----------------------------------------------------------- */
+        function triggerJumpOrGlide() {
+            if (!isGameStarted) return;
+            if (pState.isGrounded) {
+                pState.isGrounded = false;
+                pState.vy = 11.5;
+                playSFX("attack");
+            } else {
+                pState.isGliding = !pState.isGliding;
+                gliderGroup.visible = pState.isGliding;
+                if (pState.isGliding) playSFX("skill");
+            }
+        }
+
+        function triggerDash() {
+            if (!isGameStarted || pState.dashCd > 0 || pState.stamina < 15) return;
+            pState.dashCd = 0.55;
+            pState.stamina -= 15;
+            pState.invulnTimer = 0.35;
+            pState.x += Math.sin(pState.yaw) * 6.5;
+            pState.z += Math.cos(pState.yaw) * 6.5;
+            spawnParticles3D(pState.x, pState.y + 1.0, pState.z, 0xfef08a, 12);
+            playSFX("attack");
+        }
+
+        window.addEventListener("keydown", e => {
+            keys[e.code] = true;
+            if (!isGameStarted) return;
+            if (e.code === "Space") { e.preventDefault(); triggerJumpOrGlide(); }
+            if (e.code === "ShiftLeft" || e.code === "ShiftRight") triggerDash();
+            if (e.code === "KeyE") performSkillE();
+            if (e.code === "KeyQ") performBurstQ();
+            if (e.code === "Digit1") switchCharacter(0);
+            if (e.code === "Digit2") switchCharacter(1);
+            if (e.code === "Digit3") switchCharacter(2);
+            if (e.code === "Digit4") switchCharacter(3);
+        });
+
+        window.addEventListener("keyup", e => { keys[e.code] = false; });
+
+        const worldContainer = document.getElementById("world-container");
+        let mouseDownPos = { x: 0, y: 0 };
+
+        worldContainer.addEventListener("mousedown", e => {
+            if (!isGameStarted || e.button !== 0) return;
+            camState.isDragging = true;
+            camState.lastX = e.clientX;
+            camState.lastY = e.clientY;
+            mouseDownPos = { x: e.clientX, y: e.clientY };
+        });
+
+        window.addEventListener("mousemove", e => {
+            if (!camState.isDragging) return;
+            const dx = e.clientX - camState.lastX;
+            const dy = e.clientY - camState.lastY;
+            camState.lastX = e.clientX;
+            camState.lastY = e.clientY;
+            camState.yaw -= dx * 0.0065;
+            camState.pitch = Math.max(0.12, Math.min(1.15, camState.pitch + dy * 0.005));
+        });
+
+        window.addEventListener("mouseup", e => {
+            if (camState.isDragging && e.button === 0) {
+                const moveDist = Math.hypot(e.clientX - mouseDownPos.x, e.clientY - mouseDownPos.y);
+                // 드래그가 아닌 짧은 좌클릭이면 기본 공격 실행
+                if (moveDist < 6) {
+                    performNormalAttack();
+                }
+            }
+            camState.isDragging = false;
+        });
+
+        window.addEventListener("mousemove", e => {
+            if (!camState.isDragging) return;
+            const dx = e.clientX - camState.lastX;
+            const dy = e.clientY - camState.lastY;
+            camState.lastX = e.clientX;
+            camState.lastY = e.clientY;
+            camState.yaw -= dx * 0.0065;
+            camState.pitch = Math.max(0.12, Math.min(1.15, camState.pitch + dy * 0.005));
+        });
+
+        window.addEventListener("mouseup", () => { camState.isDragging = false; });
+
+        worldContainer.addEventListener("wheel", e => {
+            camState.distance = Math.max(6.5, Math.min(26, camState.distance + e.deltaY * 0.01));
+        }, { passive: true });
+
+        // 모바일 터치 좌측 이동 & 우측 카메라 회전 지원
+        worldContainer.addEventListener("touchstart", e => {
+            for (let t of e.changedTouches) {
+                if (t.clientX < window.innerWidth * 0.45 && !touchMove.active) {
+                    touchMove.active = true;
+                    touchMove.id = t.identifier;
+                    touchMove.startX = t.clientX;
+                    touchMove.startY = t.clientY;
+                    touchMove.dx = 0;
+                    touchMove.dy = 0;
+                } else {
+                    camState.isDragging = true;
+                    camState.lastX = t.clientX;
+                    camState.lastY = t.clientY;
+                }
+            }
+        }, { passive: true });
+
+        worldContainer.addEventListener("touchmove", e => {
+            for (let t of e.changedTouches) {
+                if (touchMove.active && t.identifier === touchMove.id) {
+                    touchMove.dx = t.clientX - touchMove.startX;
+                    touchMove.dy = t.clientY - touchMove.startY;
+                } else if (camState.isDragging) {
+                    const dx = t.clientX - camState.lastX;
+                    const dy = t.clientY - camState.lastY;
+                    camState.lastX = t.clientX;
+                    camState.lastY = t.clientY;
+                    camState.yaw -= dx * 0.0075;
+                    camState.pitch = Math.max(0.12, Math.min(1.15, camState.pitch + dy * 0.006));
+                }
+            }
+        }, { passive: true });
+
+        worldContainer.addEventListener("touchend", e => {
+            for (let t of e.changedTouches) {
+                if (touchMove.active && t.identifier === touchMove.id) {
+                    touchMove.active = false;
+                    touchMove.dx = 0;
+                    touchMove.dy = 0;
+                } else {
+                    camState.isDragging = false;
+                }
+            }
+        });
+
+        // 버튼 클릭 연결
+        document.getElementById("btn-start-game").addEventListener("click", () => {
+            document.getElementById("title-modal").classList.add("hidden");
+            isGameStarted = true;
+            playSFX("collect");
+            showBanner("✨ 티바트 대륙에 오신 것을 환영합니다, 여행자님!");
+        });
+
+        document.getElementById("btn-attack").addEventListener("click", performNormalAttack);
+        document.getElementById("btn-skill-e").addEventListener("click", performSkillE);
+        document.getElementById("btn-burst-q").addEventListener("click", performBurstQ);
+        document.getElementById("btn-jump").addEventListener("click", triggerJumpOrGlide);
+        document.getElementById("btn-dash").addEventListener("click", triggerDash);
+
+        document.getElementById("btn-open-warp").addEventListener("click", openWarpModal);
+        document.getElementById("btn-close-warp").addEventListener("click", () => document.getElementById("warp-modal").classList.add("hidden"));
+
+        document.getElementById("btn-open-wish").addEventListener("click", () => document.getElementById("wish-modal").classList.remove("hidden"));
+        document.getElementById("btn-close-wish").addEventListener("click", () => document.getElementById("wish-modal").classList.add("hidden"));
+        document.getElementById("btn-pull-wish").addEventListener("click", pullStarlightWish);
+
+        document.getElementById("btn-help").addEventListener("click", () => document.getElementById("help-modal").classList.remove("hidden"));
+        document.getElementById("btn-close-help").addEventListener("click", () => document.getElementById("help-modal").classList.add("hidden"));
+
+        document.getElementById("btn-sound").addEventListener("click", e => {
+            soundEnabled = !soundEnabled;
+            e.currentTarget.textContent = soundEnabled ? "🔊" : "🔇";
+        });
+
+        window.addEventListener("resize", () => {
+            if (!camera || !renderer) return;
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        });
+
+        let lastTime = performance.now();
+        function animateLoop(now) {
+            requestAnimationFrame(animateLoop);
+            const dt = Math.min(0.05, (now - lastTime) / 1000);
+            lastTime = now;
+
+            if (isGameStarted) {
+                updateWorld(dt);
+            }
+            updateCamera(dt);
+            drawMinimap();
+            renderer.render(scene, camera);
+        }
+
+        window.onload = function () {
+            initThreeWorld();
+            animateLoop(performance.now());
+        };
+    </script>
+</body>
+</html>
