@@ -1,0 +1,532 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>🥭 필리핀 망고 팡팡</title>
+  <style>
+    /* 화면 정중앙에 요소를 예쁘게 배치하는 CSS */
+    body {
+      margin: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      min-height: 100vh;
+      background-color: #1e1e2f;
+      color: #ffffff;
+      font-family: 'Malgun Gothic', sans-serif;
+    }
+
+    /* 실제 웹캠 원본 영상은 숨기고 캔버스만 보여줍니다 */
+    video {
+      display: none;
+    }
+
+    /* 캔버스와 시작/종료 화면을 겹쳐서 배치하기 위한 틀 */
+    #game-container {
+      position: relative;
+      width: 640px;
+      height: 480px;
+    }
+
+    /* 그림이 그려질 캔버스 디자인 */
+    canvas {
+      border: 4px solid #ffd700;
+      border-radius: 12px;
+      background-color: #000000;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5);
+      display: block;
+    }
+
+    /* 시작 화면 및 게임 종료 화면 공통 오버레이 디자인 */
+    .overlay {
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 648px; /* 캔버스 640 + 테두리 좌우 4px씩 */
+      height: 488px; /* 캔버스 480 + 테두리 상하 4px씩 */
+      background-color: rgba(20, 20, 35, 0.85);
+      border-radius: 12px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      z-index: 10;
+    }
+
+    .overlay h1 {
+      font-size: 46px;
+      margin: 0 0 12px 0;
+      color: #ffd700;
+      text-shadow: 2px 2px 8px rgba(0, 0, 0, 0.8);
+    }
+
+    .overlay p {
+      font-size: 20px;
+      margin: 0 0 25px 0;
+      color: #e0e0e0;
+    }
+
+    /* 최고 점수 및 신기록 안내 스타일 */
+    #best-score-text {
+      font-size: 26px;
+      font-weight: bold;
+      color: #00ff7f;
+      margin: 0 0 10px 0;
+    }
+
+    #new-record-badge {
+      display: none; /* 신기록일 때만 보여줌 */
+      font-size: 28px;
+      font-weight: bold;
+      color: #ff6b81;
+      background-color: rgba(255, 255, 255, 0.15);
+      padding: 6px 18px;
+      border-radius: 20px;
+      margin-bottom: 20px;
+    }
+
+    /* 시작 / 다시 하기 버튼 디자인 */
+    button {
+      padding: 15px 40px;
+      font-size: 24px;
+      font-weight: bold;
+      color: #1e1e2f;
+      background-color: #ffd700;
+      border: none;
+      border-radius: 50px;
+      cursor: pointer;
+      box-shadow: 0 4px 15px rgba(255, 215, 0, 0.4);
+      transition: transform 0.1s, background-color 0.2s;
+      font-family: 'Malgun Gothic', sans-serif;
+    }
+
+    button:hover {
+      background-color: #ffea70;
+      transform: scale(1.05);
+    }
+
+    button:active {
+      transform: scale(0.95);
+    }
+
+    /* 카메라 오류가 났을 때 보여줄 안내 문구 디자인 */
+    #error-message {
+      display: none;
+      margin-top: 20px;
+      padding: 15px 25px;
+      background-color: #ff4d4d;
+      color: white;
+      font-weight: bold;
+      border-radius: 8px;
+      font-size: 18px;
+    }
+  </style>
+
+  <!-- 지정된 MediaPipe 라이브러리 불러오기 -->
+  <script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils@0.3.1675466862/camera_utils.js" crossorigin="anonymous"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands@0.4.1675469240/hands.js" crossorigin="anonymous"></script>
+</head>
+<body>
+
+  <!-- 웹캠 영상을 받아올 비디오 태그 (화면에는 안 보임) -->
+  <video id="input_video"></video>
+
+  <!-- 캔버스와 시작/종료 화면이 들어가는 게임 상자 -->
+  <div id="game-container">
+    <!-- 가로 640, 세로 480 크기의 도화지(캔버스) -->
+    <canvas id="output_canvas" width="640" height="480"></canvas>
+
+    <!-- 1. 시작 화면 -->
+    <div id="start-screen" class="overlay">
+      <h1>🥭 필리핀 망고 팡팡</h1>
+      <p>검지 손가락으로 달콤한 🥭는 잡고 💣는 피하세요!</p>
+      <button id="start-btn">시작</button>
+    </div>
+
+    <!-- 2. 종료 화면 (처음에는 숨겨둠) -->
+    <div id="end-screen" class="overlay" style="display: none;">
+      <h1 id="final-score-text">끝! 내 점수: 0</h1>
+      <div id="best-score-text">최고 점수: 0</div>
+      <div id="new-record-badge">🎉 신기록!</div>
+      <button id="restart-btn">다시 하기</button>
+    </div>
+  </div>
+
+  <!-- 카메라 권한 오류 시 나타날 메시지 -->
+  <div id="error-message">
+    카메라를 켤 수 없어요. 주소창의 자물쇠에서 카메라를 허용해 주세요
+  </div>
+
+  <script>
+    // ==========================================
+    // 🎮 게임 설정 값 (여기 숫자를 바꾸면 게임 규칙이 달라져요!)
+    // ==========================================
+    const CONFIG = {
+      GOOD: 45,           // 필리핀 망고(🥭)가 손가락에 닿았다고 인정할 거리 (픽셀)
+      BAD: 45,            // 폭탄(💣)이 손가락에 닿았다고 인정할 거리 (픽셀)
+      GAME_TIME: 30,      // 총 제한시간 (30초)
+      SPAWN: 800,         // 새 아이템이 떨어지는 간격 (800ms = 0.8초)
+      SPEED: 4,           // 처음 떨어지는 기본 속도
+      MAX_SPEED_MULT: 1.8,// 게임 끝날 때쯤 빨라지는 최대 배수 (1.8배)
+      BOMB_CHANCE: 0.25,  // 폭탄(💣)이 나올 확률 (0.25 = 25%)
+      EMOJI_SIZE: 40      // 이모지 크기
+    };
+
+    // 1. HTML에서 필요한 태그들 가져오기
+    const videoElement = document.getElementById('input_video');
+    const canvasElement = document.getElementById('output_canvas');
+    const canvasCtx = canvasElement.getContext('2d');
+    const errorMessage = document.getElementById('error-message');
+
+    const startScreen = document.getElementById('start-screen');
+    const endScreen = document.getElementById('end-screen');
+    const startBtn = document.getElementById('start-btn');
+    const restartBtn = document.getElementById('restart-btn');
+    const finalScoreText = document.getElementById('final-score-text');
+    const bestScoreText = document.getElementById('best-score-text');
+    const newRecordBadge = document.getElementById('new-record-badge');
+
+    // 게임 상태 변수들
+    let isPlaying = false;              // 현재 게임이 진행 중인지 여부
+    let score = 0;                      // 현재 점수
+    let timeLeft = CONFIG.GAME_TIME;    // 남은 시간 (초)
+    let items = [];                     // 떨어지는 🥭와 💣를 담는 목록
+    let floatingTexts = [];             // "+1", "-1" 떠오르는 글자 효과를 담는 목록
+
+    let spawnTimer = null;              // 아이템 생성 타이머
+    let countdownTimer = null;          // 1초씩 시간을 줄이는 타이머
+
+    // ==========================================
+    // 🔊 효과음 만들기 (Web Audio API - 외부 파일 불필요)
+    // ==========================================
+    let audioCtx = null;
+
+    function playBeep(type) {
+      try {
+        // 브라우저의 오디오 장치가 아직 안 켜졌으면 켜기
+        if (!audioCtx) {
+          audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        }
+        if (audioCtx.state === 'suspended') {
+          audioCtx.resume();
+        }
+
+        const oscillator = audioCtx.createOscillator(); // 소리를 만드는 발진기
+        const gainNode = audioCtx.createGain();       // 소리 크기를 조절하는 장치
+
+        oscillator.connect(gainNode);
+        gainNode.connect(audioCtx.destination);
+
+        const now = audioCtx.currentTime;
+
+        if (type === 'good') {
+          // 🥭 망고를 잡았을 때: 경쾌하고 높은 소리 (880Hz -> 1200Hz)
+          oscillator.type = 'sine';
+          oscillator.frequency.setValueAtTime(880, now);
+          oscillator.frequency.exponentialRampToValueAtTime(1200, now + 0.12);
+          gainNode.gain.setValueAtTime(0.2, now);
+          gainNode.gain.exponentialRampToValueAtTime(0.01, now + 0.12);
+          oscillator.start(now);
+          oscillator.stop(now + 0.12);
+        } else {
+          // 💣 폭탄에 닿았을 때: 낮고 묵직한 소리 (180Hz -> 90Hz)
+          oscillator.type = 'sawtooth';
+          oscillator.frequency.setValueAtTime(180, now);
+          oscillator.frequency.exponentialRampToValueAtTime(90, now + 0.2);
+          gainNode.gain.setValueAtTime(0.25, now);
+          gainNode.gain.exponentialRampToValueAtTime(0.01, now + 0.2);
+          oscillator.start(now);
+          oscillator.stop(now + 0.2);
+        }
+      } catch (e) {
+        // 소리가 안 나는 환경이어도 게임이 멈추지 않도록 무시
+      }
+    }
+
+    // ==========================================
+    // 🏆 최고 점수 불러오기 및 저장하기 (localStorage)
+    // ==========================================
+    const STORAGE_KEY = 'philippine_mango_pang_best_score';
+
+    function loadBestScore() {
+      try {
+        const saved = localStorage.getItem(STORAGE_KEY);
+        return saved !== null ? Number(saved) : 0;
+      } catch (e) {
+        // 시크릿 모드 등으로 저장소 접근이 막혀도 0점으로 정상 진행
+        return 0;
+      }
+    }
+
+    function saveBestScore(newScore) {
+      try {
+        localStorage.setItem(STORAGE_KEY, String(newScore));
+      } catch (e) {
+        // 저장이 실패해도 게임이 멈추지 않도록 예외 처리
+        console.warn('최고 점수 저장 실패:', e);
+      }
+    }
+
+    // 2. 게임 시작(또는 다시 시작) 함수
+    function startGame() {
+      // 버튼을 누르는 순간 오디오 장치 미리 깨워두기
+      try {
+        if (!audioCtx) {
+          audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        }
+        if (audioCtx.state === 'suspended') {
+          audioCtx.resume();
+        }
+      } catch (e) {}
+
+      // 점수와 시간, 화면의 아이템들을 깨끗하게 초기화
+      score = 0;
+      timeLeft = CONFIG.GAME_TIME;
+      items = [];
+      floatingTexts = [];
+      isPlaying = true;
+
+      // 시작 화면과 종료 화면 숨기기
+      startScreen.style.display = 'none';
+      endScreen.style.display = 'none';
+
+      // 혹시 기존에 돌아가던 타이머가 있다면 정리
+      clearInterval(spawnTimer);
+      clearInterval(countdownTimer);
+
+      // 0.8초(CONFIG.SPAWN)마다 필리핀 망고 또는 폭탄 생성하기
+      spawnTimer = setInterval(() => {
+        if (!isPlaying) return;
+
+        // 30 ~ 610 사이의 무작위 가로 위치 정하기
+        const randomX = Math.random() * (canvasElement.width - 60) + 30;
+        
+        // 25% 확률로 폭탄, 나머지는 필리핀 망고!
+        const isBomb = Math.random() < CONFIG.BOMB_CHANCE;
+
+        items.push({
+          x: randomX,
+          y: 0,
+          type: isBomb ? 'bomb' : 'mango',
+          emoji: isBomb ? '💣' : '🥭'
+        });
+      }, CONFIG.SPAWN);
+
+      // 1초(1000ms)마다 남은 시간 1초씩 줄이기
+      countdownTimer = setInterval(() => {
+        if (!isPlaying) return;
+
+        timeLeft -= 1;
+
+        // 남은 시간이 0초가 되면 게임 종료!
+        if (timeLeft <= 0) {
+          timeLeft = 0;
+          endGame();
+        }
+      }, 1000);
+    }
+
+    // 3. 게임 종료 함수
+    function endGame() {
+      isPlaying = false;
+      clearInterval(spawnTimer);
+      clearInterval(countdownTimer);
+
+      // 기존 최고 점수 불러오기
+      let bestScore = loadBestScore();
+      let isNewRecord = false;
+
+      // 이번 점수가 기존 최고 점수보다 높으면 신기록 갱신!
+      if (score > bestScore) {
+        bestScore = score;
+        isNewRecord = true;
+        saveBestScore(bestScore);
+      }
+
+      // 결과 화면에 점수와 최고 점수 표시
+      finalScoreText.innerText = `끝! 내 점수: ${score}`;
+      bestScoreText.innerText = `최고 점수: ${bestScore}`;
+      newRecordBadge.style.display = isNewRecord ? 'inline-block' : 'none';
+
+      endScreen.style.display = 'flex';
+    }
+
+    // "+1" 또는 "-1" 떠오르는 글자 효과를 추가하는 도우미 함수
+    function addFloatingText(x, y, text, color) {
+      floatingTexts.push({
+        x: x,
+        y: y,
+        text: text,
+        color: color,
+        alpha: 1.0 // 투명도 (1.0 = 선명함, 0.0 = 투명해져서 사라짐)
+      });
+    }
+
+    // 시작 버튼과 다시 하기 버튼에 클릭 이벤트 연결
+    startBtn.addEventListener('click', startGame);
+    restartBtn.addEventListener('click', startGame);
+
+    // 4. 손 인식이 완료될 때마다 실행되는 메인 루프 함수
+    function onResults(results) {
+      // 이전 프레임 지우기
+      canvasCtx.save();
+      canvasCtx.clearRect(0, 0, canvasElement.width, canvasElement.height);
+
+      // 거울처럼 보이도록 캔버스 좌우 반전시키기
+      canvasCtx.translate(canvasElement.width, 0);
+      canvasCtx.scale(-1, 1);
+
+      // 좌우 반전된 상태로 웹캠 화면 그리기
+      canvasCtx.drawImage(results.image, 0, 0, canvasElement.width, canvasElement.height);
+
+      // 원래 좌표계로 복구
+      canvasCtx.restore();
+
+      // 검지 손가락 위치 저장 변수
+      let fingerX = null;
+      let fingerY = null;
+
+      // 화면에 손이 인식되었다면 노란 점 그리기
+      if (results.multiHandLandmarks && results.multiHandLandmarks.length > 0) {
+        const landmarks = results.multiHandLandmarks[0];
+        const indexFingerTip = landmarks[8]; // 8번: 검지 손가락 끝
+
+        fingerX = (1 - indexFingerTip.x) * canvasElement.width;
+        fingerY = indexFingerTip.y * canvasElement.height;
+
+        // 검지 손가락 끝 위치에 노란 점(원) 그리기
+        canvasCtx.beginPath();
+        canvasCtx.arc(fingerX, fingerY, 12, 0, 2 * Math.PI);
+        canvasCtx.fillStyle = '#FFD700';
+        canvasCtx.fill();
+        canvasCtx.lineWidth = 2;
+        canvasCtx.strokeStyle = '#FFFFFF';
+        canvasCtx.stroke();
+      }
+
+      // 게임이 진행 중일 때만 아이템 낙하 및 점수 계산 실행
+      if (isPlaying) {
+        // 시간 진행률 계산 (0.0: 시작 ~ 1.0: 30초 종료 시점)
+        const progress = (CONFIG.GAME_TIME - timeLeft) / CONFIG.GAME_TIME;
+        // 시간이 갈수록 기본 속도의 1.0배에서 최대 1.8배까지 점점 빨라짐
+        const currentSpeed = CONFIG.SPEED * (1 + progress * (CONFIG.MAX_SPEED_MULT - 1));
+
+        // 5. 떨어지는 아이템(🥭, 💣) 움직이기 & 잡기 판정
+        canvasCtx.font = `${CONFIG.EMOJI_SIZE}px sans-serif`;
+        canvasCtx.textAlign = 'center';
+        canvasCtx.textBaseline = 'middle';
+
+        for (let i = items.length - 1; i >= 0; i--) {
+          const item = items[i];
+          item.y += currentSpeed; // 점점 빨라지는 속도로 아래로 이동
+
+          let isHit = false;
+          if (fingerX !== null && fingerY !== null) {
+            // 손가락과 아이템 사이의 거리 계산
+            const distance = Math.hypot(fingerX - item.x, fingerY - item.y);
+            
+            // 필리핀 망고면 GOOD 거리, 폭탄이면 BAD 거리로 판정
+            const hitRange = (item.type === 'mango') ? CONFIG.GOOD : CONFIG.BAD;
+
+            if (distance <= hitRange) {
+              isHit = true;
+              if (item.type === 'mango') {
+                score += 1; // 필리핀 망고는 +1점
+                playBeep('good'); // 높은 소리 재생
+                addFloatingText(item.x, item.y, '+1', '#00FF7F');
+              } else {
+                score -= 1; // 폭탄은 -1점
+                playBeep('bad');  // 낮은 소리 재생
+                addFloatingText(item.x, item.y, '-1', '#FF4D4D');
+              }
+            }
+          }
+
+          // 손에 닿았거나 화면 아래로 벗어나면 목록에서 제거
+          if (isHit || item.y > canvasElement.height + 20) {
+            items.splice(i, 1);
+          } else {
+            canvasCtx.fillText(item.emoji, item.x, item.y);
+          }
+        }
+
+        // 6. "+1", "-1" 떠오르는 글자 효과 그리기
+        canvasCtx.font = 'bold 32px "Malgun Gothic", sans-serif';
+        canvasCtx.textAlign = 'center';
+        canvasCtx.textBaseline = 'middle';
+
+        for (let i = floatingTexts.length - 1; i >= 0; i--) {
+          const ft = floatingTexts[i];
+          ft.y -= 2;        // 위로 살짝씩 떠오름
+          ft.alpha -= 0.03; // 점점 투명해짐
+
+          if (ft.alpha <= 0) {
+            floatingTexts.splice(i, 1);
+          } else {
+            canvasCtx.save();
+            canvasCtx.globalAlpha = ft.alpha;
+            canvasCtx.lineWidth = 4;
+            canvasCtx.strokeStyle = '#000000';
+            canvasCtx.strokeText(ft.text, ft.x, ft.y);
+            canvasCtx.fillStyle = ft.color;
+            canvasCtx.fillText(ft.text, ft.x, ft.y);
+            canvasCtx.restore();
+          }
+        }
+
+        // 7. 왼쪽 위에 "점수", 오른쪽 위에 "남은 시간" 그리기
+        canvasCtx.font = 'bold 34px "Malgun Gothic", sans-serif';
+        canvasCtx.textBaseline = 'top';
+        canvasCtx.lineWidth = 5;
+        canvasCtx.strokeStyle = '#000000';
+
+        // 왼쪽 위: 점수 표시
+        canvasCtx.textAlign = 'left';
+        canvasCtx.strokeText(`점수 ${score}`, 20, 20);
+        canvasCtx.fillStyle = '#FFD700';
+        canvasCtx.fillText(`점수 ${score}`, 20, 20);
+
+        // 오른쪽 위: 남은 시간 표시 (5초 이하일 때는 빨간색으로 강조!)
+        canvasCtx.textAlign = 'right';
+        canvasCtx.strokeText(`시간 ${timeLeft}초`, canvasElement.width - 20, 20);
+        canvasCtx.fillStyle = (timeLeft <= 5) ? '#FF4D4D' : '#FFFFFF';
+        canvasCtx.fillText(`시간 ${timeLeft}초`, canvasElement.width - 20, 20);
+      }
+    }
+
+    // 8. MediaPipe Hands(손 추적 AI) 설정하기
+    const hands = new Hands({
+      locateFile: (file) => {
+        return `https://cdn.jsdelivr.net/npm/@mediapipe/hands@0.4.1675469240/${file}`;
+      }
+    });
+
+    hands.setOptions({
+      maxNumHands: 1,              // 최대 1개의 손만 인식
+      modelComplexity: 0,          // 0: 가장 빠르고 가벼운 모델 사용
+      minDetectionConfidence: 0.5, // 손 인식 최소 정확도
+      minTrackingConfidence: 0.5   // 손 추적 최소 정확도
+    });
+
+    hands.onResults(onResults);
+
+    // 9. 웹캠 켜기 및 연결
+    const camera = new Camera(videoElement, {
+      onFrame: async () => {
+        await hands.send({ image: videoElement });
+      },
+      width: 640,
+      height: 480
+    });
+
+    camera.start().catch((err) => {
+      console.error("카메라 실행 오류:", err);
+      document.getElementById('game-container').style.display = 'none';
+      errorMessage.style.display = 'block';
+    });
+  </script>
+</body>
+</html>
