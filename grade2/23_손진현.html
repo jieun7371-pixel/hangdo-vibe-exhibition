@@ -1,0 +1,512 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>프세카 스타일 미쿠 리듬게임</title>
+  <!-- Tailwind CSS 불러오기 (깔끔한 화면 디자인용) -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    /* 네온 글로우 효과 및 터치 시 화면 선택 방지 */
+    body {
+      font-family: 'Inter', 'Malgun Gothic', sans-serif;
+      user-select: none;
+      -webkit-user-select: none;
+      touch-action: manipulation;
+    }
+    .miku-glow {
+      text-shadow: 0 0 12px rgba(57, 197, 187, 0.8), 0 0 24px rgba(57, 197, 187, 0.4);
+    }
+    canvas {
+      display: block;
+      width: 100%;
+      height: auto;
+      touch-action: none;
+    }
+  </style>
+</head>
+<body class="bg-slate-950 text-white min-h-screen flex flex-col items-center justify-center p-3">
+
+  <!-- 상단 제목 및 점수판 -->
+  <div class="w-full max-w-[640px] flex items-center justify-between mb-3 px-1">
+    <div>
+      <h1 class="text-xl sm:text-3xl font-extrabold text-[#39C5BB] miku-glow tracking-tight">🎵 프세카 스타일 리듬게임</h1>
+      <p class="text-slate-300 text-xs sm:text-sm">마우스 클릭 · 터치 · 키보드 [<span class="text-[#39C5BB] font-bold">D / F / J / K</span>]</p>
+    </div>
+    <div class="flex gap-2 sm:gap-3 text-right">
+      <div class="bg-slate-900/90 border border-[#39C5BB]/40 rounded-xl px-3 py-1.5">
+        <div class="text-[10px] text-slate-400">SCORE</div>
+        <div id="score_text" class="text-base sm:text-lg font-bold text-[#39C5BB] tabular-nums">0</div>
+      </div>
+      <div class="bg-slate-900/90 border border-pink-500/40 rounded-xl px-3 py-1.5">
+        <div class="text-[10px] text-slate-400">COMBO</div>
+        <div id="combo_text" class="text-base sm:text-lg font-bold text-pink-400 tabular-nums">0</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 게임 캔버스 영역 -->
+  <div class="relative w-full max-w-[640px] rounded-2xl overflow-hidden shadow-2xl border-2 border-[#39C5BB]/50 bg-slate-900">
+    <!-- 남은 시간 표시 바 -->
+    <div class="w-full h-1.5 bg-slate-800">
+      <div id="time_bar" class="h-full bg-gradient-to-r from-[#39C5BB] via-pink-400 to-yellow-300 transition-all duration-100" style="width: 100%;"></div>
+    </div>
+
+    <!-- 실제 게임이 그려지는 캔버스 (640x480 비율) -->
+    <canvas id="game_canvas" width="640" height="480"></canvas>
+
+    <!-- 게임 시작 전 안내 화면 -->
+    <div id="start_overlay" class="absolute inset-0 bg-slate-950/85 backdrop-blur-sm flex flex-col items-center justify-center p-6 text-center">
+      <div class="text-5xl mb-3">🎹</div>
+      <h2 class="text-2xl font-extrabold text-[#39C5BB] mb-2">준비됐나요?</h2>
+      <p class="text-slate-300 text-sm mb-5 max-w-sm">
+        위에서 내려오는 노트가 아래쪽 <span class="text-[#39C5BB] font-bold">민트색 판정선</span>에 닿을 때<br/>
+        <strong>마우스 클릭, 터치, 또는 D / F / J / K</strong> 키를 눌러보세요!
+      </p>
+      <button id="start_btn" class="px-8 py-3.5 rounded-full bg-gradient-to-r from-[#39C5BB] to-pink-500 text-white font-bold text-lg shadow-lg hover:scale-105 active:scale-95 transition transform cursor-pointer">
+        게임 시작 (소리 켜기)
+      </button>
+    </div>
+
+    <!-- 게임 종료 결과 화면 -->
+    <div id="result_overlay" class="hidden absolute inset-0 bg-slate-950/90 backdrop-blur-sm flex flex-col items-center justify-center p-6 text-center">
+      <h2 class="text-3xl font-extrabold text-yellow-300 mb-2">🎉 연주 끝!</h2>
+      <div class="grid grid-cols-3 gap-3 w-full max-w-sm my-4">
+        <div class="bg-slate-900 border border-[#39C5BB]/40 rounded-xl p-3">
+          <div class="text-xs text-slate-400">최종 점수</div>
+          <div id="final_score" class="text-xl font-bold text-[#39C5BB]">0</div>
+        </div>
+        <div class="bg-slate-900 border border-pink-500/40 rounded-xl p-3">
+          <div class="text-xs text-slate-400">최대 콤보</div>
+          <div id="final_combo" class="text-xl font-bold text-pink-400">0</div>
+        </div>
+        <div class="bg-slate-900 border border-red-400/40 rounded-xl p-3">
+          <div class="text-xs text-slate-400">MISS</div>
+          <div id="final_miss" class="text-xl font-bold text-red-400">0</div>
+        </div>
+      </div>
+      <button id="restart_btn" class="px-8 py-3 rounded-full bg-gradient-to-r from-[#39C5BB] to-pink-500 text-white font-bold text-lg shadow-lg hover:scale-105 active:scale-95 transition transform cursor-pointer">
+        다시 하기
+      </button>
+    </div>
+  </div>
+
+  <!-- 유튜브 배경음악 재생기 (화면에는 보이지 않고 소리만 재생) -->
+  <div id="yt_player_container" class="hidden">
+    <div id="yt_player"></div>
+  </div>
+
+  <script>
+    // 1. HTML 요소 가져오기
+    const canvas = document.getElementById('game_canvas');
+    const ctx = canvas.getContext('2d');
+    const scoreText = document.getElementById('score_text');
+    const comboText = document.getElementById('combo_text');
+    const timeBar = document.getElementById('time_bar');
+    const startOverlay = document.getElementById('start_overlay');
+    const resultOverlay = document.getElementById('result_overlay');
+    const startBtn = document.getElementById('start_btn');
+    const restartBtn = document.getElementById('restart_btn');
+    const finalScoreEl = document.getElementById('final_score');
+    const finalComboEl = document.getElementById('final_combo');
+    const finalMissEl = document.getElementById('final_miss');
+
+    // 2. 게임 기본 설정값 (프세카 스타일 4레인)
+    const LANE_COUNT = 4;                             // 레인 개수 (D, F, J, K)
+    const LANE_WIDTH = canvas.width / LANE_COUNT;     // 레인 하나의 너비 (160px)
+    const HIT_Y = 395;                                // 아래쪽 판정선 Y좌표
+    const NOTE_SPEED = 360;                           // 노트가 떨어지는 속도 (초당 픽셀)
+    const GAME_DURATION = 45000;                      // 한 판 게임 시간 (45초)
+    const LANE_KEYS = ['D', 'F', 'J', 'K'];
+    const LANE_COLORS = ['#39C5BB', '#60A5FA', '#F472B6', '#FACC15']; // 민트, 블루, 핑크, 옐로
+
+    // 3. 게임 상태 변수들
+    let isPlaying = false;
+    let score = 0;
+    let combo = 0;
+    let maxCombo = 0;
+    let missCount = 0;
+    let notes = [];          // 화면에 있는 노트 목록
+    let effects = [];        // 터치했을 때 퍼지는 원형 이펙트
+    let judgements = [];     // PERFECT!, GOOD!, MISS 글자 효과
+    let laneFlash = [0, 0, 0, 0]; // 각 레인을 눌렀을 때 번쩍이는 밝기
+    let gameStartTime = 0;
+    let lastFrameTime = 0;
+    let nextNoteTime = 0;
+    let beatIndex = 0;
+
+    // 4. Web Audio API (효과음 및 자체 신디사이저 멜로디)
+    let audioCtx = null;
+    // 신나는 미쿠/메스머라이저 느낌의 음계 (Hz)
+    const MELODY_FREQS = [
+      523.25, 659.25, 783.99, 659.25,
+      880.00, 783.99, 659.25, 587.33,
+      523.25, 659.25, 783.99, 1046.50,
+      987.77, 880.00, 783.99, 659.25
+    ];
+
+    function initAudio() {
+      if (!audioCtx) {
+        audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+      }
+      if (audioCtx.state === 'suspended') {
+        audioCtx.resume();
+      }
+    }
+
+    // 짧은 전자음 재생
+    function playSynthTone(freq, duration = 0.12, volume = 0.08, type = 'triangle') {
+      if (!audioCtx) return;
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+      osc.type = type;
+      osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
+      gain.gain.setValueAtTime(volume, audioCtx.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + duration);
+      osc.connect(gain);
+      gain.connect(audioCtx.destination);
+      osc.start();
+      osc.stop(audioCtx.currentTime + duration);
+    }
+
+    // 노트를 맞췄을 때 나는 경쾌한 타격음
+    function playHitSound(isPerfect) {
+      playSynthTone(isPerfect ? 1174.66 : 880, 0.08, 0.12, 'sine');
+    }
+
+    // 5. YouTube IFrame API (배경음악 재생 시도, 막히면 자체 전자음으로 자동 대체)
+    let ytPlayer = null;
+    let ytReady = false;
+    const ytScript = document.createElement('script');
+    ytScript.src = 'https://www.youtube.com/iframe_api';
+    document.head.appendChild(ytScript);
+
+    window.onYouTubeIframeAPIReady = function () {
+      ytPlayer = new YT.Player('yt_player', {
+        height: '1',
+        width: '1',
+        videoId: '19y8YTbvri8', // 요청하신 유튜브 노래 ID
+        playerVars: { autoplay: 0, controls: 0, playsinline: 1 },
+        events: {
+          onReady: () => { ytReady = true; },
+          onError: () => { ytReady = false; } // 퍼가기 제한 시 자체 전자음 사용
+        }
+      });
+    };
+
+    // 6. 점수판 업데이트
+    function updateHUD() {
+      scoreText.textContent = score.toLocaleString();
+      comboText.textContent = combo;
+    }
+
+    // 7. 이펙트 및 판정 글자 추가
+    function addEffect(x, y, color) {
+      effects.push({ x, y, color, radius: 14, alpha: 1 });
+    }
+
+    function addJudgement(text, x, y, color) {
+      judgements.push({ text, x, y, color, alpha: 1, vy: -45 });
+    }
+
+    // 8. 새로운 노트 생성 (4레인 중 랜덤 레인에서 출발)
+    function spawnNote(now) {
+      const lane = Math.floor(Math.random() * LANE_COUNT);
+      const freq = MELODY_FREQS[beatIndex % MELODY_FREQS.length];
+      notes.push({
+        lane,
+        x: lane * LANE_WIDTH + LANE_WIDTH / 2,
+        y: -24, // 화면 위쪽 밖에서 출발
+        color: LANE_COLORS[lane],
+        hit: false,
+        missed: false
+      });
+
+      // 유튜브가 재생되지 않을 때는 자체 전자음 멜로디를 들려줍니다
+      if (!(ytPlayer && ytReady && typeof ytPlayer.getPlayerState === 'function' && ytPlayer.getPlayerState() === 1)) {
+        playSynthTone(freq, 0.14, 0.06);
+      }
+      beatIndex++;
+
+      // 시간이 지날수록 조금씩 더 빠르게(재미있게) 노트가 나옵니다
+      const elapsed = now - gameStartTime;
+      const interval = Math.max(240, 420 - (elapsed / GAME_DURATION) * 140);
+      nextNoteTime = now + interval;
+    }
+
+    // 9. 특정 레인(0~3)을 눌렀을 때의 판정 처리
+    function hitLane(lane) {
+      if (!isPlaying) return;
+      initAudio();
+
+      laneFlash[lane] = 1.0; // 레인 번쩍임 켜기
+      const hitX = lane * LANE_WIDTH + LANE_WIDTH / 2;
+
+      // 해당 레인에서 판정선(HIT_Y)에 가장 가까운 노트 찾기
+      let target = null;
+      let minDist = Infinity;
+      for (const note of notes) {
+        if (note.hit || note.missed || note.lane !== lane) continue;
+        const dist = Math.abs(note.y - HIT_Y);
+        if (dist < 85 && dist < minDist) {
+          minDist = dist;
+          target = note;
+        }
+      }
+
+      if (target) {
+        target.hit = true;
+        const isPerfect = minDist < 38;
+        score += isPerfect ? 100 : 50;
+        combo += 1;
+        if (combo > maxCombo) maxCombo = combo;
+        updateHUD();
+        playHitSound(isPerfect);
+        addEffect(hitX, HIT_Y, target.color);
+        addJudgement(
+          isPerfect ? 'PERFECT!' : 'GOOD!',
+          hitX,
+          HIT_Y - 36,
+          isPerfect ? '#FACC15' : '#39C5BB'
+        );
+      } else {
+        playSynthTone(220, 0.05, 0.05); // 빈 레인 탭 소리
+      }
+    }
+
+    // 10. 마우스 클릭 / 터치 입력 연결
+    function handlePointerInput(clientX) {
+      const rect = canvas.getBoundingClientRect();
+      const relX = ((clientX - rect.left) / rect.width) * canvas.width;
+      const lane = Math.max(0, Math.min(LANE_COUNT - 1, Math.floor(relX / LANE_WIDTH)));
+      hitLane(lane);
+    }
+
+    canvas.addEventListener('mousedown', (e) => {
+      handlePointerInput(e.clientX);
+    });
+
+    canvas.addEventListener('touchstart', (e) => {
+      e.preventDefault(); // 모바일에서 터치할 때 화면 확대/스크롤 방지
+      for (const touch of e.changedTouches) {
+        handlePointerInput(touch.clientX);
+      }
+    }, { passive: false });
+
+    // 11. 키보드 입력 연결 (D=0, F=1, J=2, K=3)
+    window.addEventListener('keydown', (e) => {
+      if (e.repeat) return; // 키를 꾹 누르고 있을 때 중복 입력 방지
+      const key = e.key.toLowerCase();
+      if (key === 'd') hitLane(0);
+      else if (key === 'f') hitLane(1);
+      else if (key === 'j') hitLane(2);
+      else if (key === 'k') hitLane(3);
+    });
+
+    // 12. 게임 시작 / 종료 함수
+    function startGame() {
+      initAudio();
+      score = 0;
+      combo = 0;
+      maxCombo = 0;
+      missCount = 0;
+      notes = [];
+      effects = [];
+      judgements = [];
+      laneFlash = [0, 0, 0, 0];
+      beatIndex = 0;
+      updateHUD();
+
+      startOverlay.classList.add('hidden');
+      resultOverlay.classList.add('hidden');
+
+      isPlaying = true;
+      gameStartTime = performance.now();
+      lastFrameTime = gameStartTime;
+      nextNoteTime = gameStartTime + 400;
+
+      // 유튜브 노래가 준비되어 있으면 처음부터 재생
+      if (ytPlayer && ytReady && typeof ytPlayer.seekTo === 'function') {
+        try {
+          ytPlayer.seekTo(0);
+          ytPlayer.playVideo();
+        } catch (e) {
+          // 무시하고 자체 전자음으로 진행
+        }
+      }
+    }
+
+    function endGame() {
+      isPlaying = false;
+      if (ytPlayer && ytReady && typeof ytPlayer.pauseVideo === 'function') {
+        try { ytPlayer.pauseVideo(); } catch (e) {}
+      }
+      finalScoreEl.textContent = score.toLocaleString();
+      finalComboEl.textContent = maxCombo;
+      finalMissEl.textContent = missCount;
+      resultOverlay.classList.remove('hidden');
+    }
+
+    startBtn.addEventListener('click', startGame);
+    restartBtn.addEventListener('click', startGame);
+
+    // 13. 화면 그리기 함수들
+    function drawLanes() {
+      // 배경 그라데이션
+      const bgGrad = ctx.createLinearGradient(0, 0, 0, canvas.height);
+      bgGrad.addColorStop(0, '#090D16');
+      bgGrad.addColorStop(1, '#111827');
+      ctx.fillStyle = bgGrad;
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+      // 각 레인 그리기
+      for (let i = 0; i < LANE_COUNT; i++) {
+        const x = i * LANE_WIDTH;
+
+        // 눌렀을 때 번쩍이는 효과
+        if (laneFlash[i] > 0) {
+          ctx.fillStyle = LANE_COLORS[i];
+          ctx.globalAlpha = laneFlash[i] * 0.35;
+          ctx.fillRect(x, 0, LANE_WIDTH, canvas.height);
+          ctx.globalAlpha = 1.0;
+          laneFlash[i] = Math.max(0, laneFlash[i] - 0.08);
+        }
+
+        // 레인 구분선
+        if (i > 0) {
+          ctx.strokeStyle = 'rgba(255, 255, 255, 0.16)';
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.moveTo(x, 0);
+          ctx.lineTo(x, canvas.height);
+          ctx.stroke();
+        }
+
+        // 하단 키 안내 버튼
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.1)';
+        ctx.beginPath();
+        ctx.roundRect(x + 24, HIT_Y + 18, LANE_WIDTH - 48, 44, 12);
+        ctx.fill();
+        ctx.strokeStyle = LANE_COLORS[i];
+        ctx.lineWidth = 2;
+        ctx.stroke();
+
+        ctx.fillStyle = '#FFFFFF';
+        ctx.font = 'bold 20px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText(LANE_KEYS[i], x + LANE_WIDTH / 2, HIT_Y + 47);
+      }
+
+      // 아래쪽 네온 판정선
+      ctx.strokeStyle = '#39C5BB';
+      ctx.lineWidth = 6;
+      ctx.beginPath();
+      ctx.moveTo(0, HIT_Y);
+      ctx.lineTo(canvas.width, HIT_Y);
+      ctx.stroke();
+    }
+
+    function updateAndDrawNotes(dt) {
+      for (const note of notes) {
+        if (note.hit || note.missed) continue;
+
+        note.y += NOTE_SPEED * dt;
+
+        // 판정선 아래로 완전히 지나가면 MISS 처리
+        if (note.y > HIT_Y + 70) {
+          note.missed = true;
+          combo = 0;
+          missCount += 1;
+          updateHUD();
+          addJudgement('MISS', note.x, HIT_Y - 30, '#F87171');
+          continue;
+        }
+
+        // 프세카 스타일 가로 막대(탭) 노트 그리기
+        const noteW = LANE_WIDTH - 24;
+        const noteH = 22;
+        const noteX = note.lane * LANE_WIDTH + 12;
+        const noteY = note.y - noteH / 2;
+
+        ctx.fillStyle = note.color;
+        ctx.beginPath();
+        ctx.roundRect(noteX, noteY, noteW, noteH, 8);
+        ctx.fill();
+        ctx.lineWidth = 3;
+        ctx.strokeStyle = '#FFFFFF';
+        ctx.stroke();
+      }
+      notes = notes.filter((n) => !n.hit && !n.missed);
+    }
+
+    function updateAndDrawEffects(dt) {
+      for (const ef of effects) {
+        ef.radius += 180 * dt;
+        ef.alpha -= 3.2 * dt;
+        if (ef.alpha <= 0) continue;
+
+        ctx.save();
+        ctx.globalAlpha = ef.alpha;
+        ctx.strokeStyle = ef.color;
+        ctx.lineWidth = 4;
+        ctx.beginPath();
+        ctx.arc(ef.x, ef.y, ef.radius, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+      }
+      effects = effects.filter((e) => e.alpha > 0);
+
+      for (const j of judgements) {
+        j.y += j.vy * dt;
+        j.alpha -= 1.8 * dt;
+        if (j.alpha <= 0) continue;
+
+        ctx.save();
+        ctx.globalAlpha = j.alpha;
+        ctx.font = 'bold 26px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillStyle = j.color;
+        ctx.strokeStyle = '#0F172A';
+        ctx.lineWidth = 5;
+        ctx.strokeText(j.text, j.x, j.y);
+        ctx.fillText(j.text, j.x, j.y);
+        ctx.restore();
+      }
+      judgements = judgements.filter((j) => j.alpha > 0);
+    }
+
+    // 14. 메인 게임 루프 (매 프레임 화면을 다시 그립니다)
+    function gameLoop(now) {
+      const dt = Math.min(0.05, (now - lastFrameTime) / 1000 || 0);
+      lastFrameTime = now;
+
+      drawLanes();
+
+      if (isPlaying) {
+        const elapsed = now - gameStartTime;
+        const remainRatio = Math.max(0, 1 - elapsed / GAME_DURATION);
+        timeBar.style.width = `${remainRatio * 100}%`;
+
+        if (now >= nextNoteTime && elapsed < GAME_DURATION - 1000) {
+          spawnNote(now);
+        }
+
+        updateAndDrawNotes(dt);
+        updateAndDrawEffects(dt);
+
+        if (elapsed >= GAME_DURATION) {
+          endGame();
+        }
+      }
+
+      requestAnimationFrame(gameLoop);
+    }
+
+    // 페이지가 열리면 루프 시작
+    window.onload = function () {
+      lastFrameTime = performance.now();
+      requestAnimationFrame(gameLoop);
+    };
+  </script>
+</body>
+</html>
