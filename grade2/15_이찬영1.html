@@ -1,0 +1,393 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>🍗 치킨팝 팡팡</title>
+  <!-- 요청하신 MediaPipe 카메라 및 손 인식 라이브러리 불러오기 -->
+  <script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils@0.3.1675466862/camera_utils.js" crossorigin="anonymous"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands@0.4.1675469240/hands.js" crossorigin="anonymous"></script>
+  <style>
+    /* 화면 전체를 깔끔하게 꾸미고 내용물을 가운데로 모읍니다 */
+    body {
+      margin: 0;
+      padding: 20px;
+      background-color: #1e293b;
+      color: #f8fafc;
+      font-family: 'Malgun Gothic', sans-serif;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      min-height: 100vh;
+      box-sizing: border-box;
+    }
+
+    /* 캔버스와 시작/종료 화면을 겹쳐서 보여주기 위한 컨테이너 */
+    .game-container {
+      position: relative;
+      width: 100%;
+      max-width: 640px;
+      aspect-ratio: 640 / 480;
+      border-radius: 16px;
+      overflow: hidden;
+      box-shadow: 0 10px 25px rgba(0, 0, 0, 0.5);
+      background-color: #0f172a;
+    }
+
+    /* 그림이 그려질 캔버스 스타일 */
+    canvas {
+      width: 100%;
+      height: 100%;
+      display: block;
+    }
+
+    /* 시작 화면 및 종료 화면 오버레이 스타일 */
+    .overlay {
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      background-color: rgba(15, 23, 42, 0.85); /* 반투명 어두운 배경 */
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      padding: 20px;
+      box-sizing: border-box;
+      z-index: 10;
+    }
+
+    .overlay h1 {
+      font-size: 2.5rem;
+      margin: 0 0 12px 0;
+      color: #facc15;
+      text-shadow: 0 4px 10px rgba(0, 0, 0, 0.5);
+    }
+
+    .overlay p {
+      font-size: 1.1rem;
+      color: #cbd5e1;
+      margin: 0 0 28px 0;
+      line-height: 1.5;
+    }
+
+    .final-score {
+      font-size: 2.2rem;
+      font-weight: bold;
+      color: #ffffff;
+      margin-bottom: 28px;
+    }
+
+    /* 시작 / 다시 하기 버튼 스타일 */
+    .btn {
+      padding: 14px 36px;
+      font-size: 1.3rem;
+      font-weight: bold;
+      color: #0f172a;
+      background-color: #facc15;
+      border: none;
+      border-radius: 999px;
+      cursor: pointer;
+      box-shadow: 0 6px 15px rgba(250, 204, 21, 0.4);
+      transition: transform 0.15s, background-color 0.15s;
+    }
+
+    .btn:hover {
+      background-color: #fde047;
+      transform: scale(1.05);
+    }
+
+    .btn:active {
+      transform: scale(0.95);
+    }
+
+    /* 카메라 오류가 났을 때 보여줄 안내 문구 상자 */
+    #error-message {
+      display: none; /* 평소에는 숨겨둡니다 */
+      margin-top: 20px;
+      padding: 16px 24px;
+      background-color: #ef4444;
+      color: white;
+      font-weight: bold;
+      border-radius: 12px;
+      text-align: center;
+      box-shadow: 0 4px 12px rgba(239, 68, 68, 0.4);
+    }
+  </style>
+</head>
+<body>
+
+  <!-- 원본 웹캠 영상을 받아올 비디오 태그 (화면에 직접 안 보이게 숨김 처리) -->
+  <video id="webcam" playsinline style="display: none;"></video>
+
+  <!-- 게임 화면 영역 -->
+  <div class="game-container" id="game-container">
+    <!-- 거울 모드 영상과 게임 화면을 그릴 캔버스 (가로 640, 세로 480) -->
+    <canvas id="output-canvas" width="640" height="480"></canvas>
+
+    <!-- 1. 시작 화면 -->
+    <div id="start-screen" class="overlay">
+      <h1>🍗 치킨팝 팡팡</h1>
+      <p>검지 손가락으로 🍗 치킨팝을 잡으면 +1점!<br>💣 폭탄을 건드리면 -1점이에요.</p>
+      <button id="start-btn" class="btn">시작</button>
+    </div>
+
+    <!-- 2. 종료 화면 (처음엔 숨겨둠) -->
+    <div id="end-screen" class="overlay" style="display: none;">
+      <div id="final-score-text" class="final-score">끝! 내 점수: 0</div>
+      <button id="restart-btn" class="btn">다시 하기</button>
+    </div>
+  </div>
+
+  <!-- 카메라 권한이 없거나 켜지지 않을 때 나타나는 경고 메시지 -->
+  <div id="error-message">
+    카메라를 켤 수 없어요. 주소창의 자물쇠에서 카메라를 허용해 주세요
+  </div>
+
+  <script>
+    // ==========================================
+    // ⚙️ 게임 설정 값 (나중에 여기서 쉽게 바꿀 수 있어요!)
+    // ==========================================
+    const CONFIG = {
+      GOOD: '🍗',        // 점수를 얻는 좋은 아이템 (치킨팝!)
+      BAD: '💣',         // 점수를 잃는 나쁜 아이템 (폭탄)
+      BAD_CHANCE: 0.25,  // 폭탄이 나올 확률 (0.25 = 25%)
+      GAME_TIME: 30,     // 게임 제한시간 (초)
+      SPAWN: 800,        // 아이템이 새로 생기는 간격 (밀리초 단위, 800 = 0.8초)
+      SPEED: 4,          // 아이템이 아래로 떨어지는 속도 (숫자가 클수록 빨라요)
+      HIT_DISTANCE: 45,  // 손가락과 아이템이 닿았다고 인정하는 거리 (픽셀)
+      ITEM_SIZE: 40      // 이모지 크기
+    };
+
+    // HTML 요소들 가져오기
+    const videoElement = document.getElementById('webcam');
+    const canvasElement = document.getElementById('output-canvas');
+    const canvasCtx = canvasElement.getContext('2d');
+    const gameContainer = document.getElementById('game-container');
+    const errorMessage = document.getElementById('error-message');
+
+    // 화면 전환용 요소들
+    const startScreen = document.getElementById('start-screen');
+    const endScreen = document.getElementById('end-screen');
+    const startBtn = document.getElementById('start-btn');
+    const restartBtn = document.getElementById('restart-btn');
+    const finalScoreText = document.getElementById('final-score-text');
+
+    // 게임 상태를 저장할 변수들
+    let gameState = 'START'; // 'START'(시작 전), 'PLAYING'(게임 중), 'END'(종료)
+    let score = 0;           // 현재 점수
+    let timeLeft = CONFIG.GAME_TIME; // 남은 시간
+    let gameStartTime = 0;   // 게임이 시작된 시각
+    let lastSpawnTime = 0;   // 마지막으로 아이템이 만들어진 시간
+    let items = [];          // 떨어지는 아이템(치킨팝, 폭탄) 목록
+    let popups = [];         // "+1", "-1" 떠오르는 글자 효과 목록
+
+    // 게임을 시작하거나 다시 시작할 때 초기화하는 함수
+    function startGame() {
+      score = 0;
+      timeLeft = CONFIG.GAME_TIME;
+      items = [];
+      popups = [];
+      gameStartTime = Date.now();
+      lastSpawnTime = Date.now();
+      gameState = 'PLAYING';
+
+      // 시작 화면과 종료 화면 숨기기
+      startScreen.style.display = 'none';
+      endScreen.style.display = 'none';
+    }
+
+    // 버튼 클릭 이벤트 연결
+    startBtn.addEventListener('click', startGame);
+    restartBtn.addEventListener('click', startGame);
+
+    // 손 인식이 완료될 때마다 실행되는 함수 (매 프레임마다 반복됨)
+    function onResults(results) {
+      const now = Date.now(); // 현재 시간 확인
+
+      // 1. 이전 그림 지우기
+      canvasCtx.save();
+      canvasCtx.clearRect(0, 0, canvasElement.width, canvasElement.height);
+
+      // 2. 카메라 영상을 거울처럼 좌우반전해서 캔버스에 그리기
+      canvasCtx.save();
+      canvasCtx.translate(canvasElement.width, 0); // 기준점을 오른쪽 끝으로 이동
+      canvasCtx.scale(-1, 1); // 가로 방향을 뒤집기 (좌우반전)
+      canvasCtx.drawImage(results.image, 0, 0, canvasElement.width, canvasElement.height);
+      canvasCtx.restore();
+
+      // 3. 화면에서 손이 인식되었다면 검지 끝 좌표 계산하기
+      let fingerX = null;
+      let fingerY = null;
+
+      if (results.multiHandLandmarks && results.multiHandLandmarks.length > 0) {
+        const landmarks = results.multiHandLandmarks[0];
+        const indexFingerTip = landmarks[8]; // 8번: 검지 손가락 끝
+
+        // 좌우반전 화면이므로 x좌표는 (1 - x)로 뒤집어서 계산
+        fingerX = (1 - indexFingerTip.x) * canvasElement.width;
+        fingerY = indexFingerTip.y * canvasElement.height;
+      }
+
+      // 4. 'PLAYING'(게임 중) 상태일 때만 게임 규칙 실행하기
+      if (gameState === 'PLAYING') {
+        // 남은 시간 계산하기
+        const elapsedSeconds = Math.floor((now - gameStartTime) / 1000);
+        timeLeft = Math.max(0, CONFIG.GAME_TIME - elapsedSeconds);
+
+        // 시간이 0초가 되면 게임 종료 처리
+        if (timeLeft <= 0) {
+          gameState = 'END';
+          finalScoreText.textContent = `끝! 내 점수: ${score}`;
+          endScreen.style.display = 'flex';
+        }
+
+        // 일정 시간(0.8초)마다 새로운 아이템(🍗 또는 💣) 만들기
+        if (now - lastSpawnTime > CONFIG.SPAWN) {
+          const randomX = Math.random() * (canvasElement.width - 80) + 40;
+          // 25% 확률로 폭탄(BAD), 나머지는 치킨팝(GOOD) 결정
+          const isBad = Math.random() < CONFIG.BAD_CHANCE;
+
+          items.push({
+            x: randomX,
+            y: -20,
+            type: isBad ? 'BAD' : 'GOOD',
+            emoji: isBad ? CONFIG.BAD : CONFIG.GOOD
+          });
+          lastSpawnTime = now;
+        }
+
+        // 떨어지는 아이템들 움직이고, 손가락과 닿았는지 확인하기
+        canvasCtx.font = `${CONFIG.ITEM_SIZE}px sans-serif`;
+        canvasCtx.textAlign = 'center';
+        canvasCtx.textBaseline = 'middle';
+
+        for (let i = items.length - 1; i >= 0; i--) {
+          const item = items[i];
+          item.y += CONFIG.SPEED; // 아래로 이동
+
+          // 손가락 끝과 아이템 사이의 거리 계산
+          let isCaught = false;
+          if (fingerX !== null && fingerY !== null) {
+            const dx = fingerX - item.x;
+            const dy = fingerY - item.y;
+            const distance = Math.sqrt(dx * dx + dy * dy);
+
+            if (distance <= CONFIG.HIT_DISTANCE) {
+              isCaught = true;
+
+              if (item.type === 'GOOD') {
+                score += 1; // 치킨팝이면 +1점
+                popups.push({ x: item.x, y: item.y, text: '+1', color: '#4ade80', alpha: 1.0 });
+              } else {
+                score -= 1; // 폭탄이면 -1점
+                popups.push({ x: item.x, y: item.y, text: '-1', color: '#f87171', alpha: 1.0 });
+              }
+            }
+          }
+
+          // 잡혔거나 화면 맨 아래(480)를 벗어나면 목록에서 없애기
+          if (isCaught || item.y > canvasElement.height + 30) {
+            items.splice(i, 1);
+          } else {
+            canvasCtx.fillText(item.emoji, item.x, item.y);
+          }
+        }
+
+        // "+1" 또는 "-1" 떠오르는 글자 효과 그리기
+        canvasCtx.font = 'bold 30px "Malgun Gothic", sans-serif';
+        canvasCtx.textAlign = 'center';
+        canvasCtx.textBaseline = 'middle';
+
+        for (let i = popups.length - 1; i >= 0; i--) {
+          const p = popups[i];
+          p.y -= 1.5;      // 위로 살짝 떠오르기
+          p.alpha -= 0.03; // 점점 투명해지기
+
+          if (p.alpha <= 0) {
+            popups.splice(i, 1); // 완전히 투명해지면 삭제
+          } else {
+            canvasCtx.save();
+            canvasCtx.globalAlpha = p.alpha; // 투명도 적용
+            canvasCtx.lineWidth = 4;
+            canvasCtx.strokeStyle = '#000000';
+            canvasCtx.strokeText(p.text, p.x, p.y);
+            canvasCtx.fillStyle = p.color;
+            canvasCtx.fillText(p.text, p.x, p.y);
+            canvasCtx.restore();
+          }
+        }
+      }
+
+      // 5. 검지 손가락 끝에 노란 점 그리기 (시작 전에도 손 인식이 잘 되는지 볼 수 있어요)
+      if (fingerX !== null && fingerY !== null) {
+        canvasCtx.beginPath();
+        canvasCtx.arc(fingerX, fingerY, 15, 0, 2 * Math.PI);
+        canvasCtx.fillStyle = '#facc15';
+        canvasCtx.fill();
+        
+        canvasCtx.lineWidth = 3;
+        canvasCtx.strokeStyle = '#ffffff';
+        canvasCtx.stroke();
+      }
+
+      // 6. 게임 중일 때 왼쪽 위에 점수, 오른쪽 위에 남은 시간 표시하기
+      if (gameState === 'PLAYING') {
+        canvasCtx.font = 'bold 32px "Malgun Gothic", sans-serif';
+        canvasCtx.textBaseline = 'top';
+        canvasCtx.lineWidth = 5;
+        canvasCtx.strokeStyle = '#000000';
+
+        // 왼쪽 위: 점수
+        canvasCtx.textAlign = 'left';
+        canvasCtx.strokeText(`점수 ${score}`, 20, 20);
+        canvasCtx.fillStyle = '#ffffff';
+        canvasCtx.fillText(`점수 ${score}`, 20, 20);
+
+        // 오른쪽 위: 남은 시간 (5초 이하일 때는 빨간색으로 강조!)
+        canvasCtx.textAlign = 'right';
+        canvasCtx.strokeText(`시간 ${timeLeft}초`, canvasElement.width - 20, 20);
+        canvasCtx.fillStyle = timeLeft <= 5 ? '#f87171' : '#facc15';
+        canvasCtx.fillText(`시간 ${timeLeft}초`, canvasElement.width - 20, 20);
+      }
+
+      canvasCtx.restore();
+    }
+
+    // MediaPipe Hands(손 인식 AI) 초기 설정
+    const hands = new Hands({
+      locateFile: (file) => {
+        return `https://cdn.jsdelivr.net/npm/@mediapipe/hands@0.4.1675469240/${file}`;
+      }
+    });
+
+    hands.setOptions({
+      maxNumHands: 1,       // 최대 1개의 손만 인식
+      modelComplexity: 0,   // 가볍고 빠른 모델 사용
+      minDetectionConfidence: 0.5,
+      minTrackingConfidence: 0.5
+    });
+
+    hands.onResults(onResults);
+
+    // 웹캠 카메라 설정 및 실행
+    const camera = new Camera(videoElement, {
+      onFrame: async () => {
+        await hands.send({ image: videoElement });
+      },
+      width: 640,
+      height: 480
+    });
+
+    // 카메라 시작하기 (실패 시 안내 문구 표시)
+    camera.start().catch((error) => {
+      console.error('카메라 실행 오류:', error);
+      gameContainer.style.display = 'none';
+      errorMessage.style.display = 'block';
+    });
+  </script>
+</body>
+</html>
