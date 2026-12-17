@@ -1,0 +1,840 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>냠냠 팡팡! - 손 & 얼굴 인식 AR 게임</title>
+
+  <!-- 예쁜 게임 폰트(Jua, Pretendard) 불러오기 -->
+  <link href="https://fonts.googleapis.com/css2?family=Jua&family=Noto+Sans+KR:wght@400;700&display=swap" rel="stylesheet">
+  <!-- Tailwind CSS 불러오기 -->
+  <script src="https://cdn.tailwindcss.com"></script>
+
+  <!-- 사운드 효과를 만들어주는 Tone.js 라이브러리 -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/tone/14.8.49/Tone.js"></script>
+
+  <!-- MediaPipe 카메라, 손 인식(Hands), 얼굴 인식(FaceMesh) AI 불러오기 -->
+  <script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils@0.3.1675466862/camera_utils.js" crossorigin="anonymous"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands@0.4.1675469240/hands.js" crossorigin="anonymous"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@mediapipe/face_mesh@0.4.1633559619/face_mesh.js" crossorigin="anonymous"></script>
+
+  <style>
+    /* 게임 분위기에 맞는 커스텀 스타일 */
+    body {
+      font-family: 'Noto Sans KR', sans-serif;
+      background: radial-gradient(circle at top, #1e1b4b 0%, #0f172a 60%, #020617 100%);
+      overflow-x: hidden;
+      user-select: none;
+    }
+
+    .font-game {
+      font-family: 'Jua', sans-serif;
+    }
+
+    /* 입체감 있는 아케이드 게임 버튼 스타일 */
+    .game-btn {
+      transition: all 0.15s ease;
+      box-shadow: 0 5px 0 rgba(0, 0, 0, 0.35), 0 8px 20px rgba(0, 0, 0, 0.3);
+    }
+    .game-btn:hover:not(:disabled) {
+      transform: translateY(-2px);
+      filter: brightness(1.08);
+    }
+    .game-btn:active:not(:disabled) {
+      transform: translateY(3px);
+      box-shadow: 0 2px 0 rgba(0, 0, 0, 0.35);
+    }
+    .game-btn:disabled {
+      opacity: 0.5;
+      cursor: not-allowed;
+    }
+
+    /* 캔버스 테두리 네온 효과 */
+    .canvas-frame {
+      box-shadow: 0 0 30px rgba(99, 102, 241, 0.35), inset 0 0 15px rgba(255, 255, 255, 0.1);
+    }
+
+    /* 반짝이는 애니메이션 */
+    @keyframes floatSlow {
+      0%, 100% { transform: translateY(0px); }
+      50% { transform: translateY(-5px); }
+    }
+    .animate-float {
+      animation: floatSlow 2.5s ease-in-out infinite;
+    }
+  </style>
+</head>
+<body class="min-h-screen text-white flex flex-col items-center justify-center p-3 sm:p-5">
+
+  <!-- 게임 전체 컨테이너 -->
+  <div class="w-full max-w-3xl flex flex-col items-center gap-3 sm:gap-4">
+
+    <!-- 1. 상단 타이틀 & 센서 인식 상태 바 -->
+    <header class="w-full flex flex-col sm:flex-row items-center justify-between gap-2 bg-slate-800/70 backdrop-blur-md border border-indigo-500/30 rounded-2xl px-5 py-3 shadow-lg">
+      <div class="flex items-center gap-2">
+        <span class="text-2xl sm:text-3xl animate-float">🍩</span>
+        <div>
+          <h1 class="font-game text-2xl sm:text-3xl tracking-wide bg-gradient-to-r from-yellow-300 via-pink-400 to-cyan-300 bg-clip-text text-transparent">
+            냠냠 팡팡!
+          </h1>
+          <p class="text-[11px] sm:text-xs text-slate-300">입으로 간식 먹고 🍓 손으로 폭탄 터뜨리기 💣</p>
+        </div>
+      </div>
+
+      <!-- 얼굴 & 손 AI 인식 상태 표시등 -->
+      <div class="flex items-center gap-2 text-xs font-bold">
+        <div id="faceStatus" class="flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-slate-700/80 text-slate-400 border border-slate-600 transition-all">
+          <span class="w-2 h-2 rounded-full bg-slate-500" id="faceDot"></span>
+          얼굴 대기
+        </div>
+        <div id="handStatus" class="flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-slate-700/80 text-slate-400 border border-slate-600 transition-all">
+          <span class="w-2 h-2 rounded-full bg-slate-500" id="handDot"></span>
+          손 대기
+        </div>
+      </div>
+    </header>
+
+    <!-- 2. 점수, 콤보, 생명력 HUD 패널 -->
+    <section class="w-full grid grid-cols-3 gap-2 sm:gap-3">
+      <!-- 현재 점수 -->
+      <div class="bg-slate-800/80 border border-slate-700 rounded-2xl p-2.5 sm:p-3 flex flex-col items-center justify-center shadow">
+        <span class="text-[11px] sm:text-xs text-slate-400 font-bold">점수 (최고 <span id="bestScoreText">0</span>)</span>
+        <span id="scoreText" class="font-game text-2xl sm:text-3xl text-yellow-400">0</span>
+      </div>
+
+      <!-- 콤보 -->
+      <div class="bg-slate-800/80 border border-slate-700 rounded-2xl p-2.5 sm:p-3 flex flex-col items-center justify-center shadow">
+        <span class="text-[11px] sm:text-xs text-slate-400 font-bold">콤보</span>
+        <span id="comboText" class="font-game text-2xl sm:text-3xl text-cyan-400">0 COMBO</span>
+      </div>
+
+      <!-- 남은 하트(생명) -->
+      <div class="bg-slate-800/80 border border-slate-700 rounded-2xl p-2.5 sm:p-3 flex flex-col items-center justify-center shadow">
+        <span class="text-[11px] sm:text-xs text-slate-400 font-bold">생명</span>
+        <span id="livesText" class="text-xl sm:text-2xl tracking-widest">❤️❤️❤️</span>
+      </div>
+    </section>
+
+    <!-- 카메라 에러 메시지 (에러 발생 시에만 표시) -->
+    <div id="errorBox" class="hidden w-full bg-red-500/20 border-2 border-red-400 text-red-100 rounded-2xl p-4 text-center text-sm sm:text-base font-bold shadow-lg">
+      카메라를 켤 수 없어요. 주소창의 자물쇠에서 카메라를 허용해 주세요!
+    </div>
+
+    <!-- 3. 게임 메인 화면 (웹캠 + AR 캔버스) -->
+    <div class="relative w-full max-w-[640px] rounded-3xl overflow-hidden bg-black border-4 border-indigo-500/60 canvas-frame">
+      <!-- 웹캠 영상을 받아오는 숨겨진 video 태그 -->
+      <video id="webcamVideo" class="hidden" playsinline></video>
+
+      <!-- 640x480 비율의 반응형 게임 캔버스 -->
+      <canvas id="gameCanvas" width="640" height="480" class="block w-full h-auto aspect-[4/3]"></canvas>
+
+      <!-- 로딩 & 게임 시작 / 게임 오버 안내 오버레이 (캔버스 위 반투명 카드) -->
+      <div id="overlayPanel" class="absolute inset-0 bg-slate-950/75 backdrop-blur-sm flex flex-col items-center justify-center p-6 text-center transition-opacity duration-300">
+        <div id="overlayEmoji" class="text-5xl sm:text-6xl mb-3 animate-bounce">🤖</div>
+        <h2 id="overlayTitle" class="font-game text-2xl sm:text-4xl text-yellow-300 mb-2">
+          AI 센서 준비 중...
+        </h2>
+        <p id="overlayDesc" class="text-xs sm:text-sm text-slate-200 max-w-md leading-relaxed mb-4">
+          카메라와 얼굴·손 인식 AI를 불러오고 있어요.<br>잠시만 기다려 주세요!
+        </p>
+
+        <!-- 간단한 게임 규칙 요약 카드 -->
+        <div id="rulesCard" class="hidden w-full max-w-md grid grid-cols-3 gap-2 text-xs bg-slate-800/90 border border-slate-600 rounded-2xl p-3 mb-2">
+          <div class="flex flex-col items-center gap-1">
+            <span class="text-2xl">🍓🍩</span>
+            <span class="font-bold text-pink-300">입 벌려 먹기!</span>
+            <span class="text-[11px] text-slate-400">+10점</span>
+          </div>
+          <div class="flex flex-col items-center gap-1 border-x border-slate-700 px-1">
+            <span class="text-2xl">💣🦠</span>
+            <span class="font-bold text-cyan-300">손가락으로 팡!</span>
+            <span class="text-[11px] text-slate-400">막으면 +15점</span>
+          </div>
+          <div class="flex flex-col items-center gap-1">
+            <span class="text-2xl">⭐</span>
+            <span class="font-bold text-yellow-300">황금 별 보너스</span>
+            <span class="text-[11px] text-slate-400">입/손 모두 +30점</span>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 4. 게임 조작 버튼 영역 (캔버스 바깥쪽 하단 중앙 배치) -->
+    <div class="flex flex-wrap items-center justify-center gap-3 mt-1">
+      <button id="startBtn" disabled class="game-btn font-game text-lg sm:text-xl px-7 py-3 rounded-2xl bg-gradient-to-b from-yellow-400 to-orange-500 text-slate-950 border-2 border-yellow-200">
+        🎮 게임 시작!
+      </button>
+
+      <button id="pauseBtn" disabled class="game-btn font-game text-base sm:text-lg px-5 py-3 rounded-2xl bg-gradient-to-b from-indigo-500 to-purple-600 text-white border-2 border-indigo-300">
+        ⏸️ 일시정지
+      </button>
+
+      <button id="soundBtn" class="game-btn font-game text-base sm:text-lg px-5 py-3 rounded-2xl bg-gradient-to-b from-slate-600 to-slate-700 text-white border-2 border-slate-400">
+        🔊 소리 켜짐
+      </button>
+    </div>
+
+  </div>
+
+  <script>
+    // =========================================================
+    // 1. HTML 요소 및 캔버스 초기화
+    // =========================================================
+    const videoEl = document.getElementById('webcamVideo');
+    const canvas = document.getElementById('gameCanvas');
+    const ctx = canvas.getContext('2d');
+
+    // UI 요소들
+    const scoreText = document.getElementById('scoreText');
+    const bestScoreText = document.getElementById('bestScoreText');
+    const comboText = document.getElementById('comboText');
+    const livesText = document.getElementById('livesText');
+    const faceStatus = document.getElementById('faceStatus');
+    const faceDot = document.getElementById('faceDot');
+    const handStatus = document.getElementById('handStatus');
+    const handDot = document.getElementById('handDot');
+    const errorBox = document.getElementById('errorBox');
+
+    // 오버레이 & 버튼 요소들
+    const overlayPanel = document.getElementById('overlayPanel');
+    const overlayEmoji = document.getElementById('overlayEmoji');
+    const overlayTitle = document.getElementById('overlayTitle');
+    const overlayDesc = document.getElementById('overlayDesc');
+    const rulesCard = document.getElementById('rulesCard');
+    const startBtn = document.getElementById('startBtn');
+    const pauseBtn = document.getElementById('pauseBtn');
+    const soundBtn = document.getElementById('soundBtn');
+
+    // =========================================================
+    // 2. 사운드 효과 시스템 (Tone.js로 직접 소리 만들기)
+    // =========================================================
+    let soundEnabled = true;
+    let synth = null;
+    let noiseSynth = null;
+
+    // 사용자가 버튼을 누를 때 오디오 장치를 깨우는 함수
+    async function initAudio() {
+      if (Tone.context.state !== 'running') {
+        await Tone.start();
+      }
+      if (!synth) {
+        synth = new Tone.PolySynth(Tone.Synth).toDestination();
+        synth.volume.value = -8;
+      }
+      if (!noiseSynth) {
+        noiseSynth = new Tone.MembraneSynth().toDestination();
+        noiseSynth.volume.value = -6;
+      }
+    }
+
+    // 상황별 효과음 재생 함수
+    function playSound(type) {
+      if (!soundEnabled || !synth) return;
+      try {
+        const now = Tone.now();
+        if (type === 'eat') {
+          // 간식 먹었을 때 경쾌한 "딩동!"
+          synth.triggerAttackRelease(['C5', 'E5'], '16n', now);
+          synth.triggerAttackRelease(['G5'], '16n', now + 0.07);
+        } else if (type === 'pop') {
+          // 폭탄을 손으로 터뜨렸을 때 "팡!"
+          noiseSynth.triggerAttackRelease('C2', '16n', now);
+          synth.triggerAttackRelease(['A5'], '32n', now + 0.03);
+        } else if (type === 'star') {
+          // 황금 별 먹었을 때 반짝이는 화음
+          synth.triggerAttackRelease(['C5', 'E5', 'G5', 'C6'], '8n', now);
+        } else if (type === 'hurt') {
+          // 폭탄을 먹었거나 맞았을 때 "우웅~"
+          synth.triggerAttackRelease(['E3', 'Eb3'], '8n', now);
+        } else if (type === 'gameover') {
+          // 게임 종료 효과음
+          synth.triggerAttackRelease(['G4'], '8n', now);
+          synth.triggerAttackRelease(['E4'], '8n', now + 0.15);
+          synth.triggerAttackRelease(['C4'], '4n', now + 0.3);
+        }
+      } catch (e) {
+        // 소리 재생 중 가벼운 오류는 무시
+      }
+    }
+
+    // =========================================================
+    // 3. AI 추적 데이터 (얼굴 입 위치 & 손 검지 끝 위치)
+    // =========================================================
+    const tracker = {
+      // 얼굴(입) 정보
+      faceDetected: false,
+      mouthX: 320,
+      mouthY: 240,
+      isMouthOpen: false,
+      mouthRadius: 28,
+
+      // 손(검지 끝) 정보
+      handDetected: false,
+      fingerX: 0,
+      fingerY: 0,
+      fingerTrail: [] // 손가락 잔상(빛줄기)을 그리기 위한 좌표 기록
+    };
+
+    // =========================================================
+    // 4. 게임 상태 및 오브젝트 변수
+    // =========================================================
+    let gameState = 'loading'; // 'loading' | 'ready' | 'playing' | 'paused' | 'gameover'
+    let score = 0;
+    let bestScore = Number(localStorage.getItem('nyamPangBestScore') || 0);
+    let combo = 0;
+    let lives = 3;
+    let spawnTimer = 0;
+    let lastTime = 0;
+    let screenShake = 0; // 폭탄 맞았을 때 화면 흔들림 효과
+
+    bestScoreText.textContent = bestScore;
+
+    // 화면에 떨어지는 아이템들, 파티클(폭죽), 떠오르는 글자들
+    let items = [];
+    let particles = [];
+    let floatingTexts = [];
+
+    // 떨어질 아이템 종류 정의
+    const SNACK_EMOJIS = ['🍓', '🍩', '🍕', '🍰', '🍔', '🧁', '🍉'];
+    const DANGER_EMOJIS = ['💣', '🦠', '👾'];
+
+    // =========================================================
+    // 5. 게임 아이템 생성 & 이펙트 함수
+    // =========================================================
+    function spawnItem() {
+      const rand = Math.random();
+      let type = 'snack';
+      let emoji = SNACK_EMOJIS[Math.floor(Math.random() * SNACK_EMOJIS.length)];
+
+      // 확률: 간식 55%, 폭탄/세균 35%, 황금 별 10%
+      if (rand > 0.90) {
+        type = 'star';
+        emoji = '⭐';
+      } else if (rand > 0.55) {
+        type = 'danger';
+        emoji = DANGER_EMOJIS[Math.floor(Math.random() * DANGER_EMOJIS.length)];
+      }
+
+      // 점수가 높아질수록 조금씩 더 빨리 떨어짐 (난이도 상승)
+      const speedBoost = Math.min(score * 0.008, 3.5);
+
+      items.push({
+        x: 60 + Math.random() * (canvas.width - 120),
+        y: -40,
+        vx: (Math.random() - 0.5) * 1.2, // 살짝 좌우로 흔들리며 떨어짐
+        vy: 2.2 + Math.random() * 1.8 + speedBoost,
+        radius: type === 'star' ? 26 : 28,
+        type: type,
+        emoji: emoji,
+        angle: 0,
+        spin: (Math.random() - 0.5) * 0.08
+      });
+    }
+
+    // 아이템이 터지거나 먹혔을 때 반짝이는 파티클 생성
+    function createParticles(x, y, color, count = 14) {
+      for (let i = 0; i < count; i++) {
+        const angle = (Math.PI * 2 * i) / count + Math.random() * 0.4;
+        const speed = 2 + Math.random() * 5;
+        particles.push({
+          x,
+          y,
+          vx: Math.cos(angle) * speed,
+          vy: Math.sin(angle) * speed,
+          size: 4 + Math.random() * 5,
+          color,
+          life: 1.0
+        });
+      }
+    }
+
+    // 점수나 "냠냠!", "팡!" 같은 글자가 위로 떠오르는 효과
+    function createFloatingText(x, y, text, color) {
+      floatingTexts.push({
+        x,
+        y,
+        text,
+        color,
+        life: 1.0
+      });
+    }
+
+    // 상단 점수판(HUD) 업데이트
+    function updateHUD() {
+      scoreText.textContent = score;
+      comboText.textContent = `${combo} COMBO`;
+      livesText.textContent = '❤️'.repeat(Math.max(0, lives)) + '🖤'.repeat(Math.max(0, 3 - lives));
+
+      if (score > bestScore) {
+        bestScore = score;
+        bestScoreText.textContent = bestScore;
+        localStorage.setItem('nyamPangBestScore', bestScore);
+      }
+    }
+
+    // =========================================================
+    // 6. 게임 시작 / 일시정지 / 종료 제어
+    // =========================================================
+    async function startGame() {
+      await initAudio();
+      score = 0;
+      combo = 0;
+      lives = 3;
+      items = [];
+      particles = [];
+      floatingTexts = [];
+      spawnTimer = 0;
+      screenShake = 0;
+      gameState = 'playing';
+
+      updateHUD();
+      overlayPanel.classList.add('opacity-0', 'pointer-events-none');
+      startBtn.textContent = '🔄 다시 시작';
+      pauseBtn.disabled = false;
+      pauseBtn.textContent = '⏸️ 일시정지';
+    }
+
+    function togglePause() {
+      if (gameState === 'playing') {
+        gameState = 'paused';
+        pauseBtn.textContent = '▶️ 계속하기';
+        overlayEmoji.textContent = '⏸️';
+        overlayTitle.textContent = '잠시 쉬는 중!';
+        overlayDesc.innerHTML = '준비가 되면 아래 [계속하기] 버튼을 눌러주세요.';
+        rulesCard.classList.add('hidden');
+        overlayPanel.classList.remove('opacity-0', 'pointer-events-none');
+      } else if (gameState === 'paused') {
+        gameState = 'playing';
+        pauseBtn.textContent = '⏸️ 일시정지';
+        overlayPanel.classList.add('opacity-0', 'pointer-events-none');
+      }
+    }
+
+    function triggerGameOver() {
+      gameState = 'gameover';
+      playSound('gameover');
+      pauseBtn.disabled = true;
+
+      overlayEmoji.textContent = score >= 150 ? '🏆' : '🎉';
+      overlayTitle.textContent = '게임 종료!';
+      overlayDesc.innerHTML = `최종 점수 <strong class="text-yellow-300 text-lg">${score}점</strong>을 기록했어요!<br>최고 기록: ${bestScore}점`;
+      rulesCard.classList.remove('hidden');
+      overlayPanel.classList.remove('opacity-0', 'pointer-events-none');
+    }
+
+    // 버튼 클릭 이벤트 연결
+    startBtn.addEventListener('click', startGame);
+    pauseBtn.addEventListener('click', togglePause);
+    soundBtn.addEventListener('click', async () => {
+      await initAudio();
+      soundEnabled = !soundEnabled;
+      soundBtn.textContent = soundEnabled ? '🔊 소리 켜짐' : '🔇 소리 꺼짐';
+    });
+
+    // =========================================================
+    // 7. MediaPipe 얼굴 & 손 AI 결과 처리 함수
+    // =========================================================
+    function onFaceResults(results) {
+      if (results.multiFaceLandmarks && results.multiFaceLandmarks.length > 0) {
+        const lm = results.multiFaceLandmarks[0];
+
+        // 13번: 윗입술 안쪽, 14번: 아랫입술 안쪽
+        // 10번: 이마 위쪽, 152번: 턱 끝 (얼굴 크기를 재서 거리에 상관없이 입 벌림을 정확히 계산)
+        const upperLip = lm[13];
+        const lowerLip = lm[14];
+        const forehead = lm[10];
+        const chin = lm[152];
+
+        // 거울 모드(좌우 반전)이므로 x좌표는 (1 - x)로 계산
+        tracker.mouthX = (1 - (upperLip.x + lowerLip.x) / 2) * canvas.width;
+        tracker.mouthY = ((upperLip.y + lowerLip.y) / 2) * canvas.height;
+
+        // 얼굴 세로 길이 대비 입이 벌어진 비율 계산
+        const faceHeight = Math.hypot(forehead.x - chin.x, forehead.y - chin.y) || 0.2;
+        const mouthGap = Math.hypot(upperLip.x - lowerLip.x, upperLip.y - lowerLip.y);
+        const openRatio = mouthGap / faceHeight;
+
+        // 비율이 0.055 이상이면 입을 '아~' 벌린 것으로 판정!
+        tracker.isMouthOpen = openRatio > 0.055;
+        tracker.mouthRadius = tracker.isMouthOpen ? 40 : 22;
+        tracker.faceDetected = true;
+
+        // 상단 얼굴 인식 상태 배지 업데이트
+        faceStatus.className = 'flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-400/50 transition-all';
+        faceDot.className = 'w-2 h-2 rounded-full bg-emerald-400 animate-pulse';
+        faceStatus.lastChild.textContent = tracker.isMouthOpen ? ' 입 벌림! 😮' : ' 얼굴 인식됨';
+      } else {
+        tracker.faceDetected = false;
+        tracker.isMouthOpen = false;
+        faceStatus.className = 'flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-slate-700/80 text-slate-400 border border-slate-600 transition-all';
+        faceDot.className = 'w-2 h-2 rounded-full bg-slate-500';
+        faceStatus.lastChild.textContent = ' 얼굴 찾는 중';
+      }
+    }
+
+    function onHandResults(results) {
+      if (results.multiHandLandmarks && results.multiHandLandmarks.length > 0) {
+        const lm = results.multiHandLandmarks[0];
+        // 8번 랜드마크: 검지 손가락 끝
+        const indexTip = lm[8];
+
+        tracker.fingerX = (1 - indexTip.x) * canvas.width;
+        tracker.fingerY = indexTip.y * canvas.height;
+        tracker.handDetected = true;
+
+        // 빛나는 꼬리(잔상)를 위해 최근 10개의 손가락 위치 기억하기
+        tracker.fingerTrail.push({ x: tracker.fingerX, y: tracker.fingerY });
+        if (tracker.fingerTrail.length > 10) {
+          tracker.fingerTrail.shift();
+        }
+
+        // 상단 손 인식 상태 배지 업데이트
+        handStatus.className = 'flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-cyan-500/20 text-cyan-300 border border-cyan-400/50 transition-all';
+        handDot.className = 'w-2 h-2 rounded-full bg-cyan-400 animate-pulse';
+        handStatus.lastChild.textContent = ' 손 인식됨 ☝️';
+      } else {
+        tracker.handDetected = false;
+        tracker.fingerTrail = [];
+        handStatus.className = 'flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-slate-700/80 text-slate-400 border border-slate-600 transition-all';
+        handDot.className = 'w-2 h-2 rounded-full bg-slate-500';
+        handStatus.lastChild.textContent = ' 손 찾는 중';
+      }
+    }
+
+    // =========================================================
+    // 8. 메인 게임 루프 (매초 60번 부드럽게 화면 그리기 & 충돌 판정)
+    // =========================================================
+    function gameLoop(timestamp) {
+      const dt = Math.min((timestamp - lastTime) / 16.67, 2); // 프레임 속도 보정
+      lastTime = timestamp;
+
+      // 1) 화면 흔들림 효과 적용 (폭탄 맞았을 때)
+      ctx.save();
+      if (screenShake > 0) {
+        const dx = (Math.random() - 0.5) * screenShake;
+        const dy = (Math.random() - 0.5) * screenShake;
+        ctx.translate(dx, dy);
+        screenShake *= 0.85;
+        if (screenShake < 0.5) screenShake = 0;
+      }
+
+      // 2) 웹캠 영상을 거울처럼 좌우 반전하여 배경에 그리기
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      if (videoEl.readyState >= 2) {
+        ctx.save();
+        ctx.translate(canvas.width, 0);
+        ctx.scale(-1, 1);
+        ctx.drawImage(videoEl, 0, 0, canvas.width, canvas.height);
+        ctx.restore();
+      } else {
+        // 웹캠 준비 전 어두운 배경
+        ctx.fillStyle = '#0f172a';
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+      }
+
+      // 3) 게임 플레이 중일 때 아이템 생성, 이동 및 충돌 판정
+      if (gameState === 'playing') {
+        spawnTimer += dt;
+        // 점수가 높을수록 아이템이 더 자주 떨어짐 (최소 간격 28프레임)
+        const spawnInterval = Math.max(28, 62 - score * 0.08);
+        if (spawnTimer >= spawnInterval) {
+          spawnItem();
+          spawnTimer = 0;
+        }
+
+        // 모든 아이템을 거꾸로 순회하며 이동 및 충돌 체크
+        for (let i = items.length - 1; i >= 0; i--) {
+          const item = items[i];
+          item.x += item.vx * dt;
+          item.y += item.vy * dt;
+          item.angle += item.spin * dt;
+
+          // 벽에 닿으면 살짝 튕기기
+          if (item.x < 35 || item.x > canvas.width - 35) item.vx *= -1;
+
+          let removed = false;
+
+          // [판정 A] 손가락(검지 끝)과 부딪혔는지 확인
+          if (tracker.handDetected) {
+            const distHand = Math.hypot(item.x - tracker.fingerX, item.y - tracker.fingerY);
+            if (distHand < item.radius + 26) {
+              if (item.type === 'danger') {
+                // 폭탄/세균을 손으로 멋지게 막아냄!
+                combo++;
+                const pts = 15 + Math.min(combo * 2, 20);
+                score += pts;
+                playSound('pop');
+                createParticles(item.x, item.y, '#22d3ee', 18);
+                createFloatingText(item.x, item.y, `팡! +${pts}`, '#67e8f9');
+                updateHUD();
+                removed = true;
+              } else if (item.type === 'star') {
+                // 황금 별은 손으로 터뜨려도 보너스!
+                combo++;
+                score += 30;
+                playSound('star');
+                createParticles(item.x, item.y, '#facc15', 22);
+                createFloatingText(item.x, item.y, '⭐ +30!', '#fde047');
+                updateHUD();
+                removed = true;
+              }
+            }
+          }
+
+          // [판정 B] 얼굴(입)과 부딪혔는지 확인
+          if (!removed && tracker.faceDetected) {
+            const distMouth = Math.hypot(item.x - tracker.mouthX, item.y - tracker.mouthY);
+            if (distMouth < item.radius + tracker.mouthRadius) {
+              if (item.type === 'snack' && tracker.isMouthOpen) {
+                // 입을 벌려 맛있는 간식을 받아먹음!
+                combo++;
+                const pts = 10 + Math.min(combo * 2, 20);
+                score += pts;
+                playSound('eat');
+                createParticles(item.x, item.y, '#f472b6', 16);
+                createFloatingText(item.x, item.y, `냠냠! +${pts}`, '#fbcfe8');
+                updateHUD();
+                removed = true;
+              } else if (item.type === 'star' && tracker.isMouthOpen) {
+                // 황금 별 먹기!
+                combo++;
+                score += 30;
+                playSound('star');
+                createParticles(item.x, item.y, '#facc15', 22);
+                createFloatingText(item.x, item.y, '⭐ +30!', '#fde047');
+                updateHUD();
+                removed = true;
+              } else if (item.type === 'danger') {
+                // 앗! 폭탄/세균이 입(얼굴)에 닿음 -> 생명 감소
+                lives--;
+                combo = 0;
+                screenShake = 16;
+                playSound('hurt');
+                createParticles(item.x, item.y, '#ef4444', 20);
+                createFloatingText(item.x, item.y, '아야! 💔', '#fca5a5');
+                updateHUD();
+                removed = true;
+
+                if (lives <= 0) {
+                  triggerGameOver();
+                }
+              }
+            }
+          }
+
+          // 화면 맨 아래로 떨어진 아이템 제거
+          if (!removed && item.y > canvas.height + 50) {
+            // 간식을 놓치면 콤보만 초기화
+            if (item.type === 'snack') {
+              combo = 0;
+              updateHUD();
+            }
+            removed = true;
+          }
+
+          if (removed) {
+            items.splice(i, 1);
+          }
+        }
+      }
+
+      // 4) 떨어지는 아이템들 화면에 그리기
+      for (const item of items) {
+        ctx.save();
+        ctx.translate(item.x, item.y);
+        ctx.rotate(item.angle);
+
+        // 아이템 종류별 배경 후광(빛) 그려서 구분하기 쉽게 만들기
+        ctx.beginPath();
+        ctx.arc(0, 0, item.radius + 4, 0, Math.PI * 2);
+        if (item.type === 'danger') {
+          ctx.fillStyle = 'rgba(239, 68, 68, 0.35)'; // 위험: 빨간 빛
+        } else if (item.type === 'star') {
+          ctx.fillStyle = 'rgba(250, 204, 21, 0.45)'; // 별: 노란 빛
+        } else {
+          ctx.fillStyle = 'rgba(244, 114, 182, 0.3)'; // 간식: 분홍 빛
+        }
+        ctx.fill();
+
+        // 이모지 그리기
+        ctx.font = '40px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(item.emoji, 0, 2);
+        ctx.restore();
+      }
+
+      // 5) 얼굴 입 위치 시각화 (입을 벌리면 반짝이는 냠냠 링이 커짐!)
+      if (tracker.faceDetected) {
+        ctx.save();
+        ctx.beginPath();
+        ctx.arc(tracker.mouthX, tracker.mouthY, tracker.mouthRadius, 0, Math.PI * 2);
+        if (tracker.isMouthOpen) {
+          ctx.fillStyle = 'rgba(250, 204, 21, 0.25)';
+          ctx.strokeStyle = '#FACC15';
+          ctx.lineWidth = 4;
+          ctx.shadowColor = '#FACC15';
+          ctx.shadowBlur = 15;
+          ctx.fill();
+          ctx.stroke();
+
+          // 입 위에 귀여운 안내 글자
+          ctx.shadowBlur = 0;
+          ctx.font = 'bold 16px Jua, sans-serif';
+          ctx.fillStyle = '#FEF08A';
+          ctx.textAlign = 'center';
+          ctx.fillText('아~ 냠냠!', tracker.mouthX, tracker.mouthY - tracker.mouthRadius - 8);
+        } else {
+          ctx.setLineDash([6, 6]);
+          ctx.strokeStyle = 'rgba(255, 255, 255, 0.55)';
+          ctx.lineWidth = 2;
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
+
+      // 6) 손가락 검지 끝 & 마법 빛줄기(트레일) 그리기
+      if (tracker.handDetected) {
+        ctx.save();
+        // 잔상 꼬리 그리기
+        for (let i = 0; i < tracker.fingerTrail.length; i++) {
+          const pt = tracker.fingerTrail[i];
+          const ratio = (i + 1) / tracker.fingerTrail.length;
+          ctx.beginPath();
+          ctx.arc(pt.x, pt.y, 18 * ratio, 0, Math.PI * 2);
+          ctx.fillStyle = `rgba(34, 211, 238, ${ratio * 0.45})`;
+          ctx.fill();
+        }
+
+        // 검지 끝 핵심 마법 원
+        ctx.beginPath();
+        ctx.arc(tracker.fingerX, tracker.fingerY, 18, 0, Math.PI * 2);
+        ctx.fillStyle = '#22D3EE';
+        ctx.shadowColor = '#67E8F9';
+        ctx.shadowBlur = 18;
+        ctx.fill();
+        ctx.lineWidth = 3;
+        ctx.strokeStyle = '#FFFFFF';
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      // 7) 터지는 파티클 업데이트 & 그리기
+      for (let i = particles.length - 1; i >= 0; i--) {
+        const p = particles[i];
+        p.x += p.vx * dt;
+        p.y += p.vy * dt;
+        p.life -= 0.04 * dt;
+
+        if (p.life <= 0) {
+          particles.splice(i, 1);
+          continue;
+        }
+        ctx.save();
+        ctx.globalAlpha = p.life;
+        ctx.fillStyle = p.color;
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+
+      // 8) 떠오르는 점수 텍스트 업데이트 & 그리기
+      for (let i = floatingTexts.length - 1; i >= 0; i--) {
+        const ft = floatingTexts[i];
+        ft.y -= 1.5 * dt;
+        ft.life -= 0.025 * dt;
+
+        if (ft.life <= 0) {
+          floatingTexts.splice(i, 1);
+          continue;
+        }
+        ctx.save();
+        ctx.globalAlpha = ft.life;
+        ctx.font = 'bold 26px Jua, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.strokeStyle = '#0f172a';
+        ctx.lineWidth = 4;
+        ctx.strokeText(ft.text, ft.x, ft.y);
+        ctx.fillStyle = ft.color;
+        ctx.fillText(ft.text, ft.x, ft.y);
+        ctx.restore();
+      }
+
+      ctx.restore(); // 화면 흔들림 복구
+      requestAnimationFrame(gameLoop);
+    }
+
+    // =========================================================
+    // 9. 페이지 로드 시 AI 모델 2개(손 + 얼굴)와 웹캠 연결하기
+    // =========================================================
+    window.onload = async function () {
+      // 먼저 60fps 화면 그리기 루프 시작
+      requestAnimationFrame(gameLoop);
+
+      try {
+        // 1) 손 인식 AI 설정
+        const hands = new Hands({
+          locateFile: (file) => `https://cdn.jsdelivr.net/npm/@mediapipe/hands@0.4.1675469240/${file}`
+        });
+        hands.setOptions({
+          maxNumHands: 1,
+          modelComplexity: 0,
+          minDetectionConfidence: 0.5,
+          minTrackingConfidence: 0.5
+        });
+        hands.onResults(onHandResults);
+
+        // 2) 얼굴 인식 AI 설정
+        const faceMesh = new FaceMesh({
+          locateFile: (file) => `https://cdn.jsdelivr.net/npm/@mediapipe/face_mesh@0.4.1633559619/${file}`
+        });
+        faceMesh.setOptions({
+          maxNumFaces: 1,
+          refineLandmarks: false, // 가볍고 빠른 속도 유지
+          minDetectionConfidence: 0.5,
+          minTrackingConfidence: 0.5
+        });
+        faceMesh.onResults(onFaceResults);
+
+        // 두 AI가 한 번에 겹쳐서 버벅이지 않도록 순차적으로 프레임 전달
+        let isProcessingAI = false;
+
+        const camera = new Camera(videoEl, {
+          onFrame: async () => {
+            if (isProcessingAI) return;
+            isProcessingAI = true;
+            try {
+              await faceMesh.send({ image: videoEl });
+              await hands.send({ image: videoEl });
+            } catch (err) {
+              // 프레임 처리 중 일시적 오류 무시
+            } finally {
+              isProcessingAI = false;
+            }
+          },
+          width: 640,
+          height: 480
+        });
+
+        await camera.start();
+
+        // 카메라와 AI 준비 완료! 게임 시작 가능 상태로 변경
+        gameState = 'ready';
+        overlayEmoji.textContent = '🍓💣';
+        overlayTitle.textContent = '준비 완료!';
+        overlayDesc.innerHTML = '카메라에 얼굴과 손을 보여주고,<br>아래 <strong class="text-yellow-300">[게임 시작!]</strong> 버튼을 눌러주세요.';
+        rulesCard.classList.remove('hidden');
+        startBtn.disabled = false;
+
+      } catch (error) {
+        console.error('카메라/AI 초기화 오류:', error);
+        errorBox.classList.remove('hidden');
+        overlayEmoji.textContent = '📷';
+        overlayTitle.textContent = '카메라 연결 실패';
+        overlayDesc.textContent = '카메라를 켤 수 없어요. 주소창의 자물쇠에서 카메라를 허용해 주세요!';
+      }
+    };
+  </script>
+</body>
+</html>
