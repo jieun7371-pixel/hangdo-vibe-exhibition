@@ -1,0 +1,589 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>🍪 두존쿠 팡팡</title>
+  <!-- MediaPipe 카메라 & 얼굴(입) 인식 스크립트 -->
+  <script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils@0.3.1675466862/camera_utils.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@mediapipe/face_mesh@0.4.1633559619/face_mesh.js"></script>
+  <style>
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+    body {
+      background: #0f172a;
+      color: #f8fafc;
+      font-family: "Pretendard", "Malgun Gothic", sans-serif;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      min-height: 100vh;
+      overflow: hidden;
+      padding: 16px;
+    }
+    .game-wrap {
+      position: relative;
+      width: 640px;
+      max-width: 100%;
+      aspect-ratio: 4 / 3;
+      border-radius: 20px;
+      overflow: hidden;
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.5);
+      background: #1e293b;
+    }
+    canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
+    /* 점수 / 시간 표시 */
+    .hud {
+      position: absolute;
+      top: 16px;
+      left: 20px;
+      right: 20px;
+      display: flex;
+      justify-content: space-between;
+      pointer-events: none;
+      font-size: 28px;
+      font-weight: 800;
+      text-shadow: 0 3px 8px rgba(0, 0, 0, 0.8);
+      z-index: 5;
+    }
+    /* 시작 / 결과 화면 오버레이 */
+    .overlay {
+      position: absolute;
+      inset: 0;
+      background: rgba(15, 23, 42, 0.45);
+      backdrop-filter: blur(2px);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      padding: 20px;
+      z-index: 10;
+    }
+    .hidden {
+      display: none !important;
+    }
+    h1 {
+      font-size: 44px;
+      margin-bottom: 12px;
+      text-shadow: 0 4px 12px rgba(0, 0, 0, 0.7);
+    }
+    .sub-text {
+      font-size: 18px;
+      margin-bottom: 24px;
+      text-shadow: 0 2px 6px rgba(0, 0, 0, 0.8);
+      line-height: 1.5;
+    }
+    .record-badge {
+      background: #facc15;
+      color: #0f172a;
+      font-weight: 800;
+      font-size: 20px;
+      padding: 6px 16px;
+      border-radius: 999px;
+      margin-bottom: 16px;
+      box-shadow: 0 4px 12px rgba(250, 204, 21, 0.4);
+    }
+    .btn {
+      background: linear-gradient(135deg, #facc15, #f59e0b);
+      color: #0f172a;
+      border: none;
+      border-radius: 999px;
+      padding: 14px 40px;
+      font-size: 24px;
+      font-weight: 800;
+      cursor: pointer;
+      box-shadow: 0 8px 20px rgba(245, 158, 11, 0.45);
+      transition: transform 0.15s ease, filter 0.15s ease;
+    }
+    .btn:hover {
+      transform: scale(1.06);
+      filter: brightness(1.08);
+    }
+    .btn:active {
+      transform: scale(0.96);
+    }
+    .error-msg {
+      position: absolute;
+      inset: 0;
+      background: rgba(15, 23, 42, 0.92);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      padding: 24px;
+      font-size: 20px;
+      font-weight: 700;
+      line-height: 1.6;
+      z-index: 20;
+    }
+    .tip {
+      margin-top: 12px;
+      font-size: 14px;
+      color: #94a3b8;
+    }
+  </style>
+</head>
+<body>
+  <div class="game-wrap">
+    <!-- 거울처럼 비치는 웹캠 + 게임 화면 캔버스 -->
+    <canvas id="canvas" width="640" height="480"></canvas>
+    <!-- 숨겨진 비디오 태그 (카메라 원본 영상 받기용) -->
+    <video id="video" playsinline style="display: none;"></video>
+
+    <!-- 점수 / 남은 시간 -->
+    <div class="hud">
+      <div id="scoreText">점수 0</div>
+      <div id="timeText">⏱ 30</div>
+    </div>
+
+    <!-- 시작 화면 -->
+    <div id="startScreen" class="overlay">
+      <h1>🍪 두존쿠 팡팡</h1>
+      <p class="sub-text">입을 벌리거나 혀를 내밀어<br>떨어지는 두존쿠(🍪)를 받아먹고 폭탄(💣)을 피하세요!</p>
+      <button id="startBtn" class="btn">시작</button>
+    </div>
+
+    <!-- 결과 화면 -->
+    <div id="resultScreen" class="overlay hidden">
+      <h1 id="finalScoreText">끝! 내 점수: 0</h1>
+      <p id="bestScoreText" class="sub-text">최고 점수: 0</p>
+      <div id="newRecordBadge" class="record-badge hidden">🎉 신기록!</div>
+      <button id="restartBtn" class="btn">다시 하기</button>
+    </div>
+
+    <!-- 카메라 오류 안내 화면 -->
+    <div id="errorMsg" class="error-msg hidden">
+      카메라를 켤 수 없어요.<br>주소창의 자물쇠에서 카메라를 허용해 주세요.
+    </div>
+  </div>
+  <p class="tip">오른쪽 편집기 상단의 <b>Preview</b> 버튼을 누르거나, 파일로 저장해 브라우저에서 열어보세요.</p>
+
+  <script>
+    // ==========================================
+    // 게임 설정 값 (원하는 대로 숫자나 이모지를 바꿔보세요!)
+    // ==========================================
+    const GOOD = "🍪";           // 잡아야 하는 아이템 (두존쿠)
+    const BAD = "💣";            // 피해야 하는 아이템 (폭탄)
+    const GAME_TIME = 30;        // 제한시간 (초)
+    const SPAWN = 800;           // 아이템 생성 간격 (밀리초, 800 = 0.8초)
+    const SPEED = 180;           // 기본 떨어지는 속도 (초당 픽셀)
+    const BAD_CHANCE = 0.25;     // 폭탄이 나올 확률 (25%)
+    const HIT_DIST = 45;         // 닿았다고 판정하는 거리 (픽셀)
+    const BEST_KEY = "dujonku_pangpang_best"; // 최고 점수 저장 이름
+
+    // HTML 요소 가져오기
+    const video = document.getElementById("video");
+    const canvas = document.getElementById("canvas");
+    const ctx = canvas.getContext("2d");
+    const scoreText = document.getElementById("scoreText");
+    const timeText = document.getElementById("timeText");
+    const startScreen = document.getElementById("startScreen");
+    const resultScreen = document.getElementById("resultScreen");
+    const finalScoreText = document.getElementById("finalScoreText");
+    const bestScoreText = document.getElementById("bestScoreText");
+    const newRecordBadge = document.getElementById("newRecordBadge");
+    const startBtn = document.getElementById("startBtn");
+    const restartBtn = document.getElementById("restartBtn");
+    const errorMsg = document.getElementById("errorMsg");
+
+    // 게임 상태 변수
+    let isPlaying = false;       // 지금 게임 중인지 여부
+    let score = 0;               // 현재 점수
+    let timeLeft = GAME_TIME;    // 남은 시간
+    let gameStartTime = 0;       // 게임 시작 시각
+    let lastFrameTime = 0;       // 이전 프레임 시각
+    let lastSpawnTime = 0;       // 마지막 아이템 생성 시각
+    let mouthPos = null;         // 입(혀바닥) 위치 { x, y }
+    let items = [];              // 화면에 떨어지는 아이템 목록
+    let effects = [];            // "+1", "-1" 같은 글자 효과 목록
+    let audioCtx = null;         // 효과음을 만들기 위한 오디오 도구
+    let lastTickSec = -1;        // 카운트다운 소리를 1초에 한 번만 내기 위한 변수
+
+    // ==========================================
+    // 최고 점수 불러오기 / 저장하기 (localStorage)
+    // ==========================================
+    function getBestScore() {
+      try {
+        const saved = localStorage.getItem(BEST_KEY);
+        return saved ? parseInt(saved, 10) || 0 : 0;
+      } catch (e) {
+        return 0;
+      }
+    }
+
+    function saveBestScore(val) {
+      try {
+        localStorage.setItem(BEST_KEY, String(val));
+      } catch (e) {
+        // 저장 실패해도 게임이 멈추지 않도록 무시
+      }
+    }
+
+    // ==========================================
+    // 효과음 재생 (Web Audio API - 외부 파일 없음)
+    // ==========================================
+    function playSound(type) {
+      try {
+        if (!audioCtx) {
+          audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        }
+        if (audioCtx.state === "suspended") {
+          audioCtx.resume();
+        }
+        const now = audioCtx.currentTime;
+
+        if (type === "good") {
+          // 두존쿠 잡음: 밝고 높은 '띵!' 소리
+          const osc = audioCtx.createOscillator();
+          const gain = audioCtx.createGain();
+          osc.type = "sine";
+          osc.frequency.setValueAtTime(660, now);
+          osc.frequency.exponentialRampToValueAtTime(1100, now + 0.12);
+          gain.gain.setValueAtTime(0.25, now);
+          gain.gain.exponentialRampToValueAtTime(0.01, now + 0.15);
+          osc.connect(gain);
+          gain.connect(audioCtx.destination);
+          osc.start(now);
+          osc.stop(now + 0.15);
+        } else if (type === "start") {
+          // 게임 시작: 경쾌한 상승음 (도-미-솔!)
+          [523.25, 659.25, 783.99].forEach((freq, idx) => {
+            const osc = audioCtx.createOscillator();
+            const gain = audioCtx.createGain();
+            osc.type = "triangle";
+            osc.frequency.setValueAtTime(freq, now + idx * 0.08);
+            gain.gain.setValueAtTime(0.2, now + idx * 0.08);
+            gain.gain.exponentialRampToValueAtTime(0.01, now + idx * 0.08 + 0.2);
+            osc.connect(gain);
+            gain.connect(audioCtx.destination);
+            osc.start(now + idx * 0.08);
+            osc.stop(now + idx * 0.08 + 0.2);
+          });
+        } else if (type === "tick") {
+          // 종료 5초 전 카운트다운 '띡!' 소리
+          const osc = audioCtx.createOscillator();
+          const gain = audioCtx.createGain();
+          osc.type = "sine";
+          osc.frequency.setValueAtTime(880, now);
+          gain.gain.setValueAtTime(0.15, now);
+          gain.gain.exponentialRampToValueAtTime(0.01, now + 0.08);
+          osc.connect(gain);
+          gain.connect(audioCtx.destination);
+          osc.start(now);
+          osc.stop(now + 0.08);
+        } else if (type === "end") {
+          // 게임 종료: 마무리 팡파레 (도-미-솔-높은 도!)
+          [523.25, 659.25, 783.99, 1046.5].forEach((freq, idx) => {
+            const osc = audioCtx.createOscillator();
+            const gain = audioCtx.createGain();
+            osc.type = "sine";
+            osc.frequency.setValueAtTime(freq, now + idx * 0.1);
+            gain.gain.setValueAtTime(0.25, now + idx * 0.1);
+            gain.gain.exponentialRampToValueAtTime(0.01, now + idx * 0.1 + 0.35);
+            osc.connect(gain);
+            gain.connect(audioCtx.destination);
+            osc.start(now + idx * 0.1);
+            osc.stop(now + idx * 0.1 + 0.35);
+          });
+        } else {
+          // 폭탄 터짐: '쾅!' 하는 폭발음 (저음 쿵 소리 + 파편 노이즈)
+          const bufferSize = audioCtx.sampleRate * 0.45;
+          const buffer = audioCtx.createBuffer(1, bufferSize, audioCtx.sampleRate);
+          const data = buffer.getChannelData(0);
+          for (let i = 0; i < bufferSize; i++) {
+            data[i] = Math.random() * 2 - 1;
+          }
+          const noise = audioCtx.createBufferSource();
+          noise.buffer = buffer;
+          const noiseFilter = audioCtx.createBiquadFilter();
+          noiseFilter.type = "lowpass";
+          noiseFilter.frequency.setValueAtTime(900, now);
+          noiseFilter.frequency.exponentialRampToValueAtTime(100, now + 0.4);
+          const noiseGain = audioCtx.createGain();
+          noiseGain.gain.setValueAtTime(0.45, now);
+          noiseGain.gain.exponentialRampToValueAtTime(0.01, now + 0.45);
+          noise.connect(noiseFilter);
+          noiseFilter.connect(noiseGain);
+          noiseGain.connect(audioCtx.destination);
+          noise.start(now);
+          noise.stop(now + 0.45);
+
+          const boomOsc = audioCtx.createOscillator();
+          const boomGain = audioCtx.createGain();
+          boomOsc.type = "triangle";
+          boomOsc.frequency.setValueAtTime(150, now);
+          boomOsc.frequency.exponentialRampToValueAtTime(35, now + 0.35);
+          boomGain.gain.setValueAtTime(0.5, now);
+          boomGain.gain.exponentialRampToValueAtTime(0.01, now + 0.35);
+          boomOsc.connect(boomGain);
+          boomGain.connect(audioCtx.destination);
+          boomOsc.start(now);
+          boomOsc.stop(now + 0.35);
+        }
+      } catch (e) {
+        // 오디오 오류는 무시하고 게임 계속 진행
+      }
+    }
+
+    // ==========================================
+    // 아이템 생성 & 글자 효과 추가
+    // ==========================================
+    function spawnItem() {
+      const isBad = Math.random() < BAD_CHANCE;
+      items.push({
+        x: 40 + Math.random() * (canvas.width - 80),
+        y: -30,
+        emoji: isBad ? BAD : GOOD,
+        isBad: isBad
+      });
+    }
+
+    function addEffect(x, y, text, color) {
+      effects.push({
+        x: x,
+        y: y,
+        text: text,
+        color: color,
+        life: 1.0
+      });
+    }
+
+    // ==========================================
+    // 게임 시작 / 종료
+    // ==========================================
+    function startGame() {
+      score = 0;
+      timeLeft = GAME_TIME;
+      items = [];
+      effects = [];
+      lastTickSec = -1;
+      gameStartTime = performance.now();
+      lastSpawnTime = performance.now();
+      isPlaying = true;
+
+      // 오디오 잠금 해제 (브라우저 정책)
+      try {
+        if (!audioCtx) {
+          audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        }
+        if (audioCtx.state === "suspended") {
+          audioCtx.resume();
+        }
+      } catch (e) {}
+
+      playSound("start"); // 게임 시작 효과음!
+      startScreen.classList.add("hidden");
+      resultScreen.classList.add("hidden");
+    }
+
+    function endGame() {
+      isPlaying = false;
+      playSound("end"); // 게임 종료 팡파레!
+      const best = getBestScore();
+      let isNew = false;
+      if (score > best) {
+        saveBestScore(score);
+        isNew = true;
+      }
+      const displayBest = isNew ? score : best;
+
+      finalScoreText.textContent = `끝! 내 점수: ${score}`;
+      bestScoreText.textContent = `최고 점수: ${displayBest}`;
+      if (isNew) {
+        newRecordBadge.classList.remove("hidden");
+      } else {
+        newRecordBadge.classList.add("hidden");
+      }
+      resultScreen.classList.remove("hidden");
+    }
+
+    startBtn.addEventListener("click", startGame);
+    restartBtn.addEventListener("click", startGame);
+
+    // ==========================================
+    // MediaPipe FaceMesh 설정 (입/혀바닥 위치 추적)
+    // ==========================================
+    const faceMesh = new FaceMesh({
+      locateFile: (file) =>
+        `https://cdn.jsdelivr.net/npm/@mediapipe/face_mesh@0.4.1633559619/${file}`
+    });
+
+    faceMesh.setOptions({
+      maxNumFaces: 1,
+      refineLandmarks: true,
+      minDetectionConfidence: 0.4,
+      minTrackingConfidence: 0.4
+    });
+
+    faceMesh.onResults((results) => {
+      if (results.multiFaceLandmarks && results.multiFaceLandmarks.length > 0) {
+        const landmarks = results.multiFaceLandmarks[0];
+        // 13번: 윗입술 안쪽, 14번: 아랫입술 안쪽 -> 두 점의 가운데가 입(혀바닥) 위치
+        const upper = landmarks[13];
+        const lower = landmarks[14];
+        const midX = (upper.x + lower.x) / 2;
+        const midY = (upper.y + lower.y) / 2;
+
+        // 화면이 좌우반전이므로 x좌표도 (1 - x)로 뒤집어 줌
+        mouthPos = {
+          x: (1 - midX) * canvas.width,
+          y: midY * canvas.height
+        };
+      } else {
+        mouthPos = null;
+      }
+    });
+
+    // ==========================================
+    // 매 프레임 화면 그리기 & 게임 진행 루프
+    // ==========================================
+    function render(now) {
+      const dt = lastFrameTime ? Math.min((now - lastFrameTime) / 1000, 0.1) : 0;
+      lastFrameTime = now;
+
+      // 1. 웹캠 영상을 거울처럼 좌우반전해서 그리기
+      ctx.save();
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      ctx.translate(canvas.width, 0);
+      ctx.scale(-1, 1);
+      if (video.readyState >= 2) {
+        ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+      }
+      ctx.restore();
+
+      // 2. 게임 중일 때 시간 및 아이템 업데이트
+      if (isPlaying) {
+        const elapsed = (now - gameStartTime) / 1000;
+        timeLeft = Math.max(0, GAME_TIME - elapsed);
+
+        // 시간이 다 되면 게임 종료
+        if (timeLeft <= 0) {
+          endGame();
+        } else {
+          // 마지막 5초 동안 매초 '띡!' 카운트다운 효과음
+          const ceilSec = Math.ceil(timeLeft);
+          if (ceilSec <= 5 && ceilSec > 0 && ceilSec !== lastTickSec) {
+            lastTickSec = ceilSec;
+            playSound("tick");
+          }
+
+          // 0.8초마다 새 아이템 떨어뜨리기
+          if (now - lastSpawnTime >= SPAWN) {
+            spawnItem();
+            lastSpawnTime = now;
+          }
+
+          // 시간이 갈수록 떨어지는 속도 증가 (끝날 때쯤 처음의 1.8배)
+          const speedMult = 1 + 0.8 * (elapsed / GAME_TIME);
+          const currentSpeed = SPEED * speedMult;
+
+          // 아이템 이동 및 충돌 체크
+          for (let i = items.length - 1; i >= 0; i--) {
+            const item = items[i];
+            item.y += currentSpeed * dt;
+
+            // 입(혀바닥) 위치와 닿았는지 확인
+            if (mouthPos) {
+              const dx = item.x - mouthPos.x;
+              const dy = item.y - mouthPos.y;
+              const dist = Math.hypot(dx, dy);
+              if (dist <= HIT_DIST) {
+                if (item.isBad) {
+                  score -= 1;
+                  addEffect(item.x, item.y, "-1", "#ef4444");
+                  playSound("bad");
+                } else {
+                  score += 1;
+                  addEffect(item.x, item.y, "+1", "#facc15");
+                  playSound("good");
+                }
+                items.splice(i, 1);
+                continue;
+              }
+            }
+
+            // 화면 아래로 벗어난 아이템 제거
+            if (item.y > canvas.height + 40) {
+              items.splice(i, 1);
+            }
+          }
+        }
+      }
+
+      // 3. 떨어지는 아이템 그리기
+      ctx.font = "48px serif";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      for (const item of items) {
+        ctx.fillText(item.emoji, item.x, item.y);
+      }
+
+      // 4. 내 입(혀바닥)을 따라다니는 노란 점 그리기
+      if (mouthPos) {
+        ctx.beginPath();
+        ctx.arc(mouthPos.x, mouthPos.y, 14, 0, Math.PI * 2);
+        ctx.fillStyle = "rgba(250, 204, 21, 0.9)";
+        ctx.fill();
+        ctx.lineWidth = 3;
+        ctx.strokeStyle = "#ffffff";
+        ctx.stroke();
+      }
+
+      // 5. "+1", "-1" 글자 효과 그리기
+      for (let i = effects.length - 1; i >= 0; i--) {
+        const ef = effects[i];
+        ef.y -= 60 * dt;
+        ef.life -= 1.4 * dt;
+        if (ef.life <= 0) {
+          effects.splice(i, 1);
+          continue;
+        }
+        ctx.save();
+        ctx.globalAlpha = ef.life;
+        ctx.font = "bold 36px sans-serif";
+        ctx.fillStyle = ef.color;
+        ctx.strokeStyle = "#000000";
+        ctx.lineWidth = 4;
+        ctx.strokeText(ef.text, ef.x, ef.y);
+        ctx.fillText(ef.text, ef.x, ef.y);
+        ctx.restore();
+      }
+
+      // 6. 점수 / 남은 시간 화면 업데이트
+      scoreText.textContent = `점수 ${score}`;
+      timeText.textContent = `⏱ ${Math.ceil(timeLeft)}`;
+
+      requestAnimationFrame(render);
+    }
+
+    // ==========================================
+    // 웹캠 시작하기
+    // ==========================================
+    const camera = new Camera(video, {
+      onFrame: async () => {
+        await faceMesh.send({ image: video });
+      },
+      width: 640,
+      height: 480
+    });
+
+    camera
+      .start()
+      .then(() => {
+        requestAnimationFrame(render);
+      })
+      .catch(() => {
+        errorMsg.classList.remove("hidden");
+      });
+  </script>
+</body>
+</html>
