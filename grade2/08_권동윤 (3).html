@@ -1,0 +1,1165 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>⚾ 풀카운트</title>
+  <!-- MediaPipe Hands & Camera Utils CDN -->
+  <script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils/camera_utils.js" crossorigin="anonymous"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands/hands.js" crossorigin="anonymous"></script>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
+      background: #0d1b2a;
+      color: #f8fafc;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+    }
+    .screen {
+      display: none;
+      width: 100%;
+      max-width: 900px;
+      padding: 20px;
+      flex-direction: column;
+      align-items: center;
+      gap: 16px;
+    }
+    .screen.active { display: flex; }
+
+    /* Start Screen */
+    .title-card {
+      background: linear-gradient(145deg, #1b263b, #0d1b2a);
+      border: 2px solid #334155;
+      border-radius: 20px;
+      padding: 40px 32px;
+      text-align: center;
+      box-shadow: 0 20px 50px rgba(0,0,0,0.5);
+      width: 100%;
+      max-width: 520px;
+    }
+    .title-card h1 {
+      font-size: 2.8rem;
+      margin-bottom: 10px;
+      color: #fbbf24;
+      text-shadow: 0 4px 16px rgba(251,191,36,0.3);
+    }
+    .title-card p {
+      color: #cbd5e1;
+      margin-bottom: 28px;
+      line-height: 1.5;
+    }
+    .mode-btns {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+    .btn {
+      border: none;
+      border-radius: 12px;
+      padding: 14px 20px;
+      font-size: 1.1rem;
+      font-weight: 700;
+      cursor: pointer;
+      transition: transform 0.12s, opacity 0.12s, box-shadow 0.12s;
+    }
+    .btn:hover { transform: translateY(-2px); opacity: 0.95; }
+    .btn:active { transform: translateY(0); }
+    .btn-primary {
+      background: linear-gradient(135deg, #f59e0b, #d97706);
+      color: #0f172a;
+      box-shadow: 0 6px 18px rgba(245,158,11,0.35);
+    }
+    .btn-secondary {
+      background: linear-gradient(135deg, #3b82f6, #1d4ed8);
+      color: #fff;
+      box-shadow: 0 6px 18px rgba(59,130,246,0.35);
+    }
+    .btn-ghost {
+      background: #1e293b;
+      color: #e2e8f0;
+      border: 1px solid #475569;
+    }
+    .guide-box {
+      margin-top: 22px;
+      text-align: left;
+      background: rgba(15,23,42,0.7);
+      border-radius: 12px;
+      padding: 14px 16px;
+      font-size: 0.88rem;
+      color: #cbd5e1;
+      line-height: 1.6;
+    }
+
+    /* Scoreboard */
+    .scoreboard {
+      width: 100%;
+      background: #0f172a;
+      border: 2px solid #334155;
+      border-radius: 14px;
+      padding: 12px 18px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      box-shadow: 0 8px 24px rgba(0,0,0,0.4);
+    }
+    .sb-section {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+    }
+    .inning-badge {
+      background: #1e293b;
+      border: 1px solid #475569;
+      padding: 6px 12px;
+      border-radius: 8px;
+      font-weight: 800;
+      color: #fbbf24;
+      font-size: 1rem;
+    }
+    .score-box {
+      display: flex;
+      gap: 10px;
+      font-size: 1.1rem;
+      font-weight: 800;
+    }
+    .score-box span {
+      background: #1e293b;
+      padding: 6px 12px;
+      border-radius: 8px;
+    }
+    .bso {
+      display: flex;
+      gap: 12px;
+      font-size: 0.9rem;
+      font-weight: 700;
+    }
+    .bso-row {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+    }
+    .dot {
+      width: 12px;
+      height: 12px;
+      border-radius: 50%;
+      background: #334155;
+      display: inline-block;
+    }
+    .dot.ball.on { background: #22c55e; box-shadow: 0 0 8px #22c55e; }
+    .dot.strike.on { background: #eab308; box-shadow: 0 0 8px #eab308; }
+    .dot.out.on { background: #ef4444; box-shadow: 0 0 8px #ef4444; }
+
+    /* Diamond */
+    .diamond {
+      position: relative;
+      width: 48px;
+      height: 48px;
+    }
+    .base {
+      position: absolute;
+      width: 14px;
+      height: 14px;
+      background: #334155;
+      border: 1.5px solid #94a3b8;
+      transform: rotate(45deg);
+    }
+    .base.on {
+      background: #fbbf24;
+      border-color: #fef08a;
+      box-shadow: 0 0 8px #fbbf24;
+    }
+    .base.b2 { top: 4px; left: 17px; }
+    .base.b3 { top: 17px; left: 4px; }
+    .base.b1 { top: 17px; right: 4px; }
+
+    /* Field Canvas */
+    .field-wrap {
+      position: relative;
+      width: 100%;
+      max-width: 820px;
+      aspect-ratio: 16 / 9;
+      background: radial-gradient(circle at 50% 35%, #166534, #064e3b 65%, #022c22);
+      border: 3px solid #334155;
+      border-radius: 16px;
+      overflow: hidden;
+      box-shadow: 0 12px 32px rgba(0,0,0,0.5);
+    }
+    canvas {
+      width: 100%;
+      height: 100%;
+      display: block;
+      cursor: crosshair;
+    }
+    .status-banner {
+      position: absolute;
+      top: 16px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: rgba(15, 23, 42, 0.85);
+      border: 1px solid #475569;
+      padding: 8px 22px;
+      border-radius: 999px;
+      font-size: 1.1rem;
+      font-weight: 800;
+      color: #f8fafc;
+      pointer-events: none;
+      white-space: nowrap;
+      text-shadow: 0 2px 4px rgba(0,0,0,0.6);
+    }
+
+    /* Controls */
+    .controls {
+      width: 100%;
+      max-width: 820px;
+      background: #1e293b;
+      border: 2px solid #334155;
+      border-radius: 14px;
+      padding: 12px 16px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+    .pitch-types {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+    .pitch-btn {
+      background: #0f172a;
+      color: #e2e8f0;
+      border: 2px solid #475569;
+      border-radius: 10px;
+      padding: 8px 12px;
+      font-size: 0.9rem;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .pitch-btn.selected {
+      border-color: #fbbf24;
+      background: #422006;
+      color: #fde68a;
+    }
+    .action-btns {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      align-items: center;
+    }
+    .btn-pitch {
+      background: #ef4444;
+      color: #fff;
+      padding: 10px 18px;
+      font-size: 1rem;
+    }
+    .btn-swing {
+      background: #22c55e;
+      color: #052e16;
+      padding: 10px 18px;
+      font-size: 1rem;
+    }
+    .btn-cam {
+      background: #334155;
+      color: #f8fafc;
+      border: 1.5px solid #64748b;
+      padding: 10px 14px;
+      font-size: 0.9rem;
+    }
+    .btn-cam.active {
+      background: #0ea5e9;
+      color: #082f49;
+      border-color: #7dd3fc;
+      box-shadow: 0 0 12px rgba(14, 165, 233, 0.5);
+    }
+
+    /* Power / Timing Meter */
+    .meter-wrap {
+      display: none;
+      width: 100%;
+      max-width: 820px;
+      background: #0f172a;
+      border: 2px solid #475569;
+      border-radius: 12px;
+      padding: 10px 16px;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .meter-wrap.active { display: flex; }
+    .meter-label {
+      display: flex;
+      justify-content: space-between;
+      font-size: 0.9rem;
+      font-weight: 700;
+      color: #fde047;
+    }
+    .meter-bar {
+      position: relative;
+      height: 18px;
+      border-radius: 999px;
+      background: linear-gradient(90deg, #3b82f6 0%, #22c55e 30%, #facc15 47%, #ef4444 50%, #facc15 53%, #22c55e 70%, #3b82f6 100%);
+      overflow: hidden;
+      border: 1px solid #94a3b8;
+    }
+    .meter-cursor {
+      position: absolute;
+      top: 0;
+      bottom: 0;
+      width: 8px;
+      margin-left: -4px;
+      background: #ffffff;
+      box-shadow: 0 0 10px #fff;
+      left: 50%;
+    }
+
+    #webcamVideo {
+      display: none;
+    }
+
+    /* Game Over Modal */
+    .modal-overlay {
+      position: fixed;
+      inset: 0;
+      background: rgba(0,0,0,0.75);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      z-index: 50;
+    }
+    .modal-overlay.active { display: flex; }
+    .modal {
+      background: #1e293b;
+      border: 2px solid #475569;
+      border-radius: 18px;
+      padding: 32px;
+      text-align: center;
+      max-width: 400px;
+      width: 90%;
+    }
+    .modal h2 { font-size: 2rem; color: #fbbf24; margin-bottom: 10px; }
+    .modal p { font-size: 1.1rem; color: #e2e8f0; margin-bottom: 22px; }
+    .modal .btns { display: flex; gap: 10px; justify-content: center; }
+  </style>
+</head>
+<body>
+
+  <!-- Start Screen -->
+  <div id="startScreen" class="screen active">
+    <div class="title-card">
+      <h1>⚾ 풀카운트</h1>
+      <p>포심 · 체인지업 · 커브 · 너클볼<br>4가지 구종으로 승부하는 투타 대결 야구 게임</p>
+      <div class="mode-btns">
+        <button class="btn btn-primary" onclick="startGame('ai')">혼자 하기 (나: 투수 vs AI 타자)</button>
+        <button class="btn btn-secondary" onclick="startGame('batter')">혼자 하기 (나: 타자 vs AI 투수)</button>
+        <button class="btn btn-ghost" onclick="startGame('pvp')">2인용 대결 (P1: 투수 vs P2: 타자)</button>
+      </div>
+      <div class="guide-box">
+        <strong>조작 방법</strong><br>
+        • <strong>투수 (P1):</strong> 구종(<code>1~4</code>) 선택 → 스트라이크 존 <strong>클릭(또는 Space)</strong>으로 게이지 시작 → <strong>중앙(최고 구속)</strong>에 맞춰 다시 클릭!<br>
+        • <strong>손가락 조준 (선택):</strong> <strong>📷 손가락 조준 켜기</strong> → 검지 끝으로 조준하고 0.7초 유지하면 투구!<br>
+        • <strong>타자 (P2 / 1인 타자):</strong> 공이 들어오는 타이밍에 <code>Space</code> / <code>Enter</code> 또는 <strong>스윙!</strong> 버튼 클릭<br>
+        • <strong>규칙:</strong> 3이닝 경기 · 3스트라이크 삼진 · 4볼 볼넷 · 3아웃 이닝 종료
+      </div>
+    </div>
+  </div>
+
+  <!-- Game Screen -->
+  <div id="gameScreen" class="screen">
+    <div class="scoreboard">
+      <div class="sb-section">
+        <div id="inningLabel" class="inning-badge">1회</div>
+        <div class="score-box">
+          <span>투수팀 <strong id="pitcherScore">0</strong></span>
+          <span>타자팀 <strong id="batterScore">0</strong></span>
+        </div>
+      </div>
+
+      <div class="sb-section">
+        <div class="bso">
+          <div class="bso-row">B
+            <span class="dot ball" id="b1"></span>
+            <span class="dot ball" id="b2"></span>
+            <span class="dot ball" id="b3"></span>
+          </div>
+          <div class="bso-row">S
+            <span class="dot strike" id="s1"></span>
+            <span class="dot strike" id="s2"></span>
+          </div>
+          <div class="bso-row">O
+            <span class="dot out" id="o1"></span>
+            <span class="dot out" id="o2"></span>
+          </div>
+        </div>
+        <div class="diamond" title="주자 현황">
+          <div class="base b2" id="base2"></div>
+          <div class="base b3" id="base3"></div>
+          <div class="base b1" id="base1"></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="field-wrap">
+      <canvas id="gameCanvas" width="820" height="460"></canvas>
+      <div id="statusBanner" class="status-banner">구종을 고르고 스트라이크 존을 클릭하세요!</div>
+    </div>
+
+    <div id="meterWrap" class="meter-wrap">
+      <div class="meter-label">
+        <span>구속 타이밍 게이지 (중앙에 맞춰 클릭 / Space!)</span>
+        <span id="speedReadout">준비</span>
+      </div>
+      <div class="meter-bar">
+        <div id="meterCursor" class="meter-cursor"></div>
+      </div>
+    </div>
+
+    <div class="controls">
+      <div class="pitch-types" id="pitchTypesWrap">
+        <button class="pitch-btn selected" data-pitch="fourSeam" onclick="selectPitch('fourSeam')">1. 포심</button>
+        <button class="pitch-btn" data-pitch="changeup" onclick="selectPitch('changeup')">2. 체인지업</button>
+        <button class="pitch-btn" data-pitch="curve" onclick="selectPitch('curve')">3. 커브</button>
+        <button class="pitch-btn" data-pitch="knuckle" onclick="selectPitch('knuckle')">4. 너클볼</button>
+      </div>
+      <div class="action-btns">
+        <button class="btn btn-cam" id="camBtn" onclick="toggleHandAim()">📷 손가락 조준 켜기</button>
+        <button class="btn btn-pitch" id="pitchBtn" onclick="handlePitchAction()">투구!</button>
+        <button class="btn btn-swing" id="swingBtn" onclick="batterSwing()">스윙! (Space)</button>
+        <button class="btn btn-ghost" onclick="goHome()">처음으로</button>
+      </div>
+    </div>
+    <video id="webcamVideo" playsinline autoplay muted></video>
+  </div>
+
+  <!-- Game Over Modal -->
+  <div id="gameOverModal" class="modal-overlay">
+    <div class="modal">
+      <h2 id="endTitle">경기 종료!</h2>
+      <p id="endDesc"></p>
+      <div class="btns">
+        <button class="btn btn-primary" onclick="restartGame()">다시 하기</button>
+        <button class="btn btn-ghost" onclick="goHome()">처음으로</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const canvas = document.getElementById('gameCanvas');
+    const ctx = canvas.getContext('2d');
+
+    // Web Audio API Synthesizer
+    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+    let audioCtx = null;
+    function ensureAudio() {
+      if (!audioCtx) audioCtx = new AudioCtx();
+      if (audioCtx.state === 'suspended') audioCtx.resume();
+    }
+    function playTone(freq, type, duration, vol = 0.15, slideTo = null) {
+      ensureAudio();
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+      osc.type = type;
+      osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
+      if (slideTo) osc.frequency.exponentialRampToValueAtTime(slideTo, audioCtx.currentTime + duration);
+      gain.gain.setValueAtTime(vol, audioCtx.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + duration);
+      osc.connect(gain);
+      gain.connect(audioCtx.destination);
+      osc.start();
+      osc.stop(audioCtx.currentTime + duration);
+    }
+    const sfx = {
+      pitch: () => playTone(260, 'triangle', 0.14, 0.12, 110),
+      mitt: () => playTone(120, 'square', 0.08, 0.18, 55),
+      hit: () => {
+        playTone(520, 'triangle', 0.12, 0.22, 180);
+        setTimeout(() => playTone(880, 'sine', 0.15, 0.12), 40);
+      },
+      homerun: () => {
+        [523, 659, 784, 1046].forEach((f, i) =>
+          setTimeout(() => playTone(f, 'triangle', 0.25, 0.18), i * 110)
+        );
+      },
+      strikeout: () => {
+        playTone(180, 'sawtooth', 0.22, 0.14, 90);
+        setTimeout(() => playTone(130, 'sawtooth', 0.28, 0.14, 70), 180);
+      },
+      walk: () => {
+        playTone(440, 'sine', 0.18, 0.12);
+        setTimeout(() => playTone(554, 'sine', 0.22, 0.12), 140);
+      }
+    };
+
+    // Game State
+    const PITCH_INFO = {
+      fourSeam: { name: '포심', speed: 1.45, color: '#ef4444' },
+      changeup: { name: '체인지업', speed: 1.05, color: '#22c55e' },
+      curve:    { name: '커브', speed: 0.98, color: '#3b82f6' },
+      knuckle:  { name: '너클볼', speed: 0.78, color: '#a855f7' }
+    };
+
+    const ZONE = { x: 335, y: 155, w: 150, h: 175 };
+
+    let mode = 'ai';
+    let selectedPitch = 'fourSeam';
+    let targetX = ZONE.x + ZONE.w / 2;
+    let targetY = ZONE.y + ZONE.h / 2;
+
+    let balls = 0, strikes = 0, outs = 0;
+    let inning = 1;
+    let maxInnings = 3;
+    let bases = [false, false, false];
+    let batterRuns = 0;
+    let phase = 'ready'; // 'ready' | 'meter' | 'pitching' | 'result' | 'gameover'
+    let pitchProgress = 0;
+    let currentPitch = null;
+    let swung = false;
+    let swingTimer = 0;
+    let ballResult = null;
+    let resultTimer = 0;
+    let aiSwingAt = null;
+    let aiPitchTimer = 0;
+    let meterPos = 0.5;
+    let meterDir = 1;
+    let message = '구종을 고르고 스트라이크 존을 클릭하세요!';
+    let lastTime = 0;
+    let rafId = null;
+
+    // Hand Tracking (MediaPipe Hands) State
+    const webcamVideo = document.getElementById('webcamVideo');
+    let handAimEnabled = false;
+    let handsModel = null;
+    let cameraObj = null;
+    let fingerDetected = false;
+    let fingerX = targetX;
+    let fingerY = targetY;
+    let holdAnchorX = 0;
+    let holdAnchorY = 0;
+    let holdElapsed = 0;
+    const HOLD_RADIUS = 22;
+    const HOLD_DURATION = 0.7;
+
+    async function toggleHandAim() {
+      const btn = document.getElementById('camBtn');
+      if (handAimEnabled) {
+        handAimEnabled = false;
+        fingerDetected = false;
+        holdElapsed = 0;
+        if (cameraObj && typeof cameraObj.stop === 'function') {
+          try { await cameraObj.stop(); } catch (e) {}
+        }
+        if (webcamVideo.srcObject) {
+          webcamVideo.srcObject.getTracks().forEach(t => t.stop());
+          webcamVideo.srcObject = null;
+        }
+        btn.classList.remove('active');
+        btn.textContent = '📷 손가락 조준 켜기';
+        setMessage('손가락 조준이 꺼졌습니다. 마우스로 조준하세요.');
+        return;
+      }
+
+      if (typeof Hands === 'undefined' || typeof Camera === 'undefined') {
+        setMessage('MediaPipe 라이브러리를 불러오지 못했습니다. 네트워크를 확인하세요.');
+        return;
+      }
+
+      btn.textContent = '📷 카메라 연결 중...';
+      try {
+        if (!handsModel) {
+          handsModel = new Hands({
+            locateFile: (file) => `https://cdn.jsdelivr.net/npm/@mediapipe/hands/${file}`
+          });
+          handsModel.setOptions({
+            maxNumHands: 1,
+            modelComplexity: 1,
+            minDetectionConfidence: 0.4,
+            minTrackingConfidence: 0.4
+          });
+          handsModel.onResults(onHandResults);
+        }
+
+        cameraObj = new Camera(webcamVideo, {
+          onFrame: async () => {
+            if (handAimEnabled && handsModel) {
+              await handsModel.send({ image: webcamVideo });
+            }
+          },
+          width: 640,
+          height: 360
+        });
+
+        await cameraObj.start();
+        handAimEnabled = true;
+        holdElapsed = 0;
+        btn.classList.add('active');
+        btn.textContent = '📷 손가락 조준 끄기';
+        setMessage('검지 손가락을 움직여 조준하고 0.7초 유지하세요!');
+      } catch (err) {
+        console.error(err);
+        handAimEnabled = false;
+        btn.classList.remove('active');
+        btn.textContent = '📷 손가락 조준 켜기';
+        setMessage('카메라 권한을 허용해야 손가락 조준을 사용할 수 있어요.');
+      }
+    }
+
+    function onHandResults(results) {
+      if (!handAimEnabled) return;
+      if (results.multiHandLandmarks && results.multiHandLandmarks.length > 0) {
+        const tip = results.multiHandLandmarks[0][8];
+        const nx = (1 - tip.x) * canvas.width;
+        const ny = tip.y * canvas.height;
+        fingerX = Math.max(20, Math.min(canvas.width - 20, nx));
+        fingerY = Math.max(20, Math.min(canvas.height - 20, ny));
+        fingerDetected = true;
+
+        if (phase === 'ready') {
+          targetX = fingerX;
+          targetY = fingerY;
+        }
+      } else {
+        fingerDetected = false;
+        holdElapsed = 0;
+      }
+    }
+
+    function startGame(selectedMode) {
+      mode = selectedMode;
+      document.getElementById('startScreen').classList.remove('active');
+      document.getElementById('gameScreen').classList.add('active');
+      const isBatterOnly = mode === 'batter';
+      document.getElementById('pitchTypesWrap').style.display = isBatterOnly ? 'none' : 'flex';
+      document.getElementById('camBtn').style.display = isBatterOnly ? 'none' : 'inline-block';
+      document.getElementById('pitchBtn').style.display = isBatterOnly ? 'none' : 'inline-block';
+      document.getElementById('swingBtn').style.display = (mode === 'pvp' || isBatterOnly) ? 'inline-block' : 'none';
+      resetMatch();
+      if (!rafId) {
+        lastTime = performance.now();
+        rafId = requestAnimationFrame(loop);
+      }
+    }
+
+    function goHome() {
+      if (handAimEnabled) toggleHandAim();
+      document.getElementById('gameOverModal').classList.remove('active');
+      document.getElementById('gameScreen').classList.remove('active');
+      document.getElementById('startScreen').classList.add('active');
+    }
+
+    function restartGame() {
+      document.getElementById('gameOverModal').classList.remove('active');
+      resetMatch();
+    }
+
+    function resetMatch() {
+      balls = 0; strikes = 0; outs = 0;
+      inning = 1;
+      bases = [false, false, false];
+      batterRuns = 0; pitcherRuns = 0; strikeoutCount = 0;
+      phase = 'ready';
+      swung = false;
+      ballResult = null;
+      holdElapsed = 0;
+      aiPitchTimer = 0.9;
+      document.getElementById('meterWrap').classList.remove('active');
+      document.getElementById('speedReadout').textContent = '준비';
+      message = mode === 'batter'
+        ? 'AI 투수가 곧 공을 던집니다! 타이밍에 맞춰 스윙(Space)!'
+        : '구종을 고르고 스트라이크 존을 클릭하세요!';
+      updateUI();
+    }
+
+    function selectPitch(type) {
+      selectedPitch = type;
+      document.querySelectorAll('.pitch-btn').forEach(btn => {
+        btn.classList.toggle('selected', btn.dataset.pitch === type);
+      });
+    }
+
+    function setMessage(txt) {
+      message = txt;
+      document.getElementById('statusBanner').textContent = txt;
+    }
+
+    function updateUI() {
+      document.getElementById('inningLabel').textContent = `${inning}회`;
+      document.getElementById('pitcherScore').textContent = (mode === 'ai' || mode === 'batter') ? `${strikeoutCount}K` : pitcherRuns;
+      document.getElementById('batterScore').textContent = batterRuns;
+
+      for (let i = 1; i <= 3; i++) document.getElementById('b' + i).classList.toggle('on', balls >= i);
+      for (let i = 1; i <= 2; i++) document.getElementById('s' + i).classList.toggle('on', strikes >= i);
+      for (let i = 1; i <= 2; i++) document.getElementById('o' + i).classList.toggle('on', outs >= i);
+
+      for (let i = 0; i < 3; i++) {
+        document.getElementById('base' + (i + 1)).classList.toggle('on', bases[i]);
+      }
+      document.getElementById('statusBanner').textContent = message;
+    }
+
+    canvas.addEventListener('click', (e) => {
+      if (mode === 'batter') {
+        if (phase === 'pitching') batterSwing();
+        return;
+      }
+      if (phase === 'meter') {
+        releasePitchWithMeter();
+        return;
+      }
+      if (phase !== 'ready') return;
+      const rect = canvas.getBoundingClientRect();
+      const scaleX = canvas.width / rect.width;
+      const scaleY = canvas.height / rect.height;
+      targetX = (e.clientX - rect.left) * scaleX;
+      targetY = (e.clientY - rect.top) * scaleY;
+      startPitchMeter();
+    });
+
+    canvas.addEventListener('mousemove', (e) => {
+      if (phase !== 'ready' || handAimEnabled || mode === 'batter') return;
+      const rect = canvas.getBoundingClientRect();
+      const scaleX = canvas.width / rect.width;
+      const scaleY = canvas.height / rect.height;
+      targetX = (e.clientX - rect.left) * scaleX;
+      targetY = (e.clientY - rect.top) * scaleY;
+    });
+
+    window.addEventListener('keydown', (e) => {
+      if (!document.getElementById('gameScreen').classList.contains('active')) return;
+      if (mode !== 'batter') {
+        if (e.key === '1') selectPitch('fourSeam');
+        if (e.key === '2') selectPitch('changeup');
+        if (e.key === '3') selectPitch('curve');
+        if (e.key === '4') selectPitch('knuckle');
+      }
+      if (e.code === 'Space' || e.code === 'Enter') {
+        e.preventDefault();
+        if (mode === 'batter') {
+          if (phase === 'pitching') batterSwing();
+        } else if (phase === 'ready') {
+          startPitchMeter();
+        } else if (phase === 'meter') {
+          releasePitchWithMeter();
+        } else if (phase === 'pitching' && mode === 'pvp') {
+          batterSwing();
+        }
+      }
+    });
+
+    function handlePitchAction() {
+      if (phase === 'ready') startPitchMeter();
+      else if (phase === 'meter') releasePitchWithMeter();
+    }
+
+    function startPitchMeter() {
+      if (phase !== 'ready' || mode === 'batter') return;
+      phase = 'meter';
+      meterPos = 0.0;
+      meterDir = 1;
+      document.getElementById('meterWrap').classList.add('active');
+      document.getElementById('speedReadout').textContent = '측정 중...';
+      setMessage('게이지 중앙에 맞춰 다시 클릭 / Space!');
+    }
+
+    function releasePitchWithMeter() {
+      if (phase !== 'meter') return;
+      const accuracy = 1 - Math.abs(meterPos - 0.5) * 2; // 0 (edge) ~ 1 (center)
+      const speedMult = 0.72 + accuracy * 0.43; // 0.72x ~ 1.15x
+      const kmh = Math.round((PITCH_INFO[selectedPitch].speed * 92 + 12) * speedMult);
+      document.getElementById('speedReadout').textContent = `${kmh} km/h`;
+      throwPitch(speedMult, kmh);
+    }
+
+    function aiThrowPitch() {
+      const types = ['fourSeam', 'changeup', 'curve', 'knuckle'];
+      const chosen = types[Math.floor(Math.random() * types.length)];
+      selectedPitch = chosen;
+      const isStrike = Math.random() < 0.72;
+      targetX = isStrike
+        ? ZONE.x + 20 + Math.random() * (ZONE.w - 40)
+        : (Math.random() < 0.5 ? ZONE.x - 35 : ZONE.x + ZONE.w + 35);
+      targetY = isStrike
+        ? ZONE.y + 20 + Math.random() * (ZONE.h - 40)
+        : ZONE.y + Math.random() * ZONE.h;
+      const speedMult = 0.85 + Math.random() * 0.28;
+      const kmh = Math.round((PITCH_INFO[chosen].speed * 92 + 12) * speedMult);
+      throwPitch(speedMult, kmh);
+    }
+
+    function throwPitch(speedMult = 1.0, kmh = null) {
+      if (phase !== 'ready' && phase !== 'meter' && mode !== 'batter') return;
+      ensureAudio();
+      sfx.pitch();
+      phase = 'pitching';
+      pitchProgress = 0;
+      holdElapsed = 0;
+      swung = false;
+      swingTimer = 0;
+      ballResult = null;
+      document.getElementById('meterWrap').classList.remove('active');
+      currentPitch = {
+        type: selectedPitch,
+        speedMult,
+        kmh,
+        startX: 410,
+        startY: 130,
+        tx: targetX,
+        ty: targetY,
+        knuckleSeed: Math.random() * 100
+      };
+
+      aiSwingAt = null;
+      if (mode === 'ai') {
+        const isStrike = isInsideZone(targetX, targetY);
+        const swingChance = isStrike ? 0.72 : 0.28;
+        if (Math.random() < swingChance) {
+          const offset = (Math.random() - 0.5) * 0.14;
+          aiSwingAt = 0.91 + offset;
+        }
+      }
+
+      const speedTxt = kmh ? ` (${kmh} km/h)` : '';
+      setMessage(`${PITCH_INFO[selectedPitch].name}${speedTxt} 투구!`);
+    }
+
+    function isInsideZone(x, y) {
+      return x >= ZONE.x && x <= ZONE.x + ZONE.w && y >= ZONE.y && y <= ZONE.y + ZONE.h;
+    }
+
+    function batterSwing() {
+      if (phase !== 'pitching' || swung) return;
+      swung = true;
+      swingTimer = 0.25;
+
+      const diff = Math.abs(pitchProgress - 0.92);
+      const inStrikeArea = isInsideZone(currentPitch.tx, currentPitch.ty) ||
+        (currentPitch.tx > ZONE.x - 35 && currentPitch.tx < ZONE.x + ZONE.w + 35 &&
+         currentPitch.ty > ZONE.y - 35 && currentPitch.ty < ZONE.y + ZONE.h + 35);
+
+      if (diff <= 0.11 && inStrikeArea) {
+        let power = Math.random();
+        if (diff <= 0.045) power += 0.35;
+        if (power > 1.02) {
+          sfx.homerun();
+          resolveAtBat('homerun', '홈런!! 담장을 넘겼습니다!!');
+        } else if (power > 0.72) {
+          sfx.hit();
+          resolveAtBat('double', '2루타! 장타가 터졌습니다!');
+        } else if (power > 0.38) {
+          sfx.hit();
+          resolveAtBat('single', '안타! 깔끔한 적시타!');
+        } else if (power > 0.18) {
+          sfx.hit();
+          resolveAtBat('foul', '파울!');
+        } else {
+          sfx.hit();
+          resolveAtBat('out', '뜬공 아웃!');
+        }
+      } else {
+        sfx.mitt();
+        setMessage('헛스윙!');
+      }
+    }
+
+    function advanceRunners(numBases) {
+      let runs = 0;
+      for (let step = 0; step < numBases; step++) {
+        if (bases[2]) runs++;
+        bases[2] = bases[1];
+        bases[1] = bases[0];
+        bases[0] = (step === 0);
+      }
+      batterRuns += runs;
+    }
+
+    function resolveAtBat(outcome, text) {
+      phase = 'result';
+      resultTimer = 1.25;
+      ballResult = outcome;
+      setMessage(text);
+
+      if (outcome === 'foul') {
+        if (strikes < 2) strikes++;
+      } else if (outcome === 'strike') {
+        strikes++;
+        if (strikes >= 3) {
+          sfx.strikeout();
+          strikeoutCount++;
+          recordOut('삼진 아웃!!');
+        }
+      } else if (outcome === 'ball') {
+        balls++;
+        if (balls >= 4) {
+          sfx.walk();
+          setMessage('볼넷! 주자 진루!');
+          advanceRunners(1);
+          resetCount();
+        }
+      } else if (outcome === 'out') {
+        recordOut(text);
+      } else if (outcome === 'single') {
+        advanceRunners(1);
+        resetCount();
+      } else if (outcome === 'double') {
+        advanceRunners(2);
+        resetCount();
+      } else if (outcome === 'homerun') {
+        let runs = 1 + bases.filter(Boolean).length;
+        batterRuns += runs;
+        bases = [false, false, false];
+        resetCount();
+      }
+      updateUI();
+    }
+
+    function resetCount() {
+      balls = 0;
+      strikes = 0;
+    }
+
+    function recordOut(msg) {
+      setMessage(msg);
+      outs++;
+      resetCount();
+      if (outs >= 3) {
+        outs = 0;
+        bases = [false, false, false];
+        inning++;
+        if (inning > maxInnings) {
+          endGame();
+        } else {
+          setMessage(`${msg} / ${inning}회 시작!`);
+        }
+      }
+    }
+
+    function endGame() {
+      phase = 'gameover';
+      const title = document.getElementById('endTitle');
+      const desc = document.getElementById('endDesc');
+      if (mode === 'ai') {
+        title.textContent = '3이닝 투구 종료!';
+        desc.textContent = `탈삼진 ${strikeoutCount}개 · 실점 ${batterRuns}점`;
+      } else if (mode === 'batter') {
+        title.textContent = '3이닝 타격 종료!';
+        desc.textContent = `최종 득점 ${batterRuns}점 · 삼진 ${strikeoutCount}회`;
+      } else {
+        title.textContent = '경기 종료!';
+        desc.textContent = `타자팀 최종 득점: ${batterRuns}점 (탈삼진 ${strikeoutCount}개)`;
+      }
+      document.getElementById('gameOverModal').classList.add('active');
+    }
+
+    function getBallPos(t) {
+      const p = currentPitch;
+      let bx = p.startX + (p.tx - p.startX) * t;
+      let by = p.startY + (p.ty - p.startY) * t;
+
+      if (p.type === 'changeup') {
+        by += Math.pow(t, 3) * 32;
+      } else if (p.type === 'curve') {
+        bx += Math.sin(t * Math.PI) * 52;
+        by += Math.pow(t, 2.2) * 36;
+      } else if (p.type === 'knuckle') {
+        bx += Math.sin(t * 14 + p.knuckleSeed) * 16;
+        by += Math.cos(t * 11 + p.knuckleSeed) * 12;
+      }
+      return { x: bx, y: by };
+    }
+
+    function update(dt) {
+      if (swingTimer > 0) swingTimer = Math.max(0, swingTimer - dt);
+
+      // 혼자 하기 (타자 모드): AI 투수가 일정 시간 뒤 자동 투구
+      if (mode === 'batter' && phase === 'ready') {
+        aiPitchTimer -= dt;
+        if (aiPitchTimer <= 0) {
+          aiThrowPitch();
+        }
+      }
+
+      // 투구 구속 타이밍 게이지 이동
+      if (phase === 'meter') {
+        meterPos += meterDir * dt * 1.45;
+        if (meterPos >= 1) { meterPos = 1; meterDir = -1; }
+        if (meterPos <= 0) { meterPos = 0; meterDir = 1; }
+        document.getElementById('meterCursor').style.left = `${meterPos * 100}%`;
+      }
+
+      // 손가락 조준 홀드(0.7초 유지 시 자동 투구) 체크
+      if (phase === 'ready' && handAimEnabled && fingerDetected && mode !== 'batter') {
+        const dist = Math.hypot(fingerX - holdAnchorX, fingerY - holdAnchorY);
+        if (dist <= HOLD_RADIUS) {
+          holdElapsed += dt;
+          if (holdElapsed >= HOLD_DURATION) {
+            holdElapsed = 0;
+            throwPitch(1.0, Math.round(PITCH_INFO[selectedPitch].speed * 92 + 12));
+          }
+        } else {
+          holdAnchorX = fingerX;
+          holdAnchorY = fingerY;
+          holdElapsed = 0;
+        }
+      } else {
+        holdElapsed = 0;
+      }
+
+      if (phase === 'pitching') {
+        let speed = PITCH_INFO[currentPitch.type].speed * (currentPitch.speedMult || 1.0);
+        if (currentPitch.type === 'changeup' && pitchProgress > 0.55) {
+          speed *= 0.62;
+        }
+        pitchProgress += dt * speed;
+
+        if (mode === 'ai' && aiSwingAt !== null && !swung && pitchProgress >= aiSwingAt) {
+          batterSwing();
+        }
+
+        if (phase === 'pitching' && pitchProgress >= 1) {
+          const strike = isInsideZone(currentPitch.tx, currentPitch.ty);
+          if (swung || strike) {
+            sfx.mitt();
+            resolveAtBat('strike', swung ? '헛스윙 삼진!' : '스트라이크!');
+            if (swung && strikes < 3) setMessage('헛스윙 스트라이크!');
+          } else {
+            sfx.mitt();
+            resolveAtBat('ball', '볼!');
+          }
+        }
+      } else if (phase === 'result') {
+        resultTimer -= dt;
+        if (resultTimer <= 0) {
+          phase = 'ready';
+          ballResult = null;
+          aiPitchTimer = 0.85;
+          setMessage(mode === 'batter'
+            ? 'AI 투수가 곧 공을 던집니다! 타이밍에 맞춰 스윙(Space)!'
+            : '구종을 고르고 스트라이크 존을 클릭하세요!');
+        }
+      }
+    }
+
+    function draw() {
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+      // 웹캠 영상 반투명 배경 (좌우 반전)
+      if (handAimEnabled && webcamVideo.readyState >= 2) {
+        ctx.save();
+        ctx.globalAlpha = 0.28;
+        ctx.translate(canvas.width, 0);
+        ctx.scale(-1, 1);
+        ctx.drawImage(webcamVideo, 0, 0, canvas.width, canvas.height);
+        ctx.restore();
+      }
+
+      // Mound
+      ctx.fillStyle = '#78350f';
+      ctx.beginPath();
+      ctx.ellipse(410, 145, 70, 22, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Home plate
+      ctx.fillStyle = '#f8fafc';
+      ctx.beginPath();
+      ctx.moveTo(370, 390);
+      ctx.lineTo(450, 390);
+      ctx.lineTo(450, 412);
+      ctx.lineTo(410, 430);
+      ctx.lineTo(370, 412);
+      ctx.closePath();
+      ctx.fill();
+
+      // Strike zone
+      ctx.strokeStyle = 'rgba(255,255,255,0.65)';
+      ctx.lineWidth = 3;
+      ctx.strokeRect(ZONE.x, ZONE.y, ZONE.w, ZONE.h);
+
+      // Inner grid lines
+      ctx.strokeStyle = 'rgba(255,255,255,0.22)';
+      ctx.lineWidth = 1.5;
+      for (let i = 1; i < 3; i++) {
+        ctx.beginPath();
+        ctx.moveTo(ZONE.x + (ZONE.w / 3) * i, ZONE.y);
+        ctx.lineTo(ZONE.x + (ZONE.w / 3) * i, ZONE.y + ZONE.h);
+        ctx.stroke();
+
+        ctx.beginPath();
+        ctx.moveTo(ZONE.x, ZONE.y + (ZONE.h / 3) * i);
+        ctx.lineTo(ZONE.x + ZONE.w, ZONE.y + (ZONE.h / 3) * i);
+        ctx.stroke();
+      }
+
+      // Batter silhouette
+      ctx.save();
+      ctx.translate(565, 290);
+      if (swingTimer > 0) ctx.rotate(-0.65);
+      ctx.fillStyle = 'rgba(15,23,42,0.75)';
+      ctx.fillRect(-12, -20, 24, 110);
+      ctx.beginPath();
+      ctx.arc(0, -36, 18, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = '#d97706';
+      ctx.lineWidth = 8;
+      ctx.beginPath();
+      ctx.moveTo(-6, 10);
+      ctx.lineTo(-48, -55);
+      ctx.stroke();
+      ctx.restore();
+
+      // Aim reticle
+      if (phase === 'ready' && mode !== 'batter') {
+        const col = PITCH_INFO[selectedPitch].color;
+        ctx.strokeStyle = col;
+        ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        ctx.arc(targetX, targetY, 16, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.moveTo(targetX - 22, targetY);
+        ctx.lineTo(targetX + 22, targetY);
+        ctx.moveTo(targetX, targetY - 22);
+        ctx.lineTo(targetX, targetY + 22);
+        ctx.stroke();
+
+        // 손가락 홀드 원형 게이지 (0.7초)
+        if (handAimEnabled && fingerDetected && holdElapsed > 0) {
+          const ratio = Math.min(1, holdElapsed / HOLD_DURATION);
+          ctx.save();
+          ctx.strokeStyle = '#fde047';
+          ctx.lineWidth = 5;
+          ctx.beginPath();
+          ctx.arc(targetX, targetY, 26, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * ratio);
+          ctx.stroke();
+          ctx.restore();
+        }
+      }
+
+      // Ball in flight
+      if (phase === 'pitching' && currentPitch) {
+        const pos = getBallPos(Math.min(pitchProgress, 1));
+        const r = 6 + pitchProgress * 12;
+        ctx.fillStyle = '#fff';
+        ctx.beginPath();
+        ctx.arc(pos.x, pos.y, r, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = '#ef4444';
+        ctx.lineWidth = 2;
+        ctx.stroke();
+      }
+    }
+
+    function loop(now) {
+      const dt = Math.min(0.05, (now - lastTime) / 1000);
+      lastTime = now;
+      update(dt);
+      draw();
+      rafId = requestAnimationFrame(loop);
+    }
+  </script>
+</body>
+</html>
