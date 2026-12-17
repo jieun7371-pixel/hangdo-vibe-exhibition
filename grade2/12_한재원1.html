@@ -1,0 +1,352 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>그림 그리기</title>
+  <!-- 요청하신 MediaPipe 스크립트 두 개 -->
+  <script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils@0.3.1675466862/camera_utils.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands@0.4.1675469240/hands.js"></script>
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      padding: 20px;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      background-color: #0f172a;
+      color: #f8fafc;
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    }
+
+    h1 {
+      margin: 0 0 12px 0;
+      font-size: 2rem;
+      color: #facc15;
+    }
+
+    /* 상단 조작 방법 안내 상자 */
+    .guide-box {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 10px 18px;
+      margin-bottom: 16px;
+      padding: 12px 20px;
+      max-width: 640px;
+      width: 100%;
+      background-color: #1e293b;
+      border: 1px solid #334155;
+      border-radius: 12px;
+      font-size: 0.95rem;
+      color: #e2e8f0;
+    }
+
+    .guide-item {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .guide-badge {
+      background-color: #334155;
+      color: #facc15;
+      padding: 2px 8px;
+      border-radius: 9999px;
+      font-size: 0.85rem;
+      font-weight: bold;
+    }
+
+    /* 캔버스와 시작 버튼을 감싸는 상자 */
+    .canvas-container {
+      position: relative;
+      width: 640px;
+      max-width: 100%;
+      border-radius: 16px;
+      overflow: hidden;
+      border: 3px solid #334155;
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
+      background-color: #000;
+    }
+
+    canvas {
+      display: block;
+      width: 100%;
+      height: auto;
+    }
+
+    /* 원본 비디오는 캔버스에 대신 그릴 것이므로 화면에서는 숨김 */
+    video {
+      display: none;
+    }
+
+    /* 처음에 화면 위에 띄울 시작하기 덮개 */
+    .start-overlay {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      background: rgba(15, 23, 42, 0.85);
+      gap: 14px;
+      z-index: 10;
+    }
+
+    .start-overlay.hidden {
+      display: none;
+    }
+
+    .start-button {
+      padding: 14px 36px;
+      font-size: 1.2rem;
+      font-weight: bold;
+      color: #0f172a;
+      background-color: #facc15;
+      border: none;
+      border-radius: 9999px;
+      cursor: pointer;
+      box-shadow: 0 6px 20px rgba(250, 204, 21, 0.4);
+      transition: transform 0.15s ease, background-color 0.15s ease;
+    }
+
+    .start-button:hover {
+      background-color: #fde047;
+      transform: scale(1.05);
+    }
+
+    .start-button:disabled {
+      opacity: 0.7;
+      cursor: wait;
+      transform: none;
+    }
+
+    /* 하단 상태 및 에러 메시지 */
+    #status {
+      margin-top: 14px;
+      font-size: 1rem;
+      color: #cbd5e1;
+      text-align: center;
+      min-height: 24px;
+    }
+
+    #status.error {
+      color: #f87171;
+      font-weight: bold;
+    }
+  </style>
+</head>
+<body>
+  <h1>그림 그리기</h1>
+
+  <!-- 상단 조작 방법 안내 -->
+  <div class="guide-box">
+    <div class="guide-item">
+      <span class="guide-badge">천천히 움직이기</span>
+      <span>노란 선 그리기</span>
+    </div>
+    <div class="guide-item">
+      <span class="guide-badge">빠르게 움직이기</span>
+      <span>마지막 선 하나씩 지우기</span>
+    </div>
+    <div class="guide-item">
+      <span class="guide-badge">화면 밖으로 빼기</span>
+      <span>선 모두 지우기</span>
+    </div>
+  </div>
+
+  <div class="canvas-container">
+    <!-- 숨겨진 웹캠 비디오 요소 -->
+    <video id="webcam" playsinline></video>
+    <!-- 가로 640, 세로 480 크기의 캔버스 -->
+    <canvas id="output" width="640" height="480"></canvas>
+
+    <!-- 시작 버튼을 누르기 전까지 보여줄 화면 -->
+    <div id="startOverlay" class="start-overlay">
+      <button id="startButton" class="start-button">시작하기</button>
+    </div>
+  </div>
+
+  <!-- 상태나 에러 메시지를 보여줄 공간 -->
+  <div id="status">시작하기 버튼을 눌러주세요!</div>
+
+  <script>
+    // HTML에서 필요한 요소들 가져오기
+    const videoElement = document.getElementById('webcam');
+    const canvasElement = document.getElementById('output');
+    const canvasCtx = canvasElement.getContext('2d');
+    const statusElement = document.getElementById('status');
+    const startOverlay = document.getElementById('startOverlay');
+    const startButton = document.getElementById('startButton');
+
+    // 그려진 노란 선의 좌표들을 저장하는 배열
+    let trail = [];
+
+    // 노란 점이 순간이동하지 않고 부드럽게 따라가게 만드는 변수들
+    let smoothX = null;
+    let smoothY = null;
+    const SMOOTHING = 0.35; // 0~1 사이 (작을수록 더 부드럽고 천천히 따라옴)
+
+    // 실제 손가락의 이전 프레임 위치 (빠른 움직임 감지용)
+    let prevRawX = null;
+    let prevRawY = null;
+    const FAST_MOVE_DISTANCE = 20; // 이 거리 이상 빠르게 움직이면 선을 하나씩 지움
+
+    // MediaPipe Hands가 손 분석을 끝낼 때마다 실행되는 함수
+    function onResults(results) {
+      // 1. 캔버스를 깨끗하게 지우기
+      canvasCtx.clearRect(0, 0, canvasElement.width, canvasElement.height);
+
+      // 2. 카메라 영상을 거울처럼 좌우 반전해서 캔버스에 그리기
+      canvasCtx.save();
+      canvasCtx.scale(-1, 1);
+      canvasCtx.translate(-canvasElement.width, 0);
+      canvasCtx.drawImage(results.image, 0, 0, canvasElement.width, canvasElement.height);
+      canvasCtx.restore();
+
+      // 3. 손이 감지되었는지 확인
+      if (results.multiHandLandmarks && results.multiHandLandmarks.length > 0) {
+        const landmarks = results.multiHandLandmarks[0];
+        // 검지 손가락 끝은 8번 랜드마크
+        const indexTip = landmarks[8];
+
+        // 화면이 좌우 반전되었으므로 x좌표를 (1 - x)로 계산
+        const rawX = (1 - indexTip.x) * canvasElement.width;
+        const rawY = indexTip.y * canvasElement.height;
+
+        // 손가락이 화면 밖으로 나갔는지 확인
+        if (rawX < 0 || rawX > canvasElement.width || rawY < 0 || rawY > canvasElement.height) {
+          trail = [];
+          smoothX = null;
+          smoothY = null;
+          prevRawX = null;
+          prevRawY = null;
+          statusElement.textContent = '화면 밖으로 나가서 선을 모두 지웠어요!';
+          return;
+        }
+
+        // 부드러운 좌표 계산 (처음 잡혔을 때는 바로 현재 위치로 설정)
+        if (smoothX === null || smoothY === null) {
+          smoothX = rawX;
+          smoothY = rawY;
+        } else {
+          smoothX += (rawX - smoothX) * SMOOTHING;
+          smoothY += (rawY - smoothY) * SMOOTHING;
+        }
+
+        // 이전 프레임의 실제 손가락 위치와 비교해 빠르게 움직였는지 계산
+        let isMovingFast = false;
+        if (prevRawX !== null && prevRawY !== null) {
+          const dx = rawX - prevRawX;
+          const dy = rawY - prevRawY;
+          const distance = Math.hypot(dx, dy);
+
+          if (distance > FAST_MOVE_DISTANCE) {
+            isMovingFast = true;
+          }
+        }
+
+        prevRawX = rawX;
+        prevRawY = rawY;
+
+        if (isMovingFast) {
+          // 빠르게 움직이면 마지막에 그린 선 조각을 하나씩 지우기
+          if (trail.length > 0) {
+            trail.pop();
+            statusElement.textContent = '빠르게 움직여서 선을 하나 지웠어요!';
+          }
+        } else {
+          // 천천히 움직이면 현재 위치를 배열에 계속 추가 (지워지지 않고 유지됨)
+          trail.push({ x: smoothX, y: smoothY });
+          statusElement.textContent = '천천히 움직여 노란 선을 그려보세요!';
+        }
+
+        // 4. 저장된 노란 선 그리기
+        if (trail.length > 1) {
+          canvasCtx.beginPath();
+          canvasCtx.moveTo(trail[0].x, trail[0].y);
+          for (let i = 1; i < trail.length; i++) {
+            canvasCtx.lineTo(trail[i].x, trail[i].y);
+          }
+          canvasCtx.strokeStyle = '#facc15';
+          canvasCtx.lineWidth = 8;
+          canvasCtx.lineCap = 'round';
+          canvasCtx.lineJoin = 'round';
+          canvasCtx.stroke();
+        }
+
+        // 5. 검지 손가락 끝에 노란 점 그리기
+        canvasCtx.beginPath();
+        canvasCtx.arc(smoothX, smoothY, 10, 0, Math.PI * 2);
+        canvasCtx.fillStyle = '#fde047';
+        canvasCtx.fill();
+        canvasCtx.lineWidth = 3;
+        canvasCtx.strokeStyle = '#0f172a';
+        canvasCtx.stroke();
+      } else {
+        // 손이 카메라에서 사라지면 선을 모두 지우고 상태 초기화
+        if (trail.length > 0) {
+          trail = [];
+        }
+        smoothX = null;
+        smoothY = null;
+        prevRawX = null;
+        prevRawY = null;
+        statusElement.textContent = '카메라에 손을 보여주세요!';
+      }
+    }
+
+    // MediaPipe Hands 설정 (요청하신 조건 그대로 적용)
+    const hands = new Hands({
+      locateFile: (file) => `https://cdn.jsdelivr.net/npm/@mediapipe/hands@0.4.1675469240/${file}`
+    });
+
+    hands.setOptions({
+      maxNumHands: 1,
+      modelComplexity: 0,
+      minDetectionConfidence: 0.7,
+      minTrackingConfidence: 0.7
+    });
+
+    hands.onResults(onResults);
+
+    // 웹캠 카메라 설정
+    const camera = new Camera(videoElement, {
+      onFrame: async () => {
+        // 매 프레임마다 현재 비디오 화면을 Hands에 보내서 분석하기
+        await hands.send({ image: videoElement });
+      },
+      width: 640,
+      height: 480
+    });
+
+    // 시작하기 버튼을 눌렀을 때만 카메라 켜기
+    startButton.addEventListener('click', () => {
+      startButton.disabled = true;
+      startButton.textContent = '카메라 켜는 중...';
+      statusElement.textContent = '카메라를 준비하고 있어요...';
+      statusElement.classList.remove('error');
+
+      camera.start()
+        .then(() => {
+          // 카메라가 켜지면 시작 덮개를 숨기기
+          startOverlay.classList.add('hidden');
+          statusElement.textContent = '카메라에 손을 보여주세요!';
+        })
+        .catch((err) => {
+          console.error('카메라 에러:', err);
+          startButton.disabled = false;
+          startButton.textContent = '다시 시도';
+          statusElement.textContent = '카메라를 켤 수 없어요. 주소창의 자물쇠에서 카메라를 허용해 주세요';
+          statusElement.classList.add('error');
+        });
+    });
+  </script>
+</body>
+</html>
