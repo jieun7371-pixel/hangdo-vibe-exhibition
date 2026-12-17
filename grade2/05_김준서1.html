@@ -1,0 +1,711 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <!-- 모바일 등 다양한 화면 크기에 맞게 보여주는 설정 -->
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>손가락 끝 벽돌깨기 게임</title>
+  <!-- 요청하신 MediaPipe 카메라 및 손 인식 스크립트 불러오기 -->
+  <script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils@0.3.1675466862/camera_utils.js" crossorigin="anonymous"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands@0.4.1675469240/hands.js" crossorigin="anonymous"></script>
+  <style>
+    /* 화면 전체를 깔끔하게 꾸미는 스타일 */
+    body {
+      margin: 0;
+      padding: 20px;
+      background-color: #1a1a2e;
+      color: #ffffff;
+      font-family: 'Malgun Gothic', sans-serif;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      min-height: 100vh;
+      box-sizing: border-box;
+    }
+
+    h1 {
+      font-size: 1.5rem;
+      margin-bottom: 10px;
+      text-align: center;
+    }
+
+    p {
+      font-size: 0.95rem;
+      color: #cbd5e1;
+      margin-top: 0;
+      margin-bottom: 20px;
+      text-align: center;
+    }
+
+    /* 캔버스를 감싸는 상자 (그림자와 둥근 모서리 추가) */
+    .canvas-container {
+      position: relative;
+      max-width: 100%;
+      border-radius: 16px;
+      overflow: hidden;
+      box-shadow: 0 10px 25px rgba(0, 0, 0, 0.5);
+      background-color: #000;
+    }
+
+    /* 실제로 화면에 그려지는 도화지(캔버스) */
+    canvas {
+      display: block;
+      width: 640px;
+      height: 480px;
+      max-width: 100%;
+      height: auto;
+    }
+
+    /* 카메라가 켜지지 않을 때 보여줄 안내 메시지 상자 */
+    #error-message {
+      display: none; /* 처음에는 숨겨둠 */
+      margin-top: 20px;
+      padding: 15px 20px;
+      background-color: #ff4d4f;
+      color: #ffffff;
+      border-radius: 12px;
+      font-weight: bold;
+      text-align: center;
+      max-width: 600px;
+    }
+
+    /* 원본 비디오 태그는 화면에 안 보이게 숨김 (캔버스에만 그릴 것이기 때문) */
+    video {
+      display: none;
+    }
+
+    /* 게임 상태(단계, 점수)와 버튼 영역 스타일 */
+    .game-ui {
+      display: flex;
+      gap: 15px;
+      align-items: center;
+      margin-bottom: 12px;
+      font-size: 1.05rem;
+      font-weight: bold;
+    }
+
+    .badge {
+      background-color: #16213e;
+      padding: 6px 14px;
+      border-radius: 10px;
+      border: 1px solid #0f3460;
+      color: #ffd700;
+    }
+
+    #start-btn {
+      margin-top: 15px;
+      padding: 12px 28px;
+      font-size: 1.1rem;
+      font-weight: bold;
+      background-color: #ffd700;
+      color: #1a1a2e;
+      border: none;
+      border-radius: 12px;
+      cursor: pointer;
+      box-shadow: 0 4px 12px rgba(255, 215, 0, 0.3);
+      transition: transform 0.1s;
+    }
+
+    #start-btn:hover {
+      background-color: #ffea70;
+    }
+
+    #start-btn:active {
+      transform: scale(0.96);
+    }
+
+    /* 단계 클리어 시 보상 선택 화면(오버레이) 스타일 */
+    #upgrade-overlay {
+      display: none; /* 평소에는 숨겨둠 */
+      position: absolute;
+      inset: 0;
+      background-color: rgba(26, 26, 46, 0.88);
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 16px;
+      z-index: 10;
+      padding: 20px;
+      text-align: center;
+    }
+
+    #upgrade-overlay h2 {
+      margin: 0;
+      color: #ffd700;
+      font-size: 1.5rem;
+    }
+
+    .upgrade-buttons {
+      display: flex;
+      gap: 14px;
+      flex-wrap: wrap;
+      justify-content: center;
+    }
+
+    .upgrade-btn {
+      padding: 14px 20px;
+      font-size: 1rem;
+      font-weight: bold;
+      border: 2px solid #ffd700;
+      border-radius: 12px;
+      background-color: #16213e;
+      color: #ffffff;
+      cursor: pointer;
+      transition: transform 0.1s, background-color 0.2s;
+    }
+
+    .upgrade-btn:hover {
+      background-color: #0f3460;
+      transform: translateY(-2px);
+    }
+
+    .upgrade-btn:active {
+      transform: scale(0.96);
+    }
+
+    /* 메인 메뉴(모드 선택) 오버레이 스타일 */
+    #menu-overlay {
+      display: flex; /* 처음 화면이 켜질 때 보여줌 */
+      position: absolute;
+      inset: 0;
+      background-color: rgba(26, 26, 46, 0.94);
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 18px;
+      z-index: 20;
+      padding: 20px;
+      text-align: center;
+    }
+
+    #menu-overlay h2 {
+      margin: 0;
+      color: #ffd700;
+      font-size: 1.7rem;
+    }
+  </style>
+</head>
+<body>
+
+  <h1>손가락 끝 벽돌깨기</h1>
+  <p id="mode-guide">원하는 조작 방법을 선택해 게임을 시작해보세요!</p>
+
+  <!-- 현재 단계, 점수, 예비 공 개수를 보여주는 UI -->
+  <div class="game-ui">
+    <div class="badge" id="level-display">1단계</div>
+    <div class="badge" id="score-display">점수: 0</div>
+    <div class="badge" id="lives-display">예비 공: 0</div>
+  </div>
+
+  <div class="canvas-container">
+    <!-- 가로 640, 세로 480 크기의 캔버스 -->
+    <canvas id="output_canvas" width="640" height="480"></canvas>
+
+    <!-- 처음 시작할 때 나타나는 메인 메뉴 화면 -->
+    <div id="menu-overlay">
+      <h2>벽돌깨기 메인 메뉴</h2>
+      <p style="margin: 0;">게임을 어떤 방법으로 플레이할까요?</p>
+      <div class="upgrade-buttons">
+        <button class="upgrade-btn" id="mode-webcam-btn">📷 웹캠으로 하기</button>
+        <button class="upgrade-btn" id="mode-keyboard-btn">⌨️ 키보드로 하기</button>
+      </div>
+    </div>
+
+    <!-- 단계 클리어 시 나타나는 보상 선택 화면 -->
+    <div id="upgrade-overlay">
+      <h2 id="upgrade-title">1단계 클리어!</h2>
+      <p style="margin: 0;">다음 단계로 가기 전에 보상을 하나 선택하세요.</p>
+      <div class="upgrade-buttons">
+        <button class="upgrade-btn" id="choose-ball-btn">예비 공 +1개</button>
+        <button class="upgrade-btn" id="choose-paddle-btn">가로 선 길이 +10</button>
+        <button class="upgrade-btn" id="choose-speed-btn">공 속도 느리게</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 게임 시작 / 다시 시작 버튼 -->
+  <button id="start-btn">게임 시작</button>
+
+  <!-- 카메라 오류가 났을 때 보여줄 문구 -->
+  <div id="error-message">
+    카메라를 켤 수 없어요. 주소창의 자물쇠에서 카메라를 허용해 주세요
+  </div>
+
+  <!-- 웹캠 영상을 받아오는 숨겨진 비디오 태그 -->
+  <video id="input_video" playsinline></video>
+
+  <script>
+    // HTML에서 필요한 요소들(비디오, 캔버스, 에러 메시지)을 가져오기
+    const videoElement = document.getElementById('input_video');
+    const canvasElement = document.getElementById('output_canvas');
+    const canvasCtx = canvasElement.getContext('2d'); // 캔버스에 그림을 그리는 붓 역할
+    const errorMessage = document.getElementById('error-message');
+    const modeGuide = document.getElementById('mode-guide');
+    const levelDisplay = document.getElementById('level-display');
+    const scoreDisplay = document.getElementById('score-display');
+    const livesDisplay = document.getElementById('lives-display');
+    const startBtn = document.getElementById('start-btn');
+    const menuOverlay = document.getElementById('menu-overlay');
+    const modeWebcamBtn = document.getElementById('mode-webcam-btn');
+    const modeKeyboardBtn = document.getElementById('mode-keyboard-btn');
+    const upgradeOverlay = document.getElementById('upgrade-overlay');
+    const upgradeTitle = document.getElementById('upgrade-title');
+    const chooseBallBtn = document.getElementById('choose-ball-btn');
+    const choosePaddleBtn = document.getElementById('choose-paddle-btn');
+    const chooseSpeedBtn = document.getElementById('choose-speed-btn');
+
+    // ================= 게임 설정 변수들 =================
+    let controlMode = null;  // 'webcam' 또는 'keyboard'
+    let level = 1;           // 현재 단계 (1단계부터 시작)
+    let score = 0;           // 점수
+    let extraBalls = 0;      // 예비 공 개수 (0개부터 시작)
+    let gameRunning = false; // 공이 움직이고 있는지 여부
+    let gameOver = false;    // 게임 오버 상태인지 여부
+    let choosingUpgrade = false; // 보상 선택 화면이 떠 있는지 여부
+
+    // 키보드 입력 상태 저장 (방향키 또는 A/D 키)
+    const keys = {
+      left: false,
+      right: false
+    };
+
+    // 손가락을 따라 움직이는 가로 선(막대기) 설정
+    const paddle = {
+      width: 150, // 기존 120에서 150으로 가로 선 길이를 조금 늘림
+      height: 14,
+      x: (canvasElement.width - 150) / 2, // 늘어난 길이에 맞춰 처음 위치를 화면 가운데로
+      y: canvasElement.height - 40,       // 화면 아래쪽에서 40px 위
+      speed: 10                           // 키보드 모드일 때 이동 속도
+    };
+
+    // 공 설정
+    const ball = {
+      radius: 10,
+      x: canvasElement.width / 2,
+      y: paddle.y - 35, // 처음엔 가로 선 위쪽에 살짝 떠 있음
+      dx: 0,
+      dy: 0,
+      speed: 11         // 공의 기본 속도 (기존 8에서 11로 증가)
+    };
+
+    // 벽돌 설정
+    const brickCols = 6;      // 가로로 놓일 벽돌 개수 (8개에서 6개로 줄임)
+    const brickPadding = 8;   // 벽돌 사이의 간격 (조금 더 여유 있게 조정)
+    const brickOffsetTop = 40; // 위쪽 여백
+    const brickOffsetLeft = 20; // 왼쪽 여백
+    const brickWidth = (canvasElement.width - brickOffsetLeft * 2 - brickPadding * (brickCols - 1)) / brickCols;
+    const brickHeight = 32;   // 벽돌 높이 (24에서 32로 키움)
+    let bricks = [];          // 벽돌들을 담아둘 배열
+
+    // 단계(level)에 맞게 벽돌을 새로 만드는 함수
+    function initBricks() {
+      bricks = [];
+      // 두께(줄 수)는 1단계=1줄, 2단계=2줄 ... 최대 5줄까지만 늘어남
+      const rows = Math.min(level, 5);
+      // 5줄이 된 이후(6단계부터)는 1줄씩 강도가 단단해지도록 추가 강도 계산
+      const extraStrength = Math.max(0, level - 5);
+
+      for (let r = 0; r < rows; r++) {
+        for (let c = 0; c < brickCols; c++) {
+          // 기본 강도는 1
+          let hp = 1;
+          // extraStrength가 1이면 1줄(r=0)이 단단해짐, 2면 2줄...
+          // 5줄이 모두 1씩 단단해지면 다시 맨 윗줄부터 또 단단해짐
+          if (extraStrength > 0) {
+            const fullRounds = Math.floor(extraStrength / 5); // 모든 줄이 공통으로 오른 강도
+            const remainder = extraStrength % 5;              // 추가로 1 더 단단해진 줄 수
+            hp += fullRounds + (r < remainder ? 1 : 0);
+          }
+
+          bricks.push({
+            x: brickOffsetLeft + c * (brickWidth + brickPadding),
+            y: brickOffsetTop + r * (brickHeight + brickPadding),
+            hp: hp,          // 현재 체력(강도)
+            maxHp: hp,       // 처음 체력
+            alive: true,     // 벽돌이 깨지지 않고 남아있는지
+            isBonus: false   // 보너스 칸 여부
+          });
+        }
+      }
+
+      // 2단계마다(2, 4, 6단계...) 벽돌 중 하나를 랜덤하게 보너스 칸으로 설정
+      if (level % 2 === 0 && bricks.length > 0) {
+        const bonusIndex = Math.floor(Math.random() * bricks.length);
+        bricks[bonusIndex].isBonus = true;
+      }
+
+      levelDisplay.textContent = `${level}단계`;
+    }
+
+    // 공을 가로 선 위에 대기시키는 함수
+    function resetBallOnPaddle() {
+      ball.x = paddle.x + paddle.width / 2;
+      ball.y = paddle.y - ball.radius - 25; // 가로 선 위쪽에 위치
+      ball.dx = 0;
+      ball.dy = 0;
+      gameRunning = false;
+    }
+
+    // 시작 버튼을 눌렀을 때 실행되는 함수
+    function startGame() {
+      // 메인 메뉴에서 모드를 아직 고르지 않았거나 보상을 고르는 중이면 실행하지 않음
+      if (!controlMode || choosingUpgrade) return;
+
+      if (gameOver) {
+        level = 1;
+        score = 0;
+        extraBalls = 0;
+        paddle.width = 150;
+        paddle.x = (canvasElement.width - paddle.width) / 2;
+        // 모드에 맞게 공 속도 초기화 (키보드 모드는 부드러운 60fps이므로 더 낮게 설정)
+        ball.speed = (controlMode === 'keyboard') ? 7.5 : 10.5;
+        scoreDisplay.textContent = `점수: ${score}`;
+        livesDisplay.textContent = `예비 공: ${extraBalls}`;
+        gameOver = false;
+        initBricks();
+      }
+      if (!gameRunning) {
+        resetBallOnPaddle();
+        // 요청하신 대로: 시작 시 공이 가로 선 쪽(아래)으로 향하게 해서 튕겨 올라가며 시작!
+        ball.dx = (Math.random() > 0.5 ? 1 : -1) * (ball.speed * 0.7); // 왼쪽 또는 오른쪽으로 이동
+        ball.dy = ball.speed; // 아래쪽(가로 선 방향)으로 이동
+        gameRunning = true;
+        startBtn.textContent = "게임 진행 중";
+      }
+    }
+
+    // 보상을 선택했을 때 다음 단계를 준비하는 함수
+    function selectUpgrade(type) {
+      if (type === 'ball') {
+        extraBalls++; // 예비 공 1개 추가
+        livesDisplay.textContent = `예비 공: ${extraBalls}`;
+      } else if (type === 'paddle') {
+        paddle.width += 10; // 가로 선 길이 10 증가
+        // 길어진 막대기가 화면 밖으로 나가지 않게 위치 보정
+        paddle.x = Math.max(0, Math.min(canvasElement.width - paddle.width, paddle.x));
+      } else if (type === 'speed') {
+        // 공 속도를 1.2만큼 줄임 (너무 느려지지 않게 최소 5로 제한)
+        ball.speed = Math.max(5, ball.speed - 1.2);
+      }
+
+      // 선택 화면을 닫고 다음 단계 시작 준비
+      upgradeOverlay.style.display = 'none';
+      choosingUpgrade = false;
+      level++;
+      // 2단계마다(3, 5, 7단계...) 공 속도가 빨라지도록 증가
+      if (level % 2 === 1) {
+        ball.speed += 1.0;
+      }
+      initBricks();
+      resetBallOnPaddle();
+      startBtn.textContent = `${level}단계 시작`;
+    }
+
+    chooseBallBtn.addEventListener('click', () => selectUpgrade('ball'));
+    choosePaddleBtn.addEventListener('click', () => selectUpgrade('paddle'));
+    chooseSpeedBtn.addEventListener('click', () => selectUpgrade('speed'));
+
+    startBtn.addEventListener('click', startGame);
+
+    // 벽돌의 강도(hp)에 따라 다른 색깔을 돌려주는 함수
+    function getBrickColor(hp) {
+      const colors = ['#4ade80', '#38bdf8', '#a78bfa', '#fb923c', '#f87171', '#e879f9'];
+      return colors[(hp - 1) % colors.length];
+    }
+
+    // 게임의 움직임과 충돌을 계산하고 화면에 그리는 함수
+    function updateAndDrawGame() {
+      // 1. 벽돌 그리기
+      let aliveCount = 0;
+      for (const b of bricks) {
+        if (!b.alive) continue;
+        aliveCount++;
+
+        // 보너스 칸은 눈에 띄게 황금색으로 표시
+        canvasCtx.fillStyle = b.isBonus ? '#ffd700' : getBrickColor(b.hp);
+        canvasCtx.beginPath();
+        canvasCtx.roundRect(b.x, b.y, brickWidth, brickHeight, 6);
+        canvasCtx.fill();
+
+        canvasCtx.lineWidth = 2;
+        canvasCtx.strokeStyle = b.isBonus ? '#ffffff' : 'rgba(255, 255, 255, 0.6)';
+        canvasCtx.stroke();
+
+        // 보너스 칸에는 별(★) 모양과 강도 표시, 일반 칸은 강도 2 이상일 때만 숫자 표시
+        if (b.isBonus) {
+          canvasCtx.fillStyle = '#1a1a2e';
+          canvasCtx.font = 'bold 14px sans-serif';
+          canvasCtx.textAlign = 'center';
+          canvasCtx.textBaseline = 'middle';
+          const label = b.hp > 1 ? `★ ${b.hp}` : '★';
+          canvasCtx.fillText(label, b.x + brickWidth / 2, b.y + brickHeight / 2);
+        } else if (b.hp > 1) {
+          canvasCtx.fillStyle = '#1a1a2e';
+          canvasCtx.font = 'bold 14px sans-serif';
+          canvasCtx.textAlign = 'center';
+          canvasCtx.textBaseline = 'middle';
+          canvasCtx.fillText(b.hp, b.x + brickWidth / 2, b.y + brickHeight / 2);
+        }
+      }
+      // 모든 벽돌을 다 깼다면 보상 선택 화면 띄우기!
+      if (aliveCount === 0 && !gameOver && !choosingUpgrade) {
+        gameRunning = false;
+        choosingUpgrade = true;
+        upgradeTitle.textContent = `${level}단계 클리어!`;
+        upgradeOverlay.style.display = 'flex';
+        startBtn.textContent = "보상을 선택하세요";
+      }
+
+      // 2. 손가락을 따라다니는 가로 선(막대기) 그리기
+      canvasCtx.fillStyle = '#FFD700';
+      canvasCtx.beginPath();
+      canvasCtx.roundRect(paddle.x, paddle.y, paddle.width, paddle.height, 8);
+      canvasCtx.fill();
+      canvasCtx.lineWidth = 2;
+      canvasCtx.strokeStyle = '#FFFFFF';
+      canvasCtx.stroke();
+
+      // 3. 공의 움직임 계산
+      if (gameRunning) {
+        ball.x += ball.dx;
+        ball.y += ball.dy;
+
+        // 왼쪽/오른쪽 벽에 부딪히면 튕기기
+        if (ball.x - ball.radius < 0 || ball.x + ball.radius > canvasElement.width) {
+          ball.dx = -ball.dx;
+        }
+        // 위쪽 벽에 부딪히면 튕기기
+        if (ball.y - ball.radius < 0) {
+          ball.dy = -ball.dy;
+        }
+
+        // 가로 선(막대기)에 부딪히면 위로 튕기기
+        if (
+          ball.dy > 0 &&
+          ball.y + ball.radius >= paddle.y &&
+          ball.y - ball.radius <= paddle.y + paddle.height &&
+          ball.x >= paddle.x &&
+          ball.x <= paddle.x + paddle.width
+        ) {
+          // 막대기의 어느 위치에 맞았는지에 따라 공이 튕기는 각도를 다르게 조절
+          const hitPoint = (ball.x - (paddle.x + paddle.width / 2)) / (paddle.width / 2);
+          ball.dx = hitPoint * (ball.speed * 1.1); // 현재 공 속도에 맞춰 가로 튕김 속도 조절
+          ball.dy = -Math.abs(ball.dy);
+          ball.y = paddle.y - ball.radius; // 막대기 안에 끼지 않도록 위치 보정
+        }
+
+        // 벽돌과 부딪혔는지 확인
+        for (const b of bricks) {
+          if (!b.alive) continue;
+          if (
+            ball.x + ball.radius > b.x &&
+            ball.x - ball.radius < b.x + brickWidth &&
+            ball.y + ball.radius > b.y &&
+            ball.y - ball.radius < b.y + brickHeight
+          ) {
+            ball.dy = -ball.dy; // 공 방향 반대로
+            b.hp--;             // 벽돌 강도 1 줄이기
+            if (b.hp <= 0) {
+              b.alive = false;  // 강도가 0이 되면 벽돌 깨짐
+              score += 10;      // 점수 10점 추가
+              scoreDisplay.textContent = `점수: ${score}`;
+
+              // 보너스 칸을 부수면 예비 공 1개 추가!
+              if (b.isBonus) {
+                extraBalls++;
+                livesDisplay.textContent = `예비 공: ${extraBalls}`;
+              }
+            }
+            break; // 한 프레임에 하나의 벽돌만 부딪히도록 반복 종료
+          }
+        }
+
+        // 공이 화면 아래로 떨어졌을 때
+        if (ball.y - ball.radius > canvasElement.height) {
+          if (extraBalls > 0) {
+            // 예비 공이 있으면 1개를 사용하고 계속 진행!
+            extraBalls--;
+            livesDisplay.textContent = `예비 공: ${extraBalls}`;
+            resetBallOnPaddle();
+            startBtn.textContent = "예비 공 발사";
+          } else {
+            // 예비 공이 없으면 게임 오버
+            gameRunning = false;
+            gameOver = true;
+            startBtn.textContent = "다시 시작";
+          }
+        }
+      } else if (!gameOver) {
+        // 대기 중일 때는 공이 가로 선 위를 따라다님
+        ball.x = paddle.x + paddle.width / 2;
+        ball.y = paddle.y - ball.radius - 25;
+      }
+
+      // 4. 공 그리기
+      canvasCtx.beginPath();
+      canvasCtx.arc(ball.x, ball.y, ball.radius, 0, 2 * Math.PI);
+      canvasCtx.fillStyle = '#FFFFFF';
+      canvasCtx.fill();
+      canvasCtx.lineWidth = 2;
+      canvasCtx.strokeStyle = '#FFD700';
+      canvasCtx.stroke();
+
+      // 게임 오버 안내 문구
+      if (gameOver) {
+        canvasCtx.fillStyle = 'rgba(0, 0, 0, 0.6)';
+        canvasCtx.fillRect(0, 0, canvasElement.width, canvasElement.height);
+        canvasCtx.fillStyle = '#FFD700';
+        canvasCtx.font = 'bold 36px sans-serif';
+        canvasCtx.textAlign = 'center';
+        canvasCtx.fillText('게임 오버!', canvasElement.width / 2, canvasElement.height / 2);
+      }
+    }
+
+    // 처음 화면이 켜질 때 1단계 벽돌 만들기
+    initBricks();
+
+    // 키보드 눌림/뗌 이벤트 감지
+    window.addEventListener('keydown', (e) => {
+      if (e.key === 'ArrowLeft' || e.key === 'a' || e.key === 'A') {
+        keys.left = true;
+      }
+      if (e.key === 'ArrowRight' || e.key === 'd' || e.key === 'D') {
+        keys.right = true;
+      }
+      // 키보드 모드일 때 스페이스바나 엔터키로도 게임 시작 가능
+      if (controlMode === 'keyboard' && (e.key === ' ' || e.key === 'Enter')) {
+        e.preventDefault();
+        startGame();
+      }
+    });
+
+    window.addEventListener('keyup', (e) => {
+      if (e.key === 'ArrowLeft' || e.key === 'a' || e.key === 'A') {
+        keys.left = false;
+      }
+      if (e.key === 'ArrowRight' || e.key === 'd' || e.key === 'D') {
+        keys.right = false;
+      }
+    });
+
+    // 키보드 모드일 때 화면을 계속 갱신하는 루프 함수
+    function keyboardLoop() {
+      if (controlMode !== 'keyboard') return;
+
+      // 1. 배경을 깔끔한 어두운 남색으로 칠하기
+      canvasCtx.fillStyle = '#0f172a';
+      canvasCtx.fillRect(0, 0, canvasElement.width, canvasElement.height);
+
+      // 2. 방향키 입력에 따라 가로 선(막대기) 좌우로 이동
+      if (keys.left) {
+        paddle.x = Math.max(0, paddle.x - paddle.speed);
+      }
+      if (keys.right) {
+        paddle.x = Math.min(canvasElement.width - paddle.width, paddle.x + paddle.speed);
+      }
+
+      // 3. 벽돌깨기 게임 업데이트 및 그리기
+      updateAndDrawGame();
+
+      // 다음 프레임에도 계속 실행
+      requestAnimationFrame(keyboardLoop);
+    }
+
+    // 손 인식 결과가 나올 때마다 실행되는 함수
+    function onResults(results) {
+      // 1. 이전 그림 지우기
+      canvasCtx.save();
+      canvasCtx.clearRect(0, 0, canvasElement.width, canvasElement.height);
+
+      // 2. 카메라 영상을 거울처럼 좌우 반전해서 그리기
+      // 도화지를 오른쪽 끝으로 옮긴 뒤(-1, 1)로 뒤집으면 거울처럼 보임
+      canvasCtx.translate(canvasElement.width, 0);
+      canvasCtx.scale(-1, 1);
+      canvasCtx.drawImage(results.image, 0, 0, canvasElement.width, canvasElement.height);
+
+      // 뒤집었던 도화지 상태를 원래대로 되돌리기 (글자나 점을 똑바로 그리기 위해)
+      canvasCtx.restore();
+
+      // 3. 화면에 손이 인식되었는지 확인하기
+      if (results.multiHandLandmarks && results.multiHandLandmarks.length > 0) {
+        // 첫 번째로 인식된 손의 관절(랜드마크) 정보 가져오기
+        const landmarks = results.multiHandLandmarks[0];
+        
+        // 검지 손가락 끝은 8번 랜드마크!
+        const indexFingerTip = landmarks[8];
+
+        // 4. 좌표 계산하기
+        // MediaPipe의 x, y 좌표는 0~1 사이의 비율로 나옴
+        // 화면을 좌우 반전했으므로 x좌표는 (1 - x)로 뒤집어서 계산!
+        const x = (1 - indexFingerTip.x) * canvasElement.width;
+        const y = indexFingerTip.y * canvasElement.height;
+
+        // 손가락의 x좌표를 따라 가로 선(막대기)이 양옆으로만 움직이도록 설정
+        // 막대기가 화면 밖으로 나가지 않게 최소(0)와 최대(캔버스 너비 - 막대기 너비)로 제한
+        paddle.x = Math.max(0, Math.min(canvasElement.width - paddle.width, x - paddle.width / 2));
+
+        // 5. 검지 손가락 끝 위치에 노란 점(원) 그리기 (위치 확인용)
+        canvasCtx.beginPath();
+        canvasCtx.arc(x, y, 8, 0, 2 * Math.PI);
+        canvasCtx.fillStyle = 'rgba(255, 215, 0, 0.8)';
+        canvasCtx.fill();
+      }
+
+      // 벽돌깨기 게임 업데이트 및 그리기
+      updateAndDrawGame();
+    }
+
+    // MediaPipe Hands(손 인식 인공지능) 설정하기
+    const hands = new Hands({
+      locateFile: (file) => {
+        // 필요한 인공지능 모델 파일들을 불러올 인터넷 주소
+        return `https://cdn.jsdelivr.net/npm/@mediapipe/hands@0.4.1675469240/${file}`;
+      }
+    });
+
+    // 세부 옵션 설정
+    hands.setOptions({
+      maxNumHands: 1,       // 최대 1개의 손만 인식
+      modelComplexity: 0,   // 가볍고 빠른 모델 사용 (0: 빠름, 1: 보통)
+      minDetectionConfidence: 0.5, // 손이라고 확신할 최소 기준 (50%)
+      minTrackingConfidence: 0.5   // 손을 계속 따라갈 최소 기준 (50%)
+    });
+
+    // 손 인식이 끝날 때마다 위에서 만든 onResults 함수를 실행하도록 연결
+    hands.onResults(onResults);
+
+    // 웹캠을 켜서 영상 프레임을 손 인식 인공지능에게 계속 보내주는 설정
+    const camera = new Camera(videoElement, {
+      onFrame: async () => {
+        await hands.send({ image: videoElement });
+      },
+      width: 640,
+      height: 480
+    });
+
+    // 메인 메뉴에서 [웹캠으로 하기] 버튼을 눌렀을 때
+    modeWebcamBtn.addEventListener('click', () => {
+      controlMode = 'webcam';
+      ball.speed = 10.5; // 웹캠 모드용 속도
+      menuOverlay.style.display = 'none';
+      modeGuide.textContent = '검지 손가락을 좌우로 움직여 공을 튕겨보세요!';
+
+      // 카메라 실행하기 (오류가 나면 안내 메시지 보여주기)
+      camera.start().catch((error) => {
+        console.error("카메라 실행 오류:", error);
+        errorMessage.style.display = 'block'; // 숨겨뒀던 에러 메시지 보이기
+      });
+    });
+
+    // 메인 메뉴에서 [키보드로 하기] 버튼을 눌렀을 때
+    modeKeyboardBtn.addEventListener('click', () => {
+      controlMode = 'keyboard';
+      ball.speed = 7.5; // 키보드 모드용 적당한 속도
+      menuOverlay.style.display = 'none';
+      modeGuide.textContent = '키보드 ← / → (또는 A / D) 키로 가로 선을 움직여보세요!';
+      keyboardLoop();
+    });
+  </script>
+</body>
+</html>
