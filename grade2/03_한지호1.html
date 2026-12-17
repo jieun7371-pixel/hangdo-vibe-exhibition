@@ -1,0 +1,1085 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>좀비로 멸망한 서울</title>
+
+  <!-- 지정된 MediaPipe 스크립트 불러오기 -->
+  <script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils@0.3.1675466862/camera_utils.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands@0.4.1675469240/hands.js"></script>
+
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      /* 멸망한 서울 느낌의 어두운 붉은빛 그라데이션 배경 */
+      background: radial-gradient(circle at top, #3b1212 0%, #140b0e 60%, #09090b 100%);
+      color: #f3f4f6;
+      font-family: "Malgun Gothic", sans-serif;
+      overflow: hidden;
+      user-select: none;
+    }
+
+    .game-container {
+      position: relative;
+      width: 640px;
+      max-width: 95vw;
+      aspect-ratio: 4 / 3;
+    }
+
+    canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      background-color: #0b0608;
+      border: 3px solid #dc2626;
+      border-radius: 12px;
+      box-shadow: 0 0 28px rgba(220, 38, 38, 0.35);
+      cursor: crosshair;
+      touch-action: none;
+    }
+
+    .overlay {
+      position: absolute;
+      inset: 0;
+      z-index: 10;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 14px;
+      background-color: rgba(18, 6, 8, 0.82);
+      border-radius: 12px;
+      text-align: center;
+      padding: 20px;
+    }
+
+    .overlay h1,
+    .overlay h2 {
+      margin: 0;
+      font-size: clamp(26px, 5vw, 38px);
+      color: #facc15;
+      text-shadow: 0 3px 12px rgba(220, 38, 38, 0.9);
+    }
+
+    .subtitle {
+      margin: 0;
+      font-size: 16px;
+      color: #fca5a5;
+      letter-spacing: 1px;
+    }
+
+    .best-score {
+      margin: 0;
+      font-size: 20px;
+      color: #ffffff;
+    }
+
+    .new-record {
+      margin: 0;
+      font-size: 24px;
+      font-weight: bold;
+      color: #4ade80;
+    }
+
+    .overlay button {
+      margin-top: 8px;
+      padding: 12px 36px;
+      font-size: 20px;
+      font-weight: bold;
+      color: #1e1e2e;
+      background: linear-gradient(180deg, #fde047, #f59e0b);
+      border: 2px solid #fef08a;
+      border-radius: 999px;
+      cursor: pointer;
+      font-family: inherit;
+      box-shadow: 0 4px 16px rgba(0, 0, 0, 0.6);
+      transition: transform 0.1s ease, filter 0.1s ease;
+    }
+
+    .overlay button:hover {
+      filter: brightness(1.08);
+      transform: scale(1.05);
+    }
+
+    .overlay button:active {
+      transform: scale(0.96);
+    }
+
+    .hidden {
+      display: none !important;
+    }
+
+    #message {
+      margin-top: 12px;
+      font-size: 14px;
+      color: #fca5a5;
+      min-height: 22px;
+      text-align: center;
+      padding: 0 12px;
+    }
+
+    video {
+      display: none;
+    }
+  </style>
+</head>
+<body>
+  <div class="game-container">
+    <!-- 웹캠 영상을 받아올 숨겨진 video 태그 -->
+    <video id="video" playsinline></video>
+
+    <!-- 게임 화면을 그릴 640x480 도화지 -->
+    <canvas id="canvas" width="640" height="480"></canvas>
+
+    <!-- 시작 화면 -->
+    <div id="startScreen" class="overlay">
+      <p class="subtitle">☣ 생존 슈팅 게임 ☣</p>
+      <h1>좀비로 멸망한 서울</h1>
+      <button id="startBtn" type="button">시작</button>
+    </div>
+
+    <!-- 종료 화면 -->
+    <div id="endScreen" class="overlay hidden">
+      <h2 id="finalScoreText">끝! 내 점수: 0</h2>
+      <p id="bestScoreText" class="best-score">최고 점수: 0</p>
+      <p id="newRecordText" class="new-record hidden">🎉 신기록!</p>
+      <button id="restartBtn" type="button">다시 하기</button>
+    </div>
+  </div>
+
+  <!-- 상태나 오류 메시지를 보여줄 공간 -->
+  <p id="message">카메라를 준비하는 중입니다... (마우스/터치로도 플레이 가능!)</p>
+
+  <script>
+    // =========================================
+    // ★ 게임 설정 값 (여기서 쉽게 바꿀 수 있어요!)
+    // =========================================
+    const ZOMBIE = "🧟";        // 잡으면 +2점인 좀비 이모지
+    const ZOMBIE_HORDE_SIZE = 20; // 한 번에 생성되는 좀비떼 수
+    const GAME_TIME = 30;       // 게임 제한시간 (초)
+    const SPAWN = 4500;         // 좀비떼가 나오는 간격 (밀리초)
+    const SPEED = 4;            // 처음 떨어지는 속도
+    const MAX_SPEED_MULT = 1.8; // 끝날 때쯤 최대 속도 배율
+    const HIT_DIST = 48;        // 조준점과 좀비가 닿았다고 인정할 거리
+    const EMOJI_SIZE = 48;      // 좀비 크기
+    const INFECTION_STEP = 10;  // 좀비를 놓칠 때마다 올라가는 감염도 (%)
+    const BEST_SCORE_KEY = "zombie_seoul_best_score";
+
+    // HTML 요소 가져오기
+    const videoElement = document.getElementById("video");
+    const canvasElement = document.getElementById("canvas");
+    const ctx = canvasElement.getContext("2d");
+    const messageElement = document.getElementById("message");
+    const startScreen = document.getElementById("startScreen");
+    const endScreen = document.getElementById("endScreen");
+    const startBtn = document.getElementById("startBtn");
+    const restartBtn = document.getElementById("restartBtn");
+    const finalScoreText = document.getElementById("finalScoreText");
+    const bestScoreText = document.getElementById("bestScoreText");
+    const newRecordText = document.getElementById("newRecordText");
+
+    // 게임 상태 변수
+    let score = 0;
+    let bestScore = 0;
+    let timeLeft = GAME_TIME;
+    let combo = 0;
+    let infection = 0;        // 현재 감염도 (0 ~ 100)
+    let isPlaying = false;
+    let items = [];
+    let popups = [];
+    let bloodParticles = []; // 피 튀기는 효과 입자 목록
+    let bullets = [];         // 날아가는 총알(예광탄) 목록
+    let casings = [];         // 쏠 때마다 튀어 떨어지는 탄피 목록
+    let fingerX = null;       // 웹캠 검지 끝 X좌표
+    let fingerY = null;       // 웹캠 검지 끝 Y좌표
+    let pointerX = 320;       // 마우스/터치 X좌표
+    let pointerY = 240;       // 마우스/터치 Y좌표
+    let usingPointer = false; // 마우스/터치 사용 여부
+    let cameraReady = false;  // 카메라 영상 준비 여부
+    let latestCameraImage = null;
+    let spawnTimer = null;
+    let countdownTimer = null;
+    let audioCtx = null;
+    let muzzleFlash = 0;
+    let screenShake = 0;
+    let towerCollapse = 0;    // 롯데월드타워 붕괴 진행도 (0: 멀쩡함 ~ 1: 완전히 무너짐)
+    let towerCollapseStarted = false;
+    let namsanCollapse = 0;   // 남산서울타워 붕괴 진행도 (0: 멀쩡함 ~ 1: 완전히 무너짐)
+    let namsanCollapseStarted = false;
+    let missiles = [];        // 25초부터 떨어지는 미사일 목록
+    let explosions = [];      // 미사일 폭발 효과 목록
+    let missileCooldown = 0;  // 미사일 생성 간격 조절용
+    let missileWarningShown = false;
+
+    // 떠다니는 재(불티) 입자
+    const ashes = Array.from({ length: 28 }, () => ({
+      x: Math.random() * 640,
+      y: Math.random() * 480,
+      r: Math.random() * 2.2 + 0.8,
+      speedY: Math.random() * 0.8 + 0.4,
+      speedX: (Math.random() - 0.5) * 0.6,
+    }));
+
+    // 최고 점수 불러오기 / 저장하기
+    function loadBestScore() {
+      try {
+        const saved = localStorage.getItem(BEST_SCORE_KEY);
+        if (saved !== null) bestScore = Number(saved) || 0;
+      } catch (e) {
+        bestScore = 0;
+      }
+    }
+
+    function saveBestScore(value) {
+      try {
+        localStorage.setItem(BEST_SCORE_KEY, String(value));
+      } catch (e) {}
+    }
+
+    loadBestScore();
+
+    // 효과음 (총소리 / 좀비 처치음)
+    function playShootSound() {
+      try {
+        if (!audioCtx) {
+          const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+          audioCtx = new AudioContextClass();
+        }
+        if (audioCtx.state === "suspended") audioCtx.resume();
+
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.type = "triangle";
+        osc.frequency.setValueAtTime(520, audioCtx.currentTime);
+        osc.frequency.exponentialRampToValueAtTime(140, audioCtx.currentTime + 0.09);
+
+        gain.gain.setValueAtTime(0.18, audioCtx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.1);
+
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        osc.start();
+        osc.stop(audioCtx.currentTime + 0.1);
+      } catch (e) {}
+    }
+
+    // 미사일 폭발 효과음 (묵직한 저음)
+    function playExplosionSound() {
+      try {
+        if (!audioCtx) {
+          const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+          audioCtx = new AudioContextClass();
+        }
+        if (audioCtx.state === "suspended") audioCtx.resume();
+
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.type = "sawtooth";
+        osc.frequency.setValueAtTime(120, audioCtx.currentTime);
+        osc.frequency.exponentialRampToValueAtTime(32, audioCtx.currentTime + 0.28);
+
+        gain.gain.setValueAtTime(0.14, audioCtx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.3);
+
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        osc.start();
+        osc.stop(audioCtx.currentTime + 0.3);
+      } catch (e) {}
+    }
+
+    // 서울에 떨어지는 미사일 생성 & 폭발 업데이트
+    function updateAndDrawMissiles() {
+      const w = canvasElement.width;
+      const h = canvasElement.height;
+
+      // 25초 이하일 때 미사일이 계속 생성됨
+      if (isPlaying && timeLeft <= 25) {
+        if (!missileWarningShown) {
+          missileWarningShown = true;
+          addPopup(w / 2, 110, "🚀 미사일 공습 시작!", "#f97316");
+        }
+        missileCooldown -= 1;
+        if (missileCooldown <= 0) {
+          const targetX = Math.random() * (w - 80) + 40;
+          const targetY = h - (Math.random() * 75 + 65);
+          missiles.push({
+            x: targetX + (Math.random() * 140 - 70),
+            y: -30,
+            vx: (targetX - (targetX + (Math.random() * 140 - 70))) / 28,
+            targetY,
+            vy: Math.random() * 4 + 9,
+          });
+          missileCooldown = Math.floor(Math.random() * 14) + 14; // 빠른 간격으로 연속 폭격
+        }
+      }
+
+      // 날아가는 미사일 그리기
+      for (let i = missiles.length - 1; i >= 0; i--) {
+        const m = missiles[i];
+        m.x += m.vx;
+        m.y += m.vy;
+
+        // 미사일 꼬리 불꽃
+        ctx.save();
+        ctx.strokeStyle = "rgba(251, 146, 60, 0.85)";
+        ctx.lineWidth = 4;
+        ctx.beginPath();
+        ctx.moveTo(m.x, m.y);
+        ctx.lineTo(m.x - m.vx * 3.5, m.y - m.vy * 2.5);
+        ctx.stroke();
+
+        // 미사일 탄두
+        ctx.fillStyle = "#e5e7eb";
+        ctx.beginPath();
+        ctx.arc(m.x, m.y, 4, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+
+        // 목표 높이 도달 시 폭발
+        if (m.y >= m.targetY) {
+          screenShake = Math.max(screenShake, 10);
+          playExplosionSound();
+          explosions.push({
+            x: m.x,
+            y: m.y,
+            r: 8,
+            maxR: Math.random() * 35 + 45,
+            life: 26,
+            maxLife: 26,
+          });
+          missiles.splice(i, 1);
+        }
+      }
+
+      // 폭발 화염 & 연기 그리기
+      for (let i = explosions.length - 1; i >= 0; i--) {
+        const ex = explosions[i];
+        ex.life -= 1;
+        ex.r += (ex.maxR - ex.r) * 0.22;
+        if (ex.life <= 0) {
+          explosions.splice(i, 1);
+          continue;
+        }
+        const alpha = ex.life / ex.maxLife;
+        const grad = ctx.createRadialGradient(ex.x, ex.y, ex.r * 0.1, ex.x, ex.y, ex.r);
+        grad.addColorStop(0, `rgba(254, 240, 138, ${alpha})`);
+        grad.addColorStop(0.45, `rgba(249, 115, 22, ${alpha * 0.9})`);
+        grad.addColorStop(0.8, `rgba(127, 29, 29, ${alpha * 0.7})`);
+        grad.addColorStop(1, "rgba(0, 0, 0, 0)");
+
+        ctx.save();
+        ctx.fillStyle = grad;
+        ctx.beginPath();
+        ctx.arc(ex.x, ex.y, ex.r, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+    }
+
+    // 멸망한 서울 배경 그리기
+    function drawRuinedSeoulBackground() {
+      const w = canvasElement.width;
+      const h = canvasElement.height;
+
+      const skyTint = ctx.createLinearGradient(0, 0, 0, h);
+      skyTint.addColorStop(0, "rgba(120, 20, 20, 0.45)");
+      skyTint.addColorStop(0.65, "rgba(45, 18, 22, 0.35)");
+      skyTint.addColorStop(1, "rgba(15, 8, 10, 0.65)");
+      ctx.fillStyle = skyTint;
+      ctx.fillRect(0, 0, w, h);
+
+      ctx.save();
+      ctx.fillStyle = "rgba(12, 8, 10, 0.72)";
+      ctx.beginPath();
+      ctx.moveTo(0, h);
+      ctx.lineTo(0, h - 95);
+      ctx.lineTo(35, h - 95);
+      ctx.lineTo(42, h - 125);
+      ctx.lineTo(75, h - 115);
+      ctx.lineTo(78, h - 75);
+      ctx.lineTo(105, h - 140);
+      ctx.lineTo(138, h - 130);
+      ctx.lineTo(148, h - 85);
+      ctx.lineTo(175, h - 95);
+      ctx.lineTo(220, h - 120);
+      ctx.lineTo(255, h - 120);
+      ctx.lineTo(295, h - 85);
+      ctx.lineTo(325, h - 110);
+      ctx.lineTo(360, h - 102);
+      ctx.lineTo(368, h - 65);
+      ctx.lineTo(405, h - 135);
+      ctx.lineTo(440, h - 128);
+      ctx.lineTo(448, h - 90);
+      // 오른쪽 끝 빌딩 (롯데월드타워는 따로 회전해서 그리기 위해 빈 공간 처리)
+      ctx.lineTo(495, h - 90);
+      ctx.lineTo(535, h - 90);
+      ctx.lineTo(565, h - 120);
+      ctx.lineTo(605, h - 105);
+      ctx.lineTo(640, h - 130);
+      ctx.lineTo(w, h);
+      ctx.closePath();
+      ctx.fill();
+
+      // ★ 롯데월드타워 (20초 남았을 때 오른쪽으로 기울어지며 붕괴)
+      if (isPlaying && timeLeft <= 20) {
+        if (!towerCollapseStarted) {
+          towerCollapseStarted = true;
+          screenShake = 18;
+          addPopup(515, h - 220, "⚠️ 타워 붕괴!", "#fb923c");
+        }
+        towerCollapse = Math.min(1, towerCollapse + 0.008);
+      }
+
+      // ★ 남산서울타워 (23초 남았을 때 왼쪽으로 기울어지며 붕괴)
+      if (isPlaying && timeLeft <= 23) {
+        if (!namsanCollapseStarted) {
+          namsanCollapseStarted = true;
+          screenShake = 18;
+          addPopup(237, h - 220, "⚠️ 남산타워 붕괴!", "#fb923c");
+        }
+        namsanCollapse = Math.min(1, namsanCollapse + 0.008);
+      }
+
+      ctx.save();
+      ctx.translate(237, h - 118); // 남산타워 밑둥을 회전 중심으로 설정
+      ctx.rotate(-namsanCollapse * 1.15); // 왼쪽으로 쓰러짐
+      ctx.translate(0, namsanCollapse * 48); // 무너지며 아래로 가라앉음
+      ctx.fillStyle = "rgba(12, 8, 10, 0.85)";
+      ctx.fillRect(-3, -92, 7, 92);   // 탑 기둥
+      ctx.fillRect(-14, -70, 29, 10); // 전망대
+      ctx.fillRect(-1, -117, 3, 28);  // 안테나
+      ctx.restore();
+
+      // 남산타워 붕괴 중 먼지와 불빛 강조
+      if (namsanCollapse > 0 && namsanCollapse < 1) {
+        const dustAlpha = Math.sin(namsanCollapse * Math.PI) * 0.55;
+        const dust = ctx.createRadialGradient(215, h - 115, 10, 215, h - 115, 110);
+        dust.addColorStop(0, `rgba(251, 146, 60, ${dustAlpha})`);
+        dust.addColorStop(0.5, `rgba(120, 113, 108, ${dustAlpha})`);
+        dust.addColorStop(1, "rgba(0, 0, 0, 0)");
+        ctx.fillStyle = dust;
+        ctx.fillRect(100, h - 230, 230, 230);
+      }
+
+      // 멀리 타오르는 붉은 불빛
+      const glow = ctx.createRadialGradient(516, h - 120, 4, 516, h - 120, 95);
+      glow.addColorStop(0, "rgba(255, 90, 20, 0.35)");
+      glow.addColorStop(1, "rgba(255, 90, 20, 0)");
+      ctx.fillStyle = glow;
+      ctx.fillRect(420, h - 220, 200, 200);
+
+      // 떠다니는 재와 불티
+      for (const ash of ashes) {
+        ash.y += ash.speedY;
+        ash.x += ash.speedX;
+        if (ash.y > h) {
+          ash.y = -5;
+          ash.x = Math.random() * w;
+        }
+        if (ash.x < 0) ash.x = w;
+        if (ash.x > w) ash.x = 0;
+
+        ctx.beginPath();
+        ctx.arc(ash.x, ash.y, ash.r, 0, Math.PI * 2);
+        ctx.fillStyle = ash.r > 2 ? "rgba(251, 146, 60, 0.55)" : "rgba(229, 231, 235, 0.35)";
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+
+    // 기관총과 레이저 조준선 그리기
+    function drawMachineGun(targetX, targetY) {
+      const w = canvasElement.width;
+      const h = canvasElement.height;
+      const baseX = w - 120;
+      const baseY = h + 15;
+
+      const tx = targetX !== null ? targetX : w * 0.45;
+      const ty = targetY !== null ? targetY : h * 0.35;
+      const angle = Math.atan2(ty - baseY, tx - baseX);
+      const recoil = muzzleFlash > 0 ? 8 : 0;
+
+      // 빨간 레이저 조준선
+      if (targetX !== null && targetY !== null) {
+        ctx.save();
+        ctx.strokeStyle = "rgba(239, 68, 68, 0.45)";
+        ctx.lineWidth = 2;
+        ctx.setLineDash([8, 6]);
+        ctx.beginPath();
+        ctx.moveTo(baseX + Math.cos(angle) * 230, baseY + Math.sin(angle) * 230);
+        ctx.lineTo(tx, ty);
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      ctx.save();
+      ctx.translate(baseX, baseY);
+      ctx.rotate(angle);
+      ctx.translate(-recoil, 0);
+
+      // 개머리판 & 몸체
+      ctx.fillStyle = "#1f2937";
+      ctx.fillRect(-35, -14, 55, 28);
+      ctx.fillStyle = "#374151";
+      ctx.fillRect(10, -22, 115, 40);
+      ctx.strokeStyle = "#111827";
+      ctx.lineWidth = 3;
+      ctx.strokeRect(10, -22, 115, 40);
+
+      // 조준 레일 & 탄창
+      ctx.fillStyle = "#1f2937";
+      ctx.fillRect(28, -32, 70, 10);
+      ctx.fillStyle = "#4b5563";
+      ctx.fillRect(52, 18, 36, 38);
+      ctx.strokeRect(52, 18, 36, 38);
+      ctx.fillStyle = "#facc15";
+      ctx.fillRect(58, 22, 8, 10);
+      ctx.fillRect(70, 22, 8, 10);
+
+      // 총열 & 소염기
+      ctx.fillStyle = "#1f2937";
+      ctx.fillRect(125, -14, 95, 22);
+      ctx.fillStyle = "#0f172a";
+      ctx.fillRect(220, -17, 18, 28);
+
+      // 발사 불꽃
+      if (muzzleFlash > 0) {
+        ctx.save();
+        ctx.translate(242, -3);
+        ctx.fillStyle = "#facc15";
+        ctx.beginPath();
+        ctx.moveTo(0, 0);
+        ctx.lineTo(25, -24);
+        ctx.lineTo(18, -6);
+        ctx.lineTo(48, 0);
+        ctx.lineTo(18, 8);
+        ctx.lineTo(25, 24);
+        ctx.closePath();
+        ctx.fill();
+        ctx.fillStyle = "#ffffff";
+        ctx.beginPath();
+        ctx.arc(10, 0, 10, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+        muzzleFlash -= 1;
+      }
+
+      ctx.restore();
+    }
+
+    // 좀비떼 생성 (한 번에 20마리)
+    function spawnZombie() {
+      const margin = 45;
+      for (let i = 0; i < ZOMBIE_HORDE_SIZE; i++) {
+        const randomX = Math.random() * (canvasElement.width - margin * 2) + margin;
+        const randomY = -25 - Math.random() * 260; // 좀비떼가 자연스럽게 퍼져서 내려옴
+        items.push({
+          x: randomX,
+          y: randomY,
+          emoji: ZOMBIE,
+        });
+      }
+    }
+
+    // 점수 팝업 추가
+    function addPopup(x, y, text, color) {
+      popups.push({
+        x,
+        y,
+        text,
+        color,
+        life: 32,
+        maxLife: 32,
+      });
+    }
+
+    // 좀비 맞췄을 때 피 튀기는 효과 생성
+    function spawnBlood(x, y) {
+      for (let i = 0; i < 18; i++) {
+        const angle = Math.random() * Math.PI * 2;
+        const speed = Math.random() * 6 + 2;
+        bloodParticles.push({
+          x,
+          y,
+          vx: Math.cos(angle) * speed,
+          vy: Math.sin(angle) * speed - 2,
+          r: Math.random() * 5 + 2.5,
+          life: 24 + Math.floor(Math.random() * 14),
+          maxLife: 38,
+          color: Math.random() < 0.3 ? "#7f1d1d" : "#dc2626",
+        });
+      }
+    }
+
+    // ★ 총알(예광탄)과 배출되는 탄피 생성
+    function spawnBulletAndCasing(targetX, targetY) {
+      const w = canvasElement.width;
+      const h = canvasElement.height;
+      const baseX = w - 120;
+      const baseY = h + 15;
+      const angle = Math.atan2(targetY - baseY, targetX - baseX);
+
+      // 총구 끝 좌표
+      const muzzleX = baseX + Math.cos(angle) * 238;
+      const muzzleY = baseY + Math.sin(angle) * 238;
+      const speed = 42;
+
+      bullets.push({
+        x: muzzleX,
+        y: muzzleY,
+        vx: Math.cos(angle) * speed,
+        vy: Math.sin(angle) * speed,
+        angle,
+        life: 16,
+      });
+
+      // 탄피 배출구(총 몸체 위쪽) 좌표
+      const ejectX = baseX + Math.cos(angle) * 65;
+      const ejectY = baseY + Math.sin(angle) * 65;
+      casings.push({
+        x: ejectX,
+        y: ejectY,
+        vx: Math.random() * 3.5 + 3.5, // 오른쪽으로 튕겨나감
+        vy: -(Math.random() * 4.5 + 5.5), // 위로 솟구쳤다가 떨어짐
+        angle: Math.random() * Math.PI * 2,
+        rotSpeed: (Math.random() - 0.5) * 0.45,
+        life: 55,
+      });
+    }
+
+    // 게임 시작
+    function startGame() {
+      score = 0;
+      combo = 0;
+      infection = 0;
+      timeLeft = GAME_TIME;
+      items = [];
+      popups = [];
+      bloodParticles = [];
+      bullets = [];
+      casings = [];
+      muzzleFlash = 0;
+      screenShake = 0;
+      towerCollapse = 0;
+      towerCollapseStarted = false;
+      namsanCollapse = 0;
+      namsanCollapseStarted = false;
+      missiles = [];
+      explosions = [];
+      missileCooldown = 0;
+      missileWarningShown = false;
+      isPlaying = true;
+
+      try {
+        if (!audioCtx) {
+          const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+          audioCtx = new AudioContextClass();
+        }
+        if (audioCtx.state === "suspended") audioCtx.resume();
+      } catch (e) {}
+
+      startScreen.classList.add("hidden");
+      endScreen.classList.add("hidden");
+
+      clearInterval(spawnTimer);
+      clearInterval(countdownTimer);
+
+      spawnZombie(); // 시작하자마자 첫 좀비 등장!
+      spawnTimer = setInterval(spawnZombie, SPAWN);
+
+      countdownTimer = setInterval(() => {
+        timeLeft -= 1;
+        if (timeLeft <= 0) {
+          timeLeft = 0;
+          endGame();
+        }
+      }, 1000);
+    }
+
+    // 게임 종료
+    function endGame(isDead = false) {
+      isPlaying = false;
+      clearInterval(spawnTimer);
+      clearInterval(countdownTimer);
+      items = [];
+
+      const isNewRecord = score > bestScore;
+      if (isNewRecord) {
+        bestScore = score;
+        saveBestScore(bestScore);
+      }
+
+      finalScoreText.textContent = isDead
+        ? `사망! (감염 100%) / 점수: ${score}`
+        : `끝! 내 점수: ${score}`;
+      bestScoreText.textContent = `최고 점수: ${bestScore}`;
+      newRecordText.classList.toggle("hidden", !isNewRecord);
+      endScreen.classList.remove("hidden");
+    }
+
+    // 버튼 이벤트 연결
+    startBtn.addEventListener("click", startGame);
+    restartBtn.addEventListener("click", startGame);
+
+    // 마우스/터치로도 조준 가능하게 이벤트 추가
+    function updatePointer(clientX, clientY) {
+      const rect = canvasElement.getBoundingClientRect();
+      pointerX = ((clientX - rect.left) / rect.width) * canvasElement.width;
+      pointerY = ((clientY - rect.top) / rect.height) * canvasElement.height;
+      usingPointer = true;
+    }
+
+    canvasElement.addEventListener("mousemove", (e) => {
+      updatePointer(e.clientX, e.clientY);
+    });
+
+    canvasElement.addEventListener(
+      "touchmove",
+      (e) => {
+        e.preventDefault();
+        if (e.touches.length > 0) {
+          updatePointer(e.touches[0].clientX, e.touches[0].clientY);
+        }
+      },
+      { passive: false }
+    );
+
+    canvasElement.addEventListener(
+      "touchstart",
+      (e) => {
+        if (e.touches.length > 0) {
+          updatePointer(e.touches[0].clientX, e.touches[0].clientY);
+        }
+      },
+      { passive: true }
+    );
+
+    // 메인 그리기 루프 (카메라가 없어도 항상 부드럽게 동작!)
+    function renderLoop() {
+      ctx.save();
+
+      // 발사할 때 화면 살짝 흔들림
+      if (screenShake > 0) {
+        const dx = (Math.random() - 0.5) * screenShake;
+        const dy = (Math.random() - 0.5) * screenShake;
+        ctx.translate(dx, dy);
+        screenShake -= 1;
+      }
+
+      ctx.clearRect(0, 0, canvasElement.width, canvasElement.height);
+
+      // 웹캠 영상이 있으면 좌우반전해서 그리기
+      if (cameraReady && latestCameraImage) {
+        ctx.save();
+        ctx.translate(canvasElement.width, 0);
+        ctx.scale(-1, 1);
+        ctx.drawImage(latestCameraImage, 0, 0, canvasElement.width, canvasElement.height);
+        ctx.restore();
+      } else {
+        ctx.fillStyle = "#12090c";
+        ctx.fillRect(0, 0, canvasElement.width, canvasElement.height);
+      }
+
+      // 멸망한 서울 배경 효과
+      drawRuinedSeoulBackground();
+
+      // 25초 이하일 때 서울에 떨어지는 미사일과 폭발 효과
+      updateAndDrawMissiles();
+
+      // 현재 조준점 결정 (웹캠 검지 우선, 없으면 마우스/터치)
+      const aimX = fingerX !== null ? fingerX : usingPointer ? pointerX : null;
+      const aimY = fingerY !== null ? fingerY : usingPointer ? pointerY : null;
+
+      // 게임 진행 중일 때 좀비 이동 및 충돌 판정
+      if (isPlaying) {
+        const progress = (GAME_TIME - timeLeft) / GAME_TIME;
+        const currentSpeed = SPEED * (1 + (MAX_SPEED_MULT - 1) * progress);
+
+        ctx.font = `${EMOJI_SIZE}px sans-serif`;
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+
+        for (let i = items.length - 1; i >= 0; i--) {
+          const item = items[i];
+          item.y += currentSpeed;
+
+          if (aimX !== null && aimY !== null) {
+            const dist = Math.hypot(item.x - aimX, item.y - aimY);
+            if (dist <= HIT_DIST) {
+              muzzleFlash = 5;
+              screenShake = 6;
+              combo += 1;
+              const bonus = combo >= 5 ? 1 : 0;
+              const gained = 2 + bonus;
+              score += gained;
+              playShootSound();
+              spawnBulletAndCasing(item.x, item.y); // 총알 발사 + 탄피 배출!
+              spawnBlood(item.x, item.y); // 피 터지는 효과!
+              addPopup(
+                item.x,
+                item.y,
+                bonus > 0 ? `+${gained} (${combo}콤보!)` : `+${gained}`,
+                "#4ade80"
+              );
+              items.splice(i, 1);
+              continue;
+            }
+          }
+
+          if (item.y > canvasElement.height + EMOJI_SIZE) {
+            combo = 0; // 좀비를 놓치면 콤보 초기화
+            infection = Math.min(100, infection + INFECTION_STEP);
+            screenShake = 8;
+            addPopup(item.x, canvasElement.height - 60, `+${INFECTION_STEP}% 감염!`, "#ef4444");
+            items.splice(i, 1);
+
+            if (infection >= 100) {
+              endGame(true); // 감염도 100% 사망
+              break;
+            }
+            continue;
+          }
+
+          ctx.fillText(item.emoji, item.x, item.y);
+        }
+      }
+
+      // 피 튀기는 파티클 그리기
+      for (let i = bloodParticles.length - 1; i >= 0; i--) {
+        const b = bloodParticles[i];
+        b.x += b.vx;
+        b.y += b.vy;
+        b.vy += 0.35; // 중력으로 아래로 떨어짐
+        b.life -= 1;
+
+        if (b.life <= 0) {
+          bloodParticles.splice(i, 1);
+          continue;
+        }
+
+        ctx.save();
+        ctx.globalAlpha = Math.max(0, b.life / b.maxLife);
+        ctx.beginPath();
+        ctx.arc(b.x, b.y, b.r, 0, Math.PI * 2);
+        ctx.fillStyle = b.color;
+        ctx.fill();
+        ctx.restore();
+      }
+
+      // ★ 날아가는 총알(예광탄) 그리기
+      for (let i = bullets.length - 1; i >= 0; i--) {
+        const bl = bullets[i];
+        bl.x += bl.vx;
+        bl.y += bl.vy;
+        bl.life -= 1;
+
+        if (
+          bl.life <= 0 ||
+          bl.x < -30 ||
+          bl.x > canvasElement.width + 30 ||
+          bl.y < -30 ||
+          bl.y > canvasElement.height + 30
+        ) {
+          bullets.splice(i, 1);
+          continue;
+        }
+
+        ctx.save();
+        ctx.translate(bl.x, bl.y);
+        ctx.rotate(bl.angle);
+        ctx.strokeStyle = "#fde047";
+        ctx.lineWidth = 4;
+        ctx.lineCap = "round";
+        ctx.beginPath();
+        ctx.moveTo(-26, 0);
+        ctx.lineTo(0, 0);
+        ctx.stroke();
+
+        ctx.fillStyle = "#ffffff";
+        ctx.beginPath();
+        ctx.arc(0, 0, 2.5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+
+      // ★ 회전하며 떨어지는 황동 탄피 그리기
+      for (let i = casings.length - 1; i >= 0; i--) {
+        const c = casings[i];
+        c.x += c.vx;
+        c.y += c.vy;
+        c.vy += 0.42; // 중력으로 아래로 낙하
+        c.angle += c.rotSpeed;
+        c.life -= 1;
+
+        if (c.life <= 0 || c.y > canvasElement.height + 20) {
+          casings.splice(i, 1);
+          continue;
+        }
+
+        ctx.save();
+        ctx.translate(c.x, c.y);
+        ctx.rotate(c.angle);
+        ctx.fillStyle = "#eab308";
+        ctx.strokeStyle = "#713f12";
+        ctx.lineWidth = 1;
+        ctx.fillRect(-5, -2.5, 10, 5);
+        ctx.strokeRect(-5, -2.5, 10, 5);
+        ctx.restore();
+      }
+
+      // 팝업 글자 그리기
+      ctx.font = 'bold 28px "Malgun Gothic", sans-serif';
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      for (let i = popups.length - 1; i >= 0; i--) {
+        const p = popups[i];
+        p.y -= 1.8;
+        p.life -= 1;
+        if (p.life <= 0) {
+          popups.splice(i, 1);
+          continue;
+        }
+        ctx.save();
+        ctx.globalAlpha = p.life / p.maxLife;
+        ctx.lineWidth = 4;
+        ctx.strokeStyle = "#000000";
+        ctx.strokeText(p.text, p.x, p.y);
+        ctx.fillStyle = p.color;
+        ctx.fillText(p.text, p.x, p.y);
+        ctx.restore();
+      }
+
+      // 기관총 그리기
+      drawMachineGun(aimX, aimY);
+
+      // 조준점(노란 점) 그리기
+      if (aimX !== null && aimY !== null) {
+        ctx.beginPath();
+        ctx.arc(aimX, aimY, 12, 0, Math.PI * 2);
+        ctx.fillStyle = "#facc15";
+        ctx.fill();
+        ctx.lineWidth = 3;
+        ctx.strokeStyle = "#ffffff";
+        ctx.stroke();
+      }
+
+      // 게임 중 점수 / 시간 / 콤보 표시
+      if (isPlaying) {
+        ctx.font = 'bold 30px "Malgun Gothic", sans-serif';
+        ctx.textBaseline = "top";
+        ctx.lineWidth = 5;
+        ctx.strokeStyle = "#000000";
+
+        ctx.textAlign = "left";
+        ctx.strokeText(`점수 ${score}`, 18, 16);
+        ctx.fillStyle = "#facc15";
+        ctx.fillText(`점수 ${score}`, 18, 16);
+
+        if (combo >= 2) {
+          ctx.font = 'bold 20px "Malgun Gothic", sans-serif';
+          ctx.strokeText(`${combo} COMBO`, 18, 54);
+          ctx.fillStyle = "#4ade80";
+          ctx.fillText(`${combo} COMBO`, 18, 54);
+        }
+
+        ctx.font = 'bold 30px "Malgun Gothic", sans-serif';
+        ctx.textAlign = "right";
+        ctx.strokeText(`시간 ${timeLeft}`, canvasElement.width - 18, 16);
+        ctx.fillStyle = timeLeft <= 5 ? "#ff4d4d" : "#ffffff";
+        ctx.fillText(`시간 ${timeLeft}`, canvasElement.width - 18, 16);
+
+        // 화면 아래쪽 감염도 게이지 바
+        const barW = 260;
+        const barH = 18;
+        const barX = (canvasElement.width - barW) / 2;
+        const barY = canvasElement.height - 30;
+
+        ctx.fillStyle = "rgba(0, 0, 0, 0.7)";
+        ctx.fillRect(barX - 2, barY - 2, barW + 4, barH + 4);
+
+        const fillW = (barW * infection) / 100;
+        ctx.fillStyle =
+          infection >= 70 ? "#ef4444" : infection >= 40 ? "#f59e0b" : "#22c55e";
+        ctx.fillRect(barX, barY, fillW, barH);
+
+        ctx.font = 'bold 14px "Malgun Gothic", sans-serif';
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.lineWidth = 3;
+        ctx.strokeStyle = "#000000";
+        ctx.strokeText(`감염도 ${infection}%`, canvasElement.width / 2, barY + barH / 2);
+        ctx.fillStyle = "#ffffff";
+        ctx.fillText(`감염도 ${infection}%`, canvasElement.width / 2, barY + barH / 2);
+      }
+
+      ctx.restore();
+      requestAnimationFrame(renderLoop);
+    }
+
+    // 게임 화면 루프 바로 시작!
+    requestAnimationFrame(renderLoop);
+
+    // MediaPipe Hands & 카메라 설정 (실패해도 게임은 정상 동작)
+    try {
+      if (typeof Hands !== "undefined" && typeof Camera !== "undefined") {
+        const hands = new Hands({
+          locateFile: (file) =>
+            `https://cdn.jsdelivr.net/npm/@mediapipe/hands@0.4.1675469240/${file}`,
+        });
+
+        hands.setOptions({
+          maxNumHands: 1,
+          modelComplexity: 0,
+          minDetectionConfidence: 0.5,
+          minTrackingConfidence: 0.5,
+        });
+
+        hands.onResults((results) => {
+          latestCameraImage = results.image;
+          cameraReady = true;
+
+          if (results.multiHandLandmarks && results.multiHandLandmarks.length > 0) {
+            const tip = results.multiHandLandmarks[0][8];
+            fingerX = (1 - tip.x) * canvasElement.width;
+            fingerY = tip.y * canvasElement.height;
+            messageElement.textContent = isPlaying
+              ? `${ZOMBIE}(+2)를 조준해 쏘세요!`
+              : "시작 버튼을 눌러 게임을 시작해 보세요!";
+          } else {
+            fingerX = null;
+            fingerY = null;
+          }
+        });
+
+        const camera = new Camera(videoElement, {
+          onFrame: async () => {
+            await hands.send({ image: videoElement });
+          },
+          width: 640,
+          height: 480,
+        });
+
+        camera.start().catch(() => {
+          messageElement.textContent =
+            "카메라를 켤 수 없어요. 주소창의 자물쇠에서 카메라를 허용해 주세요 (마우스/터치로 플레이 가능!)";
+        });
+      } else {
+        messageElement.textContent = "마우스/터치로 조준해 플레이할 수 있습니다!";
+      }
+    } catch (e) {
+      messageElement.textContent = "마우스/터치로 조준해 플레이할 수 있습니다!";
+    }
+  </script>
+</body>
+</html>
