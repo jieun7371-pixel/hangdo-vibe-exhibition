@@ -1,0 +1,694 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <title>다섯 손가락 인식 + 무량공처</title>
+  <!-- MediaPipe 카메라와 손 인식 라이브러리 불러오기 -->
+  <script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils@0.3.1675466862/camera_utils.js" crossorigin="anonymous"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands@0.4.1675469240/hands.js" crossorigin="anonymous"></script>
+  <style>
+    /* 화면 전체를 깔끔하게 가운데 정렬하기 */
+    body {
+      margin: 0;
+      padding: 20px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      background-color: #f0f4f8;
+      font-family: sans-serif;
+    }
+    h1 {
+      font-size: 24px;
+      color: #333;
+      margin-bottom: 10px;
+    }
+    /* 안내 문구 스타일 */
+    p.guide {
+      font-size: 14px;
+      color: #555;
+      margin-top: 0;
+      margin-bottom: 12px;
+    }
+    /* 그림을 그릴 캔버스 꾸미기 */
+    #output_canvas {
+      width: 640px;
+      height: 480px;
+      border-radius: 12px;
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
+      background-color: #000;
+      transition: transform 0.05s;
+    }
+    /* 영역전개 발동 시 캔버스가 부르르 떨리는 흔들림 효과 */
+    .shake {
+      animation: shakeAnim 0.14s infinite;
+    }
+    @keyframes shakeAnim {
+      0%   { transform: translate(0px, 0px); }
+      25%  { transform: translate(-4px, 3px); }
+      50%  { transform: translate(4px, -3px); }
+      75%  { transform: translate(-3px, -4px); }
+      100% { transform: translate(3px, 4px); }
+    }
+    /* 카메라 에러 메시지 스타일 */
+    #error-msg {
+      display: none;
+      margin-top: 15px;
+      color: #d32f2f;
+      font-weight: bold;
+      font-size: 16px;
+    }
+    /* 원본 비디오는 화면에 안 보이게 숨김 (캔버스에 대신 그릴 거예요) */
+    video {
+      display: none;
+    }
+
+    /* 맨 처음 화면에 띄울 고죠 수인 안내 창 스타일 */
+    #intro-overlay {
+      position: fixed;
+      inset: 0;
+      background-color: rgba(5, 10, 25, 0.9);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      z-index: 100;
+      color: #fff;
+      text-align: center;
+      padding: 20px;
+    }
+    .intro-card {
+      background-color: #0d1b3e;
+      border: 2px solid #40c4ff;
+      border-radius: 16px;
+      padding: 30px;
+      max-width: 400px;
+      box-shadow: 0 8px 35px rgba(64, 196, 255, 0.45);
+    }
+    .intro-card h2 {
+      margin-top: 0;
+      color: #80d8ff;
+      font-size: 24px;
+    }
+    .intro-card p {
+      font-size: 16px;
+      line-height: 1.5;
+      color: #e3f2fd;
+    }
+    #start-btn {
+      margin-top: 16px;
+      padding: 12px 28px;
+      font-size: 16px;
+      font-weight: bold;
+      background-color: #00b0ff;
+      color: #fff;
+      border: none;
+      border-radius: 8px;
+      cursor: pointer;
+    }
+    #start-btn:hover {
+      background-color: #0091ea;
+    }
+
+    /* 영역전개 발동 시 웹캠을 끄고 화면 전체를 덮는 초대형 사진 & 배경 이펙트 창 */
+    #domain-fullscreen {
+      display: none;
+      position: fixed;
+      inset: 0;
+      z-index: 200;
+      background-color: #030314;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+    }
+    /* 영역전개 직후 화면 전체가 강렬하게 흔들리는 연출 */
+    .screen-shake {
+      animation: domainScreenShake 0.6s ease-out;
+    }
+    @keyframes domainScreenShake {
+      0%   { transform: translate(0, 0) scale(1); }
+      10%  { transform: translate(-18px, 12px) scale(1.03); }
+      20%  { transform: translate(16px, -14px) scale(1.03); }
+      30%  { transform: translate(-14px, -10px) scale(1.02); }
+      40%  { transform: translate(12px, 14px) scale(1.02); }
+      50%  { transform: translate(-10px, 6px) scale(1.01); }
+      60%  { transform: translate(8px, -8px) scale(1.01); }
+      75%  { transform: translate(-4px, 4px) scale(1); }
+      90%  { transform: translate(2px, -2px) scale(1); }
+      100% { transform: translate(0, 0) scale(1); }
+    }
+    /* 배경 전체에 화려한 우주 이펙트를 그릴 캔버스 */
+    #bg-effect-canvas {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      z-index: 1;
+    }
+    /* 초대형 사진 액자 */
+    .big-photo-card {
+      position: relative;
+      z-index: 2;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 18px 18px 24px 18px;
+      background: rgba(13, 27, 62, 0.78);
+      border: 3px solid #40c4ff;
+      border-radius: 18px;
+      box-shadow: 0 0 40px rgba(0, 229, 255, 0.8), 0 0 90px rgba(224, 64, 251, 0.55);
+      animation: popIn 0.35s ease-out;
+    }
+    @keyframes popIn {
+      0%   { transform: scale(0.5); opacity: 0; }
+      70%  { transform: scale(1.05); opacity: 1; }
+      100% { transform: scale(1); opacity: 1; }
+    }
+    #captured-img {
+      width: min(85vw, 760px);
+      height: auto;
+      max-height: 68vh;
+      object-fit: cover;
+      border-radius: 10px;
+      border: 2px solid #80d8ff;
+      display: block;
+    }
+    .domain-title {
+      margin: 16px 0 10px 0;
+      font-size: clamp(26px, 4.5vw, 44px);
+      font-weight: bold;
+      color: #e0f7fa;
+      text-shadow: 0 0 12px #00e5ff, 0 0 28px #7c4dff;
+      letter-spacing: 2px;
+    }
+    #retry-btn {
+      padding: 10px 26px;
+      font-size: 16px;
+      font-weight: bold;
+      background: linear-gradient(90deg, #00b0ff, #7c4dff);
+      color: #fff;
+      border: none;
+      border-radius: 8px;
+      cursor: pointer;
+      box-shadow: 0 0 16px rgba(0, 229, 255, 0.6);
+    }
+    #retry-btn:hover {
+      filter: brightness(1.15);
+    }
+  </style>
+</head>
+<body>
+
+  <!-- 맨 처음에 고죠 수인을 보여주며 따라해 보라고 안내하는 화면 -->
+  <div id="intro-overlay">
+    <div class="intro-card">
+      <h2>🤞 고죠의 수인을 따라 해 보세요!</h2>
+      <!-- 간단한 SVG 그림으로 고죠의 무량공처 수인 모양 표현 -->
+      <svg width="160" height="160" viewBox="0 0 160 160" xmlns="http://www.w3.org/2000/svg">
+        <!-- 손바닥 -->
+        <rect x="46" y="84" width="66" height="56" rx="18" fill="#ffccbc" stroke="#37474f" stroke-width="3"/>
+        <!-- 검지 (똑바로 길게 핌) -->
+        <rect x="58" y="18" width="16" height="72" rx="8" fill="#ffccbc" stroke="#37474f" stroke-width="3"/>
+        <!-- 중지 (검지 앞으로 확실히 교차) -->
+        <rect x="69" y="16" width="16" height="74" rx="8" transform="rotate(-18 77 53)" fill="#ffab91" stroke="#37474f" stroke-width="3"/>
+        <!-- 약지 (앞으로 접음) -->
+        <rect x="86" y="72" width="16" height="30" rx="8" fill="#ffab91" stroke="#37474f" stroke-width="3"/>
+        <!-- 새끼 (앞으로 접음) -->
+        <rect x="101" y="76" width="15" height="26" rx="7" fill="#ffab91" stroke="#37474f" stroke-width="3"/>
+        <!-- 엄지 -->
+        <rect x="34" y="96" width="22" height="34" rx="10" transform="rotate(-25 45 113)" fill="#ffab91" stroke="#37474f" stroke-width="3"/>
+        <!-- 교차하는 부분 강조 표시 (무량공처 푸른빛) -->
+        <circle cx="70" cy="36" r="10" fill="none" stroke="#40c4ff" stroke-width="3"/>
+      </svg>
+      <p>
+        <strong>검지</strong>와 <strong>중지</strong>를 펴서 <strong>확실히 꼬아(교차해)</strong> 주시고,<br>
+        <strong>약지</strong>와 <strong>새끼손가락</strong>을 접어 보세요!
+      </p>
+      <button id="start-btn">무량공처 펼치러 가기!</button>
+    </div>
+  </div>
+
+  <h1>🖐️ 다섯 손가락을 모두 움직여 보세요!</h1>
+  <p class="guide">💡 팁: 검지와 중지를 펴서 <strong>확실히 꼬고(교차)</strong>, 약지와 새끼손가락을 접어 보세요!</p>
+  
+  <!-- 카메라 영상을 받아올 숨겨진 비디오 태그 -->
+  <video id="input_video" playsinline></video>
+  
+  <!-- 영상과 점들을 그릴 640x480 크기의 캔버스 -->
+  <canvas id="output_canvas" width="640" height="480"></canvas>
+  
+  <!-- 카메라 오류 시 보여줄 문구 -->
+  <div id="error-msg">카메라를 켤 수 없어요. 주소창의 자물쇠에서 카메라를 허용해 주세요</div>
+
+  <!-- 영역전개 시 웹캠을 끄고 초대형 사진과 초화려 배경 이펙트를 보여줄 공간 -->
+  <div id="domain-fullscreen">
+    <canvas id="bg-effect-canvas"></canvas>
+    <div class="big-photo-card">
+      <img id="captured-img" src="" alt="찍힌 얼굴 사진">
+      <p class="domain-title">🌌 영역전개, 너 못생김.</p>
+      <button id="retry-btn">🔄 다시 하기 (웹캠 켜기)</button>
+    </div>
+  </div>
+
+  <script>
+    const videoElement = document.getElementById('input_video');
+    const canvasElement = document.getElementById('output_canvas');
+    const canvasCtx = canvasElement.getContext('2d');
+    const errorMsg = document.getElementById('error-msg');
+    const introOverlay = document.getElementById('intro-overlay');
+    const startBtn = document.getElementById('start-btn');
+
+    // 전체화면 영역전개 창과 배경 이펙트 캔버스
+    const domainFullscreen = document.getElementById('domain-fullscreen');
+    const bgCanvas = document.getElementById('bg-effect-canvas');
+    const bgCtx = bgCanvas.getContext('2d');
+    const capturedImg = document.getElementById('captured-img');
+    const retryBtn = document.getElementById('retry-btn');
+
+    // 시작 버튼을 누르면 안내 화면을 닫기
+    startBtn.addEventListener('click', () => {
+      introOverlay.style.display = 'none';
+    });
+
+    // 다섯 손가락 끝의 랜드마크 번호와 색상, 이름 정하기
+    // 검지(8번)는 기존처럼 노란색으로 유지!
+    const fingers = [
+      { id: 4,  name: '엄지', color: '#FF5252', rgb: '255, 82, 82' },   // 빨강
+      { id: 8,  name: '검지', color: '#FFEB3B', rgb: '255, 235, 59' },  // 노랑 (기존)
+      { id: 12, name: '중지', color: '#69F0AE', rgb: '105, 240, 174' }, // 초록
+      { id: 16, name: '약지', color: '#40C4FF', rgb: '64, 196, 255' },  // 파랑
+      { id: 20, name: '새끼', color: '#E040FB', rgb: '224, 64, 251' }   // 보라
+    ];
+
+    // 손가락마다 지나간 흔적(좌표)을 따로 저장해 둘 공간
+    const trails = {
+      4: [],
+      8: [],
+      12: [],
+      16: [],
+      20: []
+    };
+    const maxTrailLength = 15; // 최대 15개의 흔적까지만 기억하기
+
+    // 영역전개 발동 중인지(웹캠이 꺼져 있는지) 기억하는 변수
+    let isDomainExpanded = false;
+    let bgAnimationId = null;
+
+    // 무량공처 이펙트용 별빛 파티클 리스트, 플래시 투명도, 회전 각도
+    let particles = [];
+    let flashAlpha = 0;
+    let vortexAngle = 0;
+
+    // 전체화면 배경용 우주 별빛 & 빛줄기 데이터
+    let bgStars = [];
+    let bgAngle = 0;
+    let bgPulse = 0;
+
+    function initBgEffect() {
+      bgCanvas.width = window.innerWidth;
+      bgCanvas.height = window.innerHeight;
+      bgStars = [];
+      const colors = ['#FFFFFF', '#40C4FF', '#80D8FF', '#7C4DFF', '#E040FB', '#00E5FF', '#FFEB3B'];
+      for (let i = 0; i < 160; i++) {
+        const angle = Math.random() * Math.PI * 2;
+        const speed = 3 + Math.random() * 12;
+        bgStars.push({
+          x: bgCanvas.width / 2,
+          y: bgCanvas.height / 2,
+          vx: Math.cos(angle) * speed,
+          vy: Math.sin(angle) * speed,
+          size: 1.5 + Math.random() * 4.5,
+          color: colors[Math.floor(Math.random() * colors.length)],
+          dist: Math.random() * Math.max(bgCanvas.width, bgCanvas.height) * 0.6
+        });
+      }
+    }
+
+    // 초대형 사진 뒤 배경에 초화려 무량공처 이펙트를 계속 그리는 함수
+    function animateBgEffect() {
+      if (!isDomainExpanded) return;
+
+      const w = bgCanvas.width;
+      const h = bgCanvas.height;
+      const cx = w / 2;
+      const cy = h / 2;
+      bgAngle += 0.025;
+      bgPulse += 0.06;
+
+      // 살짝 투명한 남색으로 덮어서 별빛이 지나간 꼬리(잔상) 만들기
+      bgCtx.fillStyle = 'rgba(4, 5, 22, 0.25)';
+      bgCtx.fillRect(0, 0, w, h);
+
+      // 1. 중앙에서 퍼지는 우주 성운 그라데이션
+      const maxR = Math.max(w, h) * 0.75;
+      const grad = bgCtx.createRadialGradient(cx, cy, 40, cx, cy, maxR);
+      grad.addColorStop(0, 'rgba(0, 229, 255, 0.22)');
+      grad.addColorStop(0.4, 'rgba(124, 77, 255, 0.18)');
+      grad.addColorStop(0.75, 'rgba(224, 64, 251, 0.12)');
+      grad.addColorStop(1, 'rgba(3, 3, 18, 0.4)');
+      bgCtx.fillStyle = grad;
+      bgCtx.fillRect(0, 0, w, h);
+
+      // 2. 회전하는 다중 네온 링(고리)과 빛의 줄기
+      bgCtx.save();
+      bgCtx.translate(cx, cy);
+      bgCtx.rotate(bgAngle);
+      for (let i = 0; i < 6; i++) {
+        const ringR = 140 + i * 75 + Math.sin(bgPulse + i) * 18;
+        bgCtx.beginPath();
+        bgCtx.arc(0, 0, ringR, i * 0.9, i * 0.9 + Math.PI * 1.45);
+        bgCtx.strokeStyle = i % 2 === 0 ? 'rgba(64, 196, 255, 0.7)' : 'rgba(224, 64, 251, 0.65)';
+        bgCtx.lineWidth = 3 + (i % 3) * 2;
+        bgCtx.shadowColor = bgCtx.strokeStyle;
+        bgCtx.shadowBlur = 18;
+        bgCtx.stroke();
+      }
+
+      // 중앙에서 사방으로 뻗는 빛의 폭발(광선) 24줄
+      for (let i = 0; i < 24; i++) {
+        const lineAngle = (i / 24) * Math.PI * 2;
+        const innerR = 80 + Math.random() * 60;
+        const outerR = maxR;
+        bgCtx.beginPath();
+        bgCtx.moveTo(Math.cos(lineAngle) * innerR, Math.sin(lineAngle) * innerR);
+        bgCtx.lineTo(Math.cos(lineAngle) * outerR, Math.sin(lineAngle) * outerR);
+        bgCtx.strokeStyle = i % 3 === 0 ? 'rgba(255, 255, 255, 0.5)' : 'rgba(0, 229, 255, 0.35)';
+        bgCtx.lineWidth = 1 + Math.random() * 2.5;
+        bgCtx.stroke();
+      }
+      bgCtx.restore();
+
+      // 3. 쏟아지는 별빛/파티클 움직이기
+      for (const s of bgStars) {
+        s.x += s.vx;
+        s.y += s.vy;
+
+        // 화면 밖으로 나가면 다시 중앙에서 튀어나오게 하기
+        if (s.x < 0 || s.x > w || s.y < 0 || s.y > h) {
+          s.x = cx;
+          s.y = cy;
+          const angle = Math.random() * Math.PI * 2;
+          const speed = 4 + Math.random() * 14;
+          s.vx = Math.cos(angle) * speed;
+          s.vy = Math.sin(angle) * speed;
+        }
+
+        bgCtx.save();
+        bgCtx.shadowColor = s.color;
+        bgCtx.shadowBlur = 12;
+        bgCtx.beginPath();
+        bgCtx.arc(s.x, s.y, s.size, 0, Math.PI * 2);
+        bgCtx.fillStyle = s.color;
+        bgCtx.fill();
+        bgCtx.restore();
+      }
+
+      bgAnimationId = requestAnimationFrame(animateBgEffect);
+    }
+
+    // 창 크기가 바뀌어도 배경 이펙트 크기를 맞추기
+    window.addEventListener('resize', () => {
+      if (isDomainExpanded) {
+        bgCanvas.width = window.innerWidth;
+        bgCanvas.height = window.innerHeight;
+      }
+    });
+
+    // '다시 하기' 버튼을 누르면 영역전개를 풀고 웹캠 화면으로 복귀
+    retryBtn.addEventListener('click', () => {
+      isDomainExpanded = false;
+      domainFullscreen.style.display = 'none';
+      domainFullscreen.classList.remove('screen-shake');
+      canvasElement.style.display = 'block';
+      if (bgAnimationId) {
+        cancelAnimationFrame(bgAnimationId);
+        bgAnimationId = null;
+      }
+      // 흔적 초기화
+      for (const finger of fingers) {
+        trails[finger.id].length = 0;
+      }
+    });
+
+    // 화면 중앙에서 사방으로 퍼지는 우주의 별빛 파티클을 만드는 함수
+    function createCosmicBurst() {
+      const colors = ['#FFFFFF', '#40C4FF', '#80D8FF', '#7C4DFF', '#E040FB', '#00E5FF'];
+      for (let i = 0; i < 80; i++) {
+        const angle = Math.random() * Math.PI * 2; // 무작위 방향
+        const speed = 2 + Math.random() * 11;      // 무작위 속도
+        particles.push({
+          x: canvasElement.width / 2,
+          y: canvasElement.height / 2,
+          vx: Math.cos(angle) * speed,
+          vy: Math.sin(angle) * speed,
+          size: 2 + Math.random() * 6,
+          color: colors[Math.floor(Math.random() * colors.length)],
+          life: 1.0 // 수명 (1.0에서 0으로 점점 사라짐)
+        });
+      }
+    }
+
+    // 무량공처(우주·심연·빛의 소용돌이) 이펙트를 그리는 함수 (캔버스용)
+    function drawInfiniteVoidEffects() {
+      const cx = canvasElement.width / 2;
+      const cy = canvasElement.height / 2;
+      vortexAngle += 0.08;
+
+      // 1. 가장자리에서 중앙으로 어두운 우주(남색/보라색) 그라데이션 덮기
+      const bgGrad = canvasCtx.createRadialGradient(cx, cy, 40, cx, cy, 380);
+      bgGrad.addColorStop(0, 'rgba(64, 196, 255, 0.2)');
+      bgGrad.addColorStop(0.5, 'rgba(49, 27, 146, 0.45)');
+      bgGrad.addColorStop(1, 'rgba(5, 5, 20, 0.85)');
+      canvasCtx.fillStyle = bgGrad;
+      canvasCtx.fillRect(0, 0, canvasElement.width, canvasElement.height);
+
+      // 2. 중앙에서 회전하는 푸른빛·흰빛의 무한 공간 링(고리) 그리기
+      canvasCtx.save();
+      canvasCtx.translate(cx, cy);
+      canvasCtx.rotate(vortexAngle);
+      for (let i = 0; i < 3; i++) {
+        canvasCtx.beginPath();
+        canvasCtx.arc(0, 0, 110 + i * 55, i * 1.2, i * 1.2 + Math.PI * 1.3);
+        canvasCtx.strokeStyle = i % 2 === 0 ? 'rgba(128, 216, 255, 0.8)' : 'rgba(224, 64, 251, 0.7)';
+        canvasCtx.lineWidth = 3 + i;
+        canvasCtx.stroke();
+      }
+
+      // 3. 중앙에서 바깥으로 뻗어 나가는 수많은 빛의 줄기
+      for (let i = 0; i < 18; i++) {
+        const lineAngle = (i / 18) * Math.PI * 2;
+        const innerR = 70 + Math.random() * 40;
+        const outerR = 260 + Math.random() * 140;
+        canvasCtx.beginPath();
+        canvasCtx.moveTo(Math.cos(lineAngle) * innerR, Math.sin(lineAngle) * innerR);
+        canvasCtx.lineTo(Math.cos(lineAngle) * outerR, Math.sin(lineAngle) * outerR);
+        canvasCtx.strokeStyle = i % 3 === 0 ? 'rgba(255, 255, 255, 0.75)' : 'rgba(64, 196, 255, 0.55)';
+        canvasCtx.lineWidth = 1 + Math.random() * 2.5;
+        canvasCtx.stroke();
+      }
+      canvasCtx.restore();
+    }
+
+    // 별빛 파티클들을 움직이고 화면에 그리는 함수
+    function updateAndDrawParticles() {
+      for (let i = particles.length - 1; i >= 0; i--) {
+        const p = particles[i];
+        p.x += p.vx;
+        p.y += p.vy;
+        p.life -= 0.025; // 서서히 사라짐
+
+        if (p.life <= 0) {
+          particles.splice(i, 1); // 수명이 다하면 삭제
+          continue;
+        }
+
+        canvasCtx.save();
+        canvasCtx.globalAlpha = p.life;
+        canvasCtx.shadowColor = p.color;
+        canvasCtx.shadowBlur = 10;
+        canvasCtx.beginPath();
+        canvasCtx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+        canvasCtx.fillStyle = p.color;
+        canvasCtx.fill();
+        canvasCtx.restore();
+      }
+    }
+
+    // 두 점 사이의 거리를 계산하는 간단한 함수
+    function getDistance(p1, p2) {
+      const dx = p1.x - p2.x;
+      const dy = p1.y - p2.y;
+      return Math.sqrt(dx * dx + dy * dy);
+    }
+
+    // 고죠의 무량공처 수인 모양인지 확인하는 함수 (손가락을 확실히 꼬아야 인식!)
+    function isGojoSign(landmarks) {
+      // 손가락 끝(tip)이 중간 마디(pip)보다 위쪽(y값이 작음)에 있으면 '펴짐'
+      const isIndexUp  = landmarks[8].y < landmarks[6].y;
+      const isMiddleUp = landmarks[12].y < landmarks[10].y;
+
+      // 약지와 새끼손가락은 중간 마디보다 아래쪽에 있으면 '접힘'
+      const isRingDown  = landmarks[16].y > landmarks[14].y;
+      const isPinkyDown = landmarks[20].y > landmarks[18].y;
+
+      // 손가락 뿌리(5, 9)의 좌우 방향과 손가락 끝(8, 12)의 좌우 방향이
+      // 서로 반대로 바뀌었는지 확인해서 '확실히 꼬아졌는지(교차했는지)' 체크!
+      const baseDiff = landmarks[5].x - landmarks[9].x;   // 검지 뿌리 - 중지 뿌리
+      const tipDiff  = landmarks[8].x - landmarks[12].x;  // 검지 끝 - 중지 끝
+      const isCrossed = (baseDiff * tipDiff) < 0;         // 부호가 반대면 교차됨!
+
+      // 꼬인 상태에서 검지 끝(8)과 중지 끝(12)이 너무 멀지 않은지 확인
+      const indexMiddleDist = getDistance(landmarks[8], landmarks[12]);
+      const isClose = indexMiddleDist < 0.075;
+
+      return isIndexUp && isMiddleUp && isRingDown && isPinkyDown && isCrossed && isClose;
+    }
+
+    // 손 인식 결과가 나올 때마다 실행되는 함수
+    function onResults(results) {
+      // 이미 영역전개가 펼쳐져 웹캠이 꺼진 상태라면 아무것도 하지 않기
+      if (isDomainExpanded) return;
+
+      // 1. 캔버스를 깨끗하게 지우기
+      canvasCtx.save();
+      canvasCtx.clearRect(0, 0, canvasElement.width, canvasElement.height);
+
+      // 2. 거울처럼 좌우 반전해서 카메라 영상 그리기
+      canvasCtx.translate(canvasElement.width, 0);
+      canvasCtx.scale(-1, 1);
+      canvasCtx.drawImage(results.image, 0, 0, canvasElement.width, canvasElement.height);
+      canvasCtx.restore(); // 좌표 설정을 원래대로 돌려놓기
+
+      let isGojoActive = false;
+
+      // 3. 화면에 손이 인식되었는지 확인하기
+      if (results.multiHandLandmarks && results.multiHandLandmarks.length > 0) {
+        // 첫 번째 손의 정보 가져오기
+        const landmarks = results.multiHandLandmarks[0];
+
+        // 4. 다섯 손가락을 하나씩 확인하면서 점과 흔적 그리기
+        for (const finger of fingers) {
+          const tip = landmarks[finger.id]; // 각 손가락 끝 좌표
+
+          // 영상이 좌우반전 되었으므로 x좌표는 (1 - x)로 뒤집어서 계산!
+          const x = (1 - tip.x) * canvasElement.width;
+          const y = tip.y * canvasElement.height;
+
+          // 현재 손가락의 흔적 리스트 가져오기
+          const trail = trails[finger.id];
+          trail.push({ x, y });
+          if (trail.length > maxTrailLength) {
+            trail.shift(); // 너무 길어지면 맨 오래된 흔적 삭제
+          }
+
+          // 지나간 흔적(꼬리)을 점점 작고 투명하게 그리기
+          for (let i = 0; i < trail.length - 1; i++) {
+            const point = trail[i];
+            const ratio = (i + 1) / trail.length; // 뒤로 갈수록 0에 가까워짐
+
+            canvasCtx.beginPath();
+            canvasCtx.arc(point.x, point.y, 12 * ratio, 0, 2 * Math.PI);
+            canvasCtx.fillStyle = `rgba(${finger.rgb}, ${ratio * 0.6})`;
+            canvasCtx.fill();
+          }
+
+          // 손가락 끝에 메인 점 그리기
+          canvasCtx.beginPath();
+          canvasCtx.arc(x, y, 14, 0, 2 * Math.PI); // 반지름 14픽셀짜리 원
+          canvasCtx.fillStyle = finger.color; // 손가락별 색상
+          canvasCtx.fill();
+          canvasCtx.lineWidth = 3;
+          canvasCtx.strokeStyle = '#FFFFFF'; // 흰색 테두리로 더 잘 보이게
+          canvasCtx.stroke();
+        }
+
+        // 5. 고죠의 무량공처 수인(확실히 꼬인 상태)이 감지되면
+        //    사진 캡처 + 웹캠 끄기 + 초대형 사진 + 화면 전체 흔들림!
+        if (isGojoSign(landmarks)) {
+          isGojoActive = true;
+
+          // 무량공처 소용돌이 및 우주 이펙트 그리기
+          drawInfiniteVoidEffects();
+          createCosmicBurst();
+
+          // 사진 찍기 (현재 캔버스에 그려진 거울 얼굴 + 무량공처 이펙트 저장)
+          capturedImg.src = canvasElement.toDataURL('image/png');
+
+          // 웹캠 캔버스를 숨기고(끄고) 초대형 사진 & 배경 이펙트 창 열기
+          isDomainExpanded = true;
+          canvasElement.classList.remove('shake');
+          canvasElement.style.display = 'none';
+          domainFullscreen.style.display = 'flex';
+
+          // 화면 전체가 쾅! 흔들리는 연출 실행
+          domainFullscreen.classList.remove('screen-shake');
+          void domainFullscreen.offsetWidth; // 애니메이션을 매번 처음부터 다시 재생하기 위한 트릭
+          domainFullscreen.classList.add('screen-shake');
+
+          initBgEffect();
+          animateBgEffect();
+          return;
+        }
+      } else {
+        // 손이 화면에서 사라지면 모든 손가락의 흔적 리스트 비우기
+        for (const finger of fingers) {
+          trails[finger.id].length = 0;
+        }
+      }
+
+      // 수인이 켜져 있을 때 캔버스 흔들기 효과 적용/해제
+      if (isGojoActive) {
+        canvasElement.classList.add('shake');
+      } else {
+        canvasElement.classList.remove('shake');
+      }
+
+      // 별빛 파티클이 남아 있다면 계속 움직이며 그리기
+      updateAndDrawParticles();
+
+      // 플래시 효과
+      if (flashAlpha > 0) {
+        canvasCtx.fillStyle = `rgba(220, 245, 255, ${flashAlpha})`;
+        canvasCtx.fillRect(0, 0, canvasElement.width, canvasElement.height);
+        flashAlpha -= 0.08;
+      }
+    }
+
+    // MediaPipe Hands 설정하기
+    const hands = new Hands({
+      locateFile: (file) => {
+        return `https://cdn.jsdelivr.net/npm/@mediapipe/hands@0.4.1675469240/${file}`;
+      }
+    });
+
+    // 요청하신 설정 적용 (손 1개만 인식, 가벼운 모델 사용)
+    hands.setOptions({
+      maxNumHands: 1,
+      modelComplexity: 0,
+      minDetectionConfidence: 0.5,
+      minTrackingConfidence: 0.5
+    });
+
+    // 결과를 받을 함수 연결하기
+    hands.onResults(onResults);
+
+    // 카메라 켜기 및 프레임마다 손 인식 실행하기
+    const camera = new Camera(videoElement, {
+      onFrame: async () => {
+        // 영역전개가 펼쳐진 동안에는 무거운 손 인식을 잠시 멈춤
+        if (!isDomainExpanded) {
+          await hands.send({ image: videoElement });
+        }
+      },
+      width: 640,
+      height: 480
+    });
+
+    // 카메라 시작 (실패하면 에러 문구 보여주기)
+    camera.start().catch((err) => {
+      console.error('카메라 오류:', err);
+      errorMsg.style.display = 'block';
+    });
+  </script>
+</body>
+</html>
