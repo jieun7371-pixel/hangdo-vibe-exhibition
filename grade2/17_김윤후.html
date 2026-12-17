@@ -1,0 +1,640 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>🍕 피자 팡팡</title>
+
+  <!-- MediaPipe 카메라 도구와 손 인식 모델 불러오기 -->
+  <script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils@0.3.1675466862/camera_utils.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands@0.4.1675469240/hands.js"></script>
+
+  <style>
+    /* 전체 화면 레이아웃: 어두운 배경(#1e1e2e)과 가운데 정렬 */
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+      background-color: #1e1e2e;
+      color: #ffffff;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Noto Sans KR", sans-serif;
+    }
+
+    /* 캔버스 위에 시작/종료 화면을 겹쳐 올리기 위한 상자 */
+    .game-container {
+      position: relative;
+      width: 100%;
+      max-width: 640px;
+      aspect-ratio: 4 / 3;
+      border-radius: 16px;
+      overflow: hidden;
+      border: 3px solid #ffd43b;
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.5);
+      background-color: #000000;
+    }
+
+    /* 캔버스 크기 640x480 비율 유지 및 반응형 대응 */
+    canvas {
+      width: 100%;
+      height: 100%;
+      display: block;
+    }
+
+    /* 시작 화면과 종료 화면 공통 스타일 */
+    .overlay {
+      position: absolute;
+      inset: 0;
+      background: rgba(20, 20, 32, 0.78);
+      backdrop-filter: blur(4px);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 14px;
+      padding: 20px;
+      text-align: center;
+    }
+
+    .overlay h1 {
+      margin: 0;
+      font-size: clamp(28px, 6vw, 42px);
+      color: #ffd43b;
+      text-shadow: 0 4px 12px rgba(0, 0, 0, 0.6);
+    }
+
+    .rule-text {
+      margin: 0;
+      font-size: clamp(14px, 2.8vw, 16px);
+      color: #e9ecef;
+      line-height: 1.6;
+    }
+
+    .best-score {
+      margin: 0;
+      font-size: clamp(18px, 4vw, 24px);
+      font-weight: bold;
+      color: #ffffff;
+    }
+
+    .new-record {
+      margin: 0;
+      font-size: clamp(18px, 4vw, 22px);
+      font-weight: bold;
+      color: #69db7c;
+      animation: bounce 0.6s infinite alternate ease-in-out;
+    }
+
+    @keyframes bounce {
+      from { transform: translateY(0); }
+      to { transform: translateY(-6px); }
+    }
+
+    /* 노란 포인트 버튼 스타일 */
+    .overlay button {
+      margin-top: 8px;
+      padding: 14px 38px;
+      font-size: 20px;
+      font-weight: bold;
+      color: #1e1e2e;
+      background: linear-gradient(135deg, #ffe066, #fcc419);
+      border: none;
+      border-radius: 999px;
+      cursor: pointer;
+      box-shadow: 0 6px 16px rgba(255, 212, 59, 0.35);
+      transition: transform 0.12s ease, box-shadow 0.12s ease;
+    }
+
+    .overlay button:hover {
+      transform: scale(1.06);
+      box-shadow: 0 8px 20px rgba(255, 212, 59, 0.5);
+    }
+
+    .overlay button:active {
+      transform: scale(0.97);
+    }
+
+    /* 숨길 때 쓰는 클래스 */
+    .hidden {
+      display: none !important;
+    }
+
+    /* 카메라 오류가 났을 때 보여줄 문구 */
+    #error-msg {
+      margin-top: 16px;
+      padding: 12px 18px;
+      border-radius: 10px;
+      background-color: rgba(255, 107, 107, 0.15);
+      border: 1px solid #ff6b6b;
+      color: #ff8787;
+      font-size: 15px;
+      font-weight: 600;
+      text-align: center;
+      display: none;
+    }
+
+    /* 캔버스 아래 소리 켜기/끄기 버튼 */
+    .controls-bar {
+      margin-top: 14px;
+      display: flex;
+      justify-content: center;
+      width: 100%;
+      max-width: 640px;
+    }
+
+    #sound-toggle-btn {
+      padding: 8px 18px;
+      font-size: 15px;
+      font-weight: 700;
+      color: #ffffff;
+      background-color: #2b2b40;
+      border: 2px solid #ffd43b;
+      border-radius: 999px;
+      cursor: pointer;
+      transition: transform 0.12s ease, background-color 0.12s ease;
+    }
+
+    #sound-toggle-btn:hover {
+      background-color: #3a3a54;
+      transform: scale(1.05);
+    }
+
+    #sound-toggle-btn:active {
+      transform: scale(0.96);
+    }
+  </style>
+</head>
+<body>
+  <div class="game-container">
+    <!-- 웹캠 원본은 숨겨두고, 캔버스에만 거울처럼 반전해서 그릴 거예요 -->
+    <video id="video" playsinline style="display: none;"></video>
+    <canvas id="canvas" width="640" height="480"></canvas>
+
+    <!-- 시작 화면 -->
+    <div id="start-screen" class="overlay">
+      <h1>🍕 피자 팡팡</h1>
+      <p class="guide-text">
+        🍕 연속 3콤보부터 +2점! | ⭐ 잡으면 +3점 & 3초 시간 정지!<br />
+        💣에 닿으면 ❤️가 줄어들어요 (3번 닿으면 끝!)
+      </p>
+      <button id="start-btn">시작</button>
+    </div>
+
+    <!-- 종료 화면 오버레이 -->
+    <div id="end-screen" class="overlay hidden">
+      <h1 id="final-score-text">끝! 내 점수: 0</h1>
+      <p id="best-score-text" class="best-score">최고 점수: 0</p>
+      <p id="new-record-text" class="new-record hidden">🎉 신기록!</p>
+      <button id="restart-btn">다시 하기</button>
+    </div>
+  </div>
+
+  <!-- 소리 켜기/끄기 버튼 -->
+  <div class="controls-bar">
+    <button id="sound-toggle-btn" aria-label="소리 켜기 또는 끄기">🔊 소리 켜짐</button>
+  </div>
+
+  <!-- 카메라 권한이 없거나 켜지 못할 때 나타나는 메시지 -->
+  <p id="error-msg">카메라를 켤 수 없어요. 주소창의 자물쇠에서 카메라를 허용해 주세요</p>
+
+  <script>
+    // ==========================================
+    // 게임 설정 값 (여기 숫자만 바꾸면 난이도를 조절할 수 있어요!)
+    // ==========================================
+    const GOOD = '🍕';           // 잡으면 점수가 오르는 이모지
+    const BAD = '💣';            // 닿으면 하트가 줄고 점수가 깎이는 이모지
+    const STAR = '⭐';           // 잡으면 +3점 & 3초 시간 정지!
+    const STAR_CHANCE = 0.10;    // 황금 별이 나올 확률 (10%)
+    const BAD_CHANCE = 0.25;     // 폭탄이 나올 확률 (25%)
+    const GAME_TIME = 30;        // 게임 제한시간 (30초)
+    const FREEZE_TIME = 3;       // 별을 잡았을 때 멈추는 시간 (3초)
+    const MAX_LIVES = 3;         // 시작 목숨(하트) 개수
+    const SPAWN = 800;           // 아이템 생성 간격 (0.8초 = 800ms)
+    const SPEED = 4;             // 처음 떨어지는 속도
+    const MAX_SPEED_MULT = 1.8;  // 게임 종료 시점 속도 배수 (1.8배)
+    const CATCH_DIST = 45;       // 검지 끝과 아이템 충돌 인정 거리 (픽셀)
+    const ITEM_SIZE = 40;        // 이모지 크기
+    const BEST_SCORE_KEY = 'pizza_pang_best_score'; // localStorage 저장 키
+
+    const video = document.getElementById('video');
+    const canvas = document.getElementById('canvas');
+    const ctx = canvas.getContext('2d');
+    const errorMsg = document.getElementById('error-msg');
+    const startScreen = document.getElementById('start-screen');
+    const endScreen = document.getElementById('end-screen');
+    const startBtn = document.getElementById('start-btn');
+    const restartBtn = document.getElementById('restart-btn');
+    const finalScoreText = document.getElementById('final-score-text');
+    const bestScoreText = document.getElementById('best-score-text');
+    const newRecordText = document.getElementById('new-record-text');
+    const soundToggleBtn = document.getElementById('sound-toggle-btn');
+
+    // 게임 상태 변수
+    let isPlaying = false;     // 현재 게임 진행 여부
+    let isMuted = false;       // 소리 끄기 여부
+    let score = 0;             // 현재 점수
+    let lives = MAX_LIVES;     // 남은 하트 개수
+    let combo = 0;             // 연속 잡기(콤보) 횟수
+    let timeLeft = GAME_TIME;  // 남은 시간
+    let freezeLeft = 0;        // 황금 별 시간 정지 남은 시간 (초)
+    let items = [];            // 화면에 떨어지는 🍕, 💣, ⭐ 목록
+    let popups = [];           // 잠깐 떠올랐다 사라지는 "+1", "-1", "정지!" 텍스트 목록
+    let spawnTimer = null;     // 아이템 생성 타이머
+    let countdownTimer = null; // 1초 카운트다운 타이머
+    let audioCtx = null;       // Web Audio API 컨텍스트
+
+    // 오디오 컨텍스트를 안전하게 준비하고 켜주는 함수
+    function unlockAudio() {
+      try {
+        if (!audioCtx) {
+          const AudioContext = window.AudioContext || window.webkitAudioContext;
+          audioCtx = new AudioContext();
+        }
+        if (audioCtx.state === 'suspended') {
+          audioCtx.resume();
+        }
+      } catch (e) {
+        // 오디오가 막힌 환경이어도 게임이 멈추지 않게 무시
+      }
+    }
+
+    // 소리 켜기/끄기 버튼 클릭 이벤트
+    soundToggleBtn.addEventListener('click', () => {
+      isMuted = !isMuted;
+      soundToggleBtn.textContent = isMuted ? '🔇 소리 꺼짐' : '🔊 소리 켜짐';
+      if (!isMuted) {
+        unlockAudio();
+      }
+    });
+
+    // 외부 파일 없이 Web Audio API로 생생한 효과음 재생하기
+    function playSound(type, currentCombo = 0) {
+      if (isMuted) return; // 소리 끄기 상태면 재생하지 않음
+      try {
+        unlockAudio();
+        if (!audioCtx) return;
+
+        const now = audioCtx.currentTime;
+
+        if (type === 'good') {
+          // 🍕 피자를 잡았을 때: 경쾌하게 올라가는 두 음 "띠링!" 효과음
+          const osc1 = audioCtx.createOscillator();
+          const gain1 = audioCtx.createGain();
+          osc1.type = 'sine';
+          osc1.frequency.setValueAtTime(587.33, now); // D5
+          osc1.frequency.setValueAtTime(880, now + 0.06); // A5
+          gain1.gain.setValueAtTime(0.18, now);
+          gain1.gain.exponentialRampToValueAtTime(0.001, now + 0.2);
+          osc1.connect(gain1);
+          gain1.connect(audioCtx.destination);
+          osc1.start(now);
+          osc1.stop(now + 0.21);
+
+          // 3콤보 이상이면 반짝이는 높은 화음(1174Hz) 추가!
+          if (currentCombo >= 3) {
+            const oscSparkle = audioCtx.createOscillator();
+            const gainSparkle = audioCtx.createGain();
+            oscSparkle.type = 'sine';
+            oscSparkle.frequency.setValueAtTime(1174.66, now + 0.1); // D6
+            gainSparkle.gain.setValueAtTime(0.14, now + 0.1);
+            gainSparkle.gain.exponentialRampToValueAtTime(0.001, now + 0.3);
+            oscSparkle.connect(gainSparkle);
+            gainSparkle.connect(audioCtx.destination);
+            oscSparkle.start(now + 0.1);
+            oscSparkle.stop(now + 0.31);
+          }
+        } else if (type === 'bad') {
+          // 💣 폭탄에 닿았을 때: 묵직한 "쾅!" 폭발 효과음
+          // (1) 짧은 화이트 노이즈 버스트 + 로우패스 필터(900Hz -> 120Hz)
+          const bufferSize = Math.floor(audioCtx.sampleRate * 0.25);
+          const noiseBuffer = audioCtx.createBuffer(1, bufferSize, audioCtx.sampleRate);
+          const output = noiseBuffer.getChannelData(0);
+          for (let i = 0; i < bufferSize; i++) {
+            output[i] = Math.random() * 2 - 1;
+          }
+
+          const noise = audioCtx.createBufferSource();
+          noise.buffer = noiseBuffer;
+
+          const filter = audioCtx.createBiquadFilter();
+          filter.type = 'lowpass';
+          filter.frequency.setValueAtTime(900, now);
+          filter.frequency.exponentialRampToValueAtTime(120, now + 0.25);
+
+          const noiseGain = audioCtx.createGain();
+          noiseGain.gain.setValueAtTime(0.28, now);
+          noiseGain.gain.exponentialRampToValueAtTime(0.001, now + 0.25);
+
+          noise.connect(filter);
+          filter.connect(noiseGain);
+          noiseGain.connect(audioCtx.destination);
+          noise.start(now);
+          noise.stop(now + 0.25);
+
+          // (2) 아래로 떨어지는 무거운 저음(160Hz -> 40Hz)
+          const bass = audioCtx.createOscillator();
+          const bassGain = audioCtx.createGain();
+          bass.type = 'sawtooth';
+          bass.frequency.setValueAtTime(160, now);
+          bass.frequency.exponentialRampToValueAtTime(40, now + 0.35);
+
+          bassGain.gain.setValueAtTime(0.22, now);
+          bassGain.gain.exponentialRampToValueAtTime(0.001, now + 0.35);
+
+          bass.connect(bassGain);
+          bassGain.connect(audioCtx.destination);
+          bass.start(now);
+          bass.stop(now + 0.36);
+        } else if (type === 'star') {
+          // ⭐ 황금 별을 잡았을 때: 마법처럼 올라가는 아르페지오(C6 -> E6 -> G6 -> C7)
+          const notes = [1046.5, 1318.5, 1568.0, 2093.0];
+          notes.forEach((freq, idx) => {
+            const startTime = now + idx * 0.06;
+            const osc = audioCtx.createOscillator();
+            const gain = audioCtx.createGain();
+            osc.type = 'triangle';
+            osc.frequency.setValueAtTime(freq, startTime);
+
+            gain.gain.setValueAtTime(0.16, startTime);
+            gain.gain.exponentialRampToValueAtTime(0.001, startTime + 0.22);
+
+            osc.connect(gain);
+            gain.connect(audioCtx.destination);
+            osc.start(startTime);
+            osc.stop(startTime + 0.23);
+          });
+        }
+      } catch (e) {
+        // 오디오 재생이 제한된 환경에서도 게임은 계속 진행
+      }
+    }
+
+    // 최고 점수 불러오기 (try-catch 예외 처리)
+    function loadBestScore() {
+      try {
+        const saved = localStorage.getItem(BEST_SCORE_KEY);
+        return saved !== null ? Number(saved) || 0 : 0;
+      } catch (e) {
+        return 0;
+      }
+    }
+
+    // 최고 점수 저장하기 (try-catch 예외 처리)
+    function saveBestScore(newBest) {
+      try {
+        localStorage.setItem(BEST_SCORE_KEY, String(newBest));
+      } catch (e) {
+        // 저장 실패 시 무시하고 게임 계속 진행
+      }
+    }
+
+    // 게임 시작 및 다시 하기
+    function startGame() {
+      // 사용자 클릭 시점에 오디오 컨텍스트 활성화
+      unlockAudio();
+
+      clearInterval(spawnTimer);
+      clearInterval(countdownTimer);
+
+      isPlaying = true;
+      score = 0;
+      lives = MAX_LIVES;
+      combo = 0;
+      timeLeft = GAME_TIME;
+      freezeLeft = 0;
+      items = [];
+      popups = [];
+
+      startScreen.classList.add('hidden');
+      endScreen.classList.add('hidden');
+
+      // 0.8초마다 무작위 가로 위치(양옆 여백 40)에서 ⭐(10%), 💣(25%), 🍕(65%) 생성
+      spawnTimer = setInterval(() => {
+        const margin = 40;
+        const randomX = margin + Math.random() * (canvas.width - margin * 2);
+        const r = Math.random();
+
+        let type = 'good';
+        let emoji = GOOD;
+        if (r < STAR_CHANCE) {
+          type = 'star';
+          emoji = STAR;
+        } else if (r < STAR_CHANCE + BAD_CHANCE) {
+          type = 'bad';
+          emoji = BAD;
+        }
+
+        items.push({ x: randomX, y: -25, type, emoji });
+      }, SPAWN);
+
+      // 1초마다 남은 시간(또는 시간 정지 시간) 감소
+      countdownTimer = setInterval(() => {
+        if (freezeLeft > 0) {
+          freezeLeft -= 1; // 시간이 멈춰 있을 때는 게임 시간이 줄어들지 않아요
+        } else {
+          timeLeft -= 1;
+          if (timeLeft <= 0) {
+            endGame();
+          }
+        }
+      }, 1000);
+    }
+
+    // 게임 종료 처리
+    function endGame() {
+      isPlaying = false;
+      clearInterval(spawnTimer);
+      clearInterval(countdownTimer);
+      items = [];
+
+      const prevBest = loadBestScore();
+      const isNewRecord = score > prevBest;
+      const bestScore = isNewRecord ? score : prevBest;
+
+      if (isNewRecord) {
+        saveBestScore(bestScore);
+      }
+
+      finalScoreText.textContent = `끝! 내 점수: ${score}`;
+      bestScoreText.textContent = `최고 점수: ${bestScore}`;
+
+      if (isNewRecord) {
+        newRecordText.classList.remove('hidden');
+      } else {
+        newRecordText.classList.add('hidden');
+      }
+
+      endScreen.classList.remove('hidden');
+    }
+
+    startBtn.addEventListener('click', startGame);
+    restartBtn.addEventListener('click', startGame);
+
+    // 1. MediaPipe Hands 설정
+    const hands = new Hands({
+      locateFile: (file) => `https://cdn.jsdelivr.net/npm/@mediapipe/hands@0.4.1675469240/${file}`
+    });
+
+    hands.setOptions({
+      maxNumHands: 1,
+      modelComplexity: 0
+    });
+
+    // 2. 매 프레임 손 인식 결과 처리 및 캔버스 그리기
+    hands.onResults((results) => {
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+      // 카메라 영상 좌우반전(거울 모드)으로 그리기
+      ctx.save();
+      ctx.scale(-1, 1);
+      ctx.drawImage(results.image, -canvas.width, 0, canvas.width, canvas.height);
+      ctx.restore();
+
+      let fingerX = null;
+      let fingerY = null;
+
+      // 검지 손가락 끝(8번 랜드마크) 추적
+      if (results.multiHandLandmarks && results.multiHandLandmarks.length > 0) {
+        const indexTip = results.multiHandLandmarks[0][8];
+        fingerX = (1 - indexTip.x) * canvas.width; // 좌우반전 보정
+        fingerY = indexTip.y * canvas.height;
+
+        // 검지 끝에 노란 점(흰 테두리) 표시
+        ctx.beginPath();
+        ctx.arc(fingerX, fingerY, 12, 0, Math.PI * 2);
+        ctx.fillStyle = '#ffd43b';
+        ctx.fill();
+        ctx.lineWidth = 3;
+        ctx.strokeStyle = '#ffffff';
+        ctx.stroke();
+      }
+
+      if (!isPlaying) return;
+
+      // 시간이 지날수록 낙하 속도 최대 1.8배 증가
+      const progress = (GAME_TIME - timeLeft) / GAME_TIME;
+      const currentSpeed = SPEED * (1 + progress * (MAX_SPEED_MULT - 1));
+
+      // 3. 떨어지는 아이템 이동, 충돌 판정, 그리기
+      ctx.font = `${ITEM_SIZE}px sans-serif`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+
+      let gameOverNow = false;
+      const nextItems = [];
+      for (const item of items) {
+        item.y += currentSpeed;
+
+        if (fingerX !== null && fingerY !== null) {
+          const dist = Math.hypot(fingerX - item.x, fingerY - item.y);
+          if (dist <= CATCH_DIST) {
+            if (item.type === 'good') {
+              score += 1;
+              playSound('good', 1);
+              popups.push({ x: item.x, y: item.y, text: '+1', color: '#ffd43b', life: 30 });
+            } else {
+              score -= 1;
+              playSound('bad');
+              popups.push({ x: item.x, y: item.y, text: '-1', color: '#ff6b6b', life: 30 });
+            }
+            continue;
+          }
+        }
+
+        // 화면 아래로 벗어난 경우
+        if (item.y > canvas.height + 30) {
+          // 🍕를 놓치면 콤보 초기화
+          if (item.type === 'good') {
+            combo = 0;
+          }
+        } else {
+          ctx.fillText(item.emoji, item.x, item.y);
+          nextItems.push(item);
+        }
+      }
+      items = nextItems;
+
+      // 하트가 0개가 되었으면 즉시 게임 종료
+      if (gameOverNow) {
+        endGame();
+        return;
+      }
+
+      // 4. "+1" / "-1" / "정지!" 팝업 텍스트 애니메이션
+      ctx.font = 'bold 26px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      const nextPopups = [];
+      for (const p of popups) {
+        p.y -= 1.5;
+        p.life -= 1;
+        if (p.life > 0) {
+          ctx.save();
+          ctx.globalAlpha = p.life / 35;
+          ctx.lineWidth = 4;
+          ctx.strokeStyle = '#000000';
+          ctx.strokeText(p.text, p.x, p.y);
+          ctx.fillStyle = p.color;
+          ctx.fillText(p.text, p.x, p.y);
+          ctx.restore();
+          nextPopups.push(p);
+        }
+      }
+      popups = nextPopups;
+
+      // 5. 상단 점수·하트·콤보(왼쪽) 및 남은 시간(오른쪽) HUD 표시
+      ctx.font = 'bold 30px sans-serif';
+      ctx.textBaseline = 'top';
+      ctx.lineWidth = 5;
+      ctx.strokeStyle = '#000000';
+
+      ctx.textAlign = 'left';
+      ctx.strokeText(`점수 ${score}`, 20, 18);
+      ctx.fillStyle = '#ffd43b';
+      ctx.fillText(`점수 ${score}`, 20, 18);
+
+      // 하트 표시
+      const heartsText = '❤️'.repeat(lives) + '🖤'.repeat(MAX_LIVES - lives);
+      ctx.font = '26px sans-serif';
+      ctx.fillText(heartsText, 20, 56);
+
+      // 콤보 표시 (2콤보 이상일 때)
+      if (combo >= 2) {
+        ctx.font = 'bold 22px sans-serif';
+        const comboMsg = combo >= 3 ? `${combo}콤보! (2점씩!)` : `${combo}콤보`;
+        ctx.strokeText(comboMsg, 20, 92);
+        ctx.fillStyle = '#ffa94d';
+        ctx.fillText(comboMsg, 20, 92);
+      }
+
+      // 남은 시간 (오른쪽 위)
+      ctx.font = 'bold 30px sans-serif';
+      ctx.textAlign = 'right';
+      const timeLabel = freezeLeft > 0 ? `⏸️ ${timeLeft}초` : `${timeLeft}초`;
+      ctx.strokeText(timeLabel, canvas.width - 20, 18);
+      ctx.fillStyle = freezeLeft > 0 ? '#63e6be' : (timeLeft <= 5 ? '#ff6b6b' : '#ffffff');
+      ctx.fillText(timeLabel, canvas.width - 20, 18);
+    });
+
+    // 3. 웹캠 시작
+    const camera = new Camera(video, {
+      onFrame: async () => {
+        await hands.send({ image: video });
+      },
+      width: 640,
+      height: 480
+    });
+
+    camera.start().catch(() => {
+      errorMsg.style.display = 'block';
+    });
+  </script>
+</body>
+</html>
