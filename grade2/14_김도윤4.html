@@ -1,0 +1,584 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>🍈 참외 팡팡</title>
+
+  <!-- MediaPipe 카메라 유틸리티와 손 인식 라이브러리 불러오기 -->
+  <script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils@0.3.1675466862/camera_utils.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands@0.4.1675469240/hands.js"></script>
+
+  <style>
+    /* 화면 전체를 깔끔하게 가운데 정렬 */
+    body {
+      margin: 0;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      background-color: #1e1e2e;
+      color: #ffffff;
+      font-family: sans-serif;
+    }
+
+    h2 {
+      margin-bottom: 12px;
+      text-align: center;
+    }
+
+    /* 캔버스와 오버레이 화면(시작/종료)을 겹치기 위한 상자 */
+    #game_box {
+      position: relative;
+      width: 640px;
+      max-width: 96vw;
+      height: auto;
+    }
+
+    /* 화면 전체(배경 포함)를 하얗게 번쩍이게 할 섬광 레이어 */
+    #full_flash {
+      position: fixed;
+      inset: 0;
+      background-color: #ffffff;
+      opacity: 0;
+      pointer-events: none; /* 클릭을 방해하지 않음 */
+      z-index: 9999;
+    }
+
+    /* 원본 비디오 태그는 화면에 안 보이게 숨김 (캔버스에만 그릴 예정) */
+    video {
+      display: none;
+    }
+
+    /* 시작 화면과 종료 화면 공통 스타일 */
+    .overlay {
+      position: absolute;
+      inset: 0;
+      border-radius: 12px;
+      background: rgba(20, 20, 35, 0.82);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 20px;
+      z-index: 10;
+    }
+
+    .overlay.hidden {
+      display: none;
+    }
+
+    .overlay h1 {
+      margin: 0;
+      font-size: 42px;
+      color: #ffd60a;
+    }
+
+    .overlay p {
+      margin: 0;
+      font-size: 28px;
+      font-weight: bold;
+    }
+
+    .overlay button {
+      padding: 14px 36px;
+      font-size: 22px;
+      font-weight: bold;
+      color: #1e1e2e;
+      background-color: #ffd60a;
+      border: none;
+      border-radius: 999px;
+      cursor: pointer;
+    }
+
+    .overlay button:hover {
+      background-color: #ffe24d;
+    }
+
+    /* 안내 및 오류 메시지 스타일 */
+    #status {
+      margin-top: 14px;
+      font-size: 16px;
+      color: #ffd60a;
+      text-align: center;
+      padding: 0 12px;
+    }
+  </style>
+</head>
+<body>
+  <!-- 화면 전체를 눈부시게 덮을 섬광 레이어 -->
+  <div id="full_flash"></div>
+
+  <h2>검지 손가락으로 아이템을 팡팡 터뜨리세요!</h2>
+
+  <div id="game_box">
+    <!-- 웹캠 영상을 받아올 숨겨진 비디오 요소 -->
+    <video id="input_video" autoplay muted playsinline></video>
+
+    <!-- 화면에 실제로 그려질 640x480 크기의 도화지(캔버스) -->
+    <canvas id="output_canvas" width="640" height="480"></canvas>
+
+    <!-- 시작 화면 -->
+    <div id="start_screen" class="overlay">
+      <h1>🍈 참외 팡팡</h1>
+      <button id="start_btn">시작</button>
+    </div>
+
+    <!-- 종료 화면 -->
+    <div id="end_screen" class="overlay hidden">
+      <p id="final_score">끝! 내 점수: 0</p>
+      <button id="retry_btn">다시 하기</button>
+    </div>
+  </div>
+
+  <!-- 상태 또는 오류 메시지를 보여줄 공간 -->
+  <p id="status">카메라를 준비하는 중...</p>
+
+  <script>
+    // ===== 게임 설정 값 (나중에 쉽게 바꿀 수 있게 맨 위에 모음) =====
+    const GOOD = '🍤';           // 잡으면 +1점인 일반 새우 아이템
+    const BIG_ITEM = '🍈';       // 3~4번 건드려야 터지는 큰 참외 아이템
+    const BAD = '💣';            // 잡으면 -1점인 폭탄
+    const FLASH_ITEM = '⚡';     // 건드리면 화면이 하얗게 변하는 섬광탄
+    const GAME_TIME = 30;        // 제한시간 (초)
+    const SPAWN = 800;           // 새 아이템이 나오는 간격 (0.8초 = 800밀리초)
+    const SPEED = 4;             // 아이템이 떨어지는 기본 속도 (픽셀/프레임)
+    const BAD_RATE = 0.25;       // 새로 나오는 것 중 폭탄(💣) 비율 (25%)
+    const BIG_RATE = 0.15;       // 새로 나오는 것 중 큰 참외(🍈) 비율 (15%)
+    const FLASH_RATE = 0.1;      // 새로 나오는 것 중 섬광탄(⚡) 비율 (10%)
+    const FLASH_DURATION = 240;  // 섬광탄 실명 지속 시간 (프레임, 약 4초)
+    const BIG_SCORE = 5;         // 큰 참외를 터뜨렸을 때 얻는 점수
+    const ITEM_SIZE = 44;        // 일반 이모지 글자 크기
+    const BIG_SIZE = 82;         // 큰 참외 이모지 글자 크기
+    const HIT_RADIUS = 45;       // 일반 아이템 충돌 거리 (45 이하)
+    const BIG_HIT_RADIUS = 62;   // 큰 참외 충돌 거리 (62 이하)
+
+    // HTML에서 필요한 요소들 가져오기
+    const videoElement = document.getElementById('input_video');
+    const canvasElement = document.getElementById('output_canvas');
+    const ctx = canvasElement.getContext('2d');
+    const statusText = document.getElementById('status');
+    const startScreen = document.getElementById('start_screen');
+    const endScreen = document.getElementById('end_screen');
+    const startBtn = document.getElementById('start_btn');
+    const retryBtn = document.getElementById('retry_btn');
+    const finalScoreText = document.getElementById('final_score');
+    const fullFlashOverlay = document.getElementById('full_flash');
+    // 게임 상태 변수들
+    let isPlaying = false;      // 게임 진행 중인지 여부
+    let score = 0;              // 현재 점수
+    let timeLeft = GAME_TIME;   // 남은 시간(초)
+    let flashTimer = 0;         // 섬광탄 실명 효과 남은 시간(프레임)
+    let items = [];             // 떨어지는 아이템 목록
+    let popups = [];            // "+1", "-1", "+5", "톡!", "섬광!" 글자 효과 목록
+    let spawnTimer = null;      // 아이템 생성 타이머
+    let countdownTimer = null;  // 1초마다 시간 줄이는 타이머
+    let audioCtx = null;        // 효과음 재생용 Web Audio 컨텍스트
+
+    // 섬광탄이 터질 때 나는 소리 ("펑!" 폭발음 + 약한 "삐—" 이명음)
+    function playFlashbangSound() {
+      try {
+        if (!audioCtx) {
+          audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        }
+        if (audioCtx.state === 'suspended') {
+          audioCtx.resume();
+        }
+
+        const now = audioCtx.currentTime;
+
+        // 1) "펑!" 하는 짧은 노이즈 폭발음
+        const bufferSize = Math.floor(audioCtx.sampleRate * 0.25);
+        const noiseBuffer = audioCtx.createBuffer(1, bufferSize, audioCtx.sampleRate);
+        const output = noiseBuffer.getChannelData(0);
+        for (let i = 0; i < bufferSize; i++) {
+          output[i] = Math.random() * 2 - 1;
+        }
+        const noise = audioCtx.createBufferSource();
+        noise.buffer = noiseBuffer;
+
+        const noiseFilter = audioCtx.createBiquadFilter();
+        noiseFilter.type = 'lowpass';
+        noiseFilter.frequency.setValueAtTime(1800, now);
+        noiseFilter.frequency.exponentialRampToValueAtTime(120, now + 0.25);
+
+        const noiseGain = audioCtx.createGain();
+        noiseGain.gain.setValueAtTime(0.45, now);
+        noiseGain.gain.exponentialRampToValueAtTime(0.01, now + 0.25);
+
+        noise.connect(noiseFilter);
+        noiseFilter.connect(noiseGain);
+        noiseGain.connect(audioCtx.destination);
+        noise.start(now);
+        noise.stop(now + 0.25);
+
+        // 2) 섬광탄 특유의 "삐—" 하는 높은 소리 (약 2.2초)
+        const osc = audioCtx.createOscillator();
+        const oscGain = audioCtx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(2800, now);
+
+        oscGain.gain.setValueAtTime(0.001, now);
+        oscGain.gain.linearRampToValueAtTime(0.5, now + 0.03); // 이명 볼륨 0.5로 설정
+        oscGain.gain.exponentialRampToValueAtTime(0.001, now + 2.2);
+
+        osc.connect(oscGain);
+        oscGain.connect(audioCtx.destination);
+        osc.start(now);
+        osc.stop(now + 2.2);
+      } catch (e) {
+        console.warn('효과음 재생 실패:', e);
+      }
+    }
+
+    // 게임 시작(또는 다시 하기) 함수
+    function startGame() {
+      // 시작 버튼을 누를 때 오디오를 미리 열어두어 소리가 잘 나게 함
+      if (!audioCtx) {
+        audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+      } else if (audioCtx.state === 'suspended') {
+        audioCtx.resume();
+      }
+      score = 0;
+      timeLeft = GAME_TIME;
+      flashTimer = 0;
+      items = [];
+      popups = [];
+      isPlaying = true;
+
+      // 시작/종료 화면 숨기기
+      startScreen.classList.add('hidden');
+      endScreen.classList.add('hidden');
+
+      // 기존 타이머가 있다면 정리
+      clearInterval(spawnTimer);
+      clearInterval(countdownTimer);
+
+      // 0.8초(SPAWN)마다 아이템 생성
+      spawnTimer = setInterval(spawnItem, SPAWN);
+
+      // 1초마다 남은 시간 줄이기
+      countdownTimer = setInterval(() => {
+        timeLeft -= 1;
+        if (timeLeft <= 0) {
+          timeLeft = 0;
+          endGame();
+        }
+      }, 1000);
+    }
+
+    // 게임 종료 함수
+    function endGame() {
+      isPlaying = false;
+      flashTimer = 0;
+      fullFlashOverlay.style.opacity = '0';
+      clearInterval(spawnTimer);
+      clearInterval(countdownTimer);
+      finalScoreText.textContent = `끝! 내 점수: ${score}`;
+      endScreen.classList.remove('hidden');
+    }
+
+    // 새 아이템(일반 🍤, 큰 🍈, 💣, 또는 섬광탄 ⚡) 하나 만들기
+    function spawnItem() {
+      const r = Math.random(); // 0 이상 1 미만의 무작위 숫자 뽑기
+      const margin = 50;       // 화면 좌우 끝에 너무 붙지 않도록 여백 두기
+
+      if (r < BAD_RATE) {
+        // 폭탄 (25%)
+        items.push({
+          x: margin + Math.random() * (canvasElement.width - margin * 2),
+          y: -30,
+          emoji: BAD,
+          type: 'bad',
+          size: ITEM_SIZE,
+          hitRadius: HIT_RADIUS,
+          speed: SPEED + Math.random() * 2
+        });
+      } else if (r < BAD_RATE + BIG_RATE) {
+        // 큰 참외 (15%, 3~4번 건드려야 터짐)
+        const maxHp = Math.random() < 0.5 ? 3 : 4;
+        items.push({
+          x: margin + Math.random() * (canvasElement.width - margin * 2),
+          y: -50,
+          emoji: BIG_ITEM,
+          type: 'big',
+          size: BIG_SIZE,
+          hitRadius: BIG_HIT_RADIUS,
+          hp: maxHp,
+          cooldown: 0, // 연속으로 바로 깎이는 것을 막는 쿨타임(프레임)
+          speed: SPEED * 0.65 // 여러 번 건드릴 수 있게 조금 천천히 떨어짐
+        });
+      } else if (r < BAD_RATE + BIG_RATE + FLASH_RATE) {
+        // 섬광탄 (10%, 건드리면 실명 효과)
+        items.push({
+          x: margin + Math.random() * (canvasElement.width - margin * 2),
+          y: -30,
+          emoji: FLASH_ITEM,
+          type: 'flash',
+          size: ITEM_SIZE,
+          hitRadius: HIT_RADIUS,
+          speed: SPEED + Math.random() * 2
+        });
+      } else {
+        // 일반 새우
+        items.push({
+          x: margin + Math.random() * (canvasElement.width - margin * 2),
+          y: -30,
+          emoji: GOOD,
+          type: 'good',
+          size: ITEM_SIZE,
+          hitRadius: HIT_RADIUS,
+          speed: SPEED + Math.random() * 2
+        });
+      }
+    }
+
+    // "+1", "-1", "+5", "톡!", "섬광!" 팝업 글자 추가하기
+    function addPopup(x, y, text, color) {
+      popups.push({
+        x: x,
+        y: y,
+        text: text,
+        color: color,
+        life: 30 // 30프레임 정도 유지 후 사라짐
+      });
+    }
+
+    // 버튼 클릭 이벤트 연결
+    startBtn.addEventListener('click', startGame);
+    retryBtn.addEventListener('click', startGame);
+
+    // 1. MediaPipe Hands(손 인식 AI) 설정하기
+    const hands = new Hands({
+      // AI 모델 파일들이 있는 인터넷 주소 알려주기
+      locateFile: (file) => {
+        return `https://cdn.jsdelivr.net/npm/@mediapipe/hands@0.4.1675469240/${file}`;
+      }
+    });
+
+    // 손 인식 옵션 정하기
+    hands.setOptions({
+      maxNumHands: 1,       // 최대 1개의 손만 찾기
+      modelComplexity: 0,   // 가장 가볍고 빠른 모델 사용 (0: 빠름, 1: 보통)
+      minDetectionConfidence: 0.5, // 손이라고 확신하는 최소 점수
+      minTrackingConfidence: 0.5   // 손을 계속 따라갈 최소 점수
+    });
+
+    // 2. 손을 찾을 때마다 실행되는 함수
+    hands.onResults((results) => {
+      // 이전 그림을 깔끔하게 지우기
+      ctx.save();
+      ctx.clearRect(0, 0, canvasElement.width, canvasElement.height);
+
+      // 거울처럼 좌우 반전해서 웹캠 영상 그리기
+      // 도화지 오른쪽 끝으로 이동한 뒤 가로 방향을 -1배(뒤집기) 함
+      ctx.translate(canvasElement.width, 0);
+      ctx.scale(-1, 1);
+      ctx.drawImage(results.image, 0, 0, canvasElement.width, canvasElement.height);
+      ctx.restore(); // 뒤집었던 좌표계를 원래대로 돌려놓기
+
+      // 검지 끝 좌표 (손이 인식되면 숫자가 들어감)
+      let fingerX = null;
+      let fingerY = null;
+
+      // 손이 하나 이상 인식되었다면
+      if (results.multiHandLandmarks && results.multiHandLandmarks.length > 0) {
+        statusText.textContent = '검지 손가락을 인식했어요!';
+
+        // 첫 번째 손의 관절(랜드마크) 21개 정보 가져오기
+        const landmarks = results.multiHandLandmarks[0];
+
+        // 8번 랜드마크가 검지 손가락 끝임
+        const indexTip = landmarks[8];
+
+        // 랜드마크 좌표는 0~1 사이의 비율로 나오므로 캔버스 크기를 곱함
+        // 화면이 좌우 반전이므로 x좌표는 (1 - indexTip.x)로 뒤집어서 계산
+        fingerX = (1 - indexTip.x) * canvasElement.width;
+        fingerY = indexTip.y * canvasElement.height;
+      } else {
+        statusText.textContent = '카메라에 손을 보여주세요.';
+      }
+
+      // 게임 중일 때 아이템 이동, 그리기, 충돌 확인
+      if (isPlaying) {
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+
+        for (let i = items.length - 1; i >= 0; i--) {
+          const item = items[i];
+          item.y += item.speed;
+
+          // 큰 참외 쿨타임 줄이기
+          if (item.cooldown > 0) {
+            item.cooldown -= 1;
+          }
+
+          // 아이템 그리기
+          ctx.font = `${item.size}px sans-serif`;
+          ctx.fillText(item.emoji, item.x, item.y);
+
+          // 큰 참외는 남은 터치 횟수(hp)를 아래에 표시
+          if (item.type === 'big') {
+            ctx.font = 'bold 20px sans-serif';
+            ctx.strokeStyle = '#000000';
+            ctx.lineWidth = 4;
+            ctx.fillStyle = '#00f5d4';
+            ctx.strokeText(`${item.hp}`, item.x, item.y + 42);
+            ctx.fillText(`${item.hp}`, item.x, item.y + 42);
+          }
+
+          // 검지 손가락과 아이템이 닿았는지 거리 계산
+          if (fingerX !== null && fingerY !== null) {
+            const dist = Math.hypot(fingerX - item.x, fingerY - item.y);
+            if (dist <= item.hitRadius) {
+              if (item.type === 'bad') {
+                // 폭탄: 1점 감점
+                score -= 1;
+                addPopup(item.x, item.y, '-1', '#ff595e');
+                items.splice(i, 1);
+                continue;
+              } else if (item.type === 'flash') {
+                // 섬광탄: 약 4초간 실명 효과 시작 + 터지는 소리 재생
+                flashTimer = FLASH_DURATION;
+                playFlashbangSound();
+                addPopup(item.x, item.y, '섬광!', '#ffffff');
+                items.splice(i, 1);
+                continue;
+              } else if (item.type === 'big') {
+                // 큰 참외: 쿨타임이 0일 때만 1번 건드린 것으로 처리
+                if (item.cooldown === 0) {
+                  item.hp -= 1;
+                  item.cooldown = 12; // 약 0.2초 동안 연속 타격 방지
+                  item.size = Math.max(ITEM_SIZE + 12, item.size - 8); // 맞을 때마다 조금씩 작아짐
+                  if (item.hp <= 0) {
+                    score += BIG_SCORE;
+                    addPopup(item.x, item.y, `+${BIG_SCORE}`, '#00f5d4');
+                    items.splice(i, 1); // 터진 큰 참외 제거
+                    continue;
+                  } else {
+                    addPopup(item.x, item.y - 25, '톡!', '#ffffff');
+                  }
+                }
+              } else {
+                // 일반 새우: 1점 획득
+                score += 1;
+                addPopup(item.x, item.y, '+1', '#ffd60a');
+                items.splice(i, 1); // 터진 아이템 제거
+                continue;
+              }
+            }
+          }
+
+          // 화면 아래로 벗어난 아이템 없애기
+          if (item.y > canvasElement.height + 60) {
+            items.splice(i, 1);
+          }
+        }
+
+        // "+1", "-1", "+5", "톡!", "섬광!" 글자 효과 그리기
+        ctx.font = 'bold 30px sans-serif';
+        for (let i = popups.length - 1; i >= 0; i--) {
+          const p = popups[i];
+          ctx.globalAlpha = Math.max(0, p.life / 30); // 점점 투명해짐
+          ctx.fillStyle = p.color;
+          ctx.fillText(p.text, p.x, p.y);
+          p.y -= 1.5; // 위로 살짝 떠오름
+          p.life -= 1;
+          if (p.life <= 0) {
+            popups.splice(i, 1);
+          }
+        }
+        ctx.globalAlpha = 1; // 투명도 원래대로 복구
+
+        // 섬광탄 실명 효과 그리기 (화면 전체가 강하게 하얗게 번쩍였다가 서서히 사라짐)
+        if (flashTimer > 0) {
+          const progress = flashTimer / FLASH_DURATION; // 1.0 -> 0.0
+          // 처음 절반 이상은 100% 쨍한 흰색으로 유지해서 훨씬 눈부시게 만듦
+          const alpha = progress > 0.45 ? 1 : progress / 0.45;
+          ctx.fillStyle = `rgba(255, 255, 255, ${alpha})`;
+          ctx.fillRect(0, 0, canvasElement.width, canvasElement.height);
+
+          // 캔버스 바깥 웹페이지 배경 전체도 같이 하얗게 덮기
+          fullFlashOverlay.style.opacity = String(alpha * 0.96);
+          flashTimer -= 1;
+        } else {
+          fullFlashOverlay.style.opacity = '0';
+        }
+
+        // 왼쪽 위에 "점수 0"처럼 크게 표시
+        ctx.font = 'bold 34px sans-serif';
+        ctx.fillStyle = '#ffffff';
+        ctx.strokeStyle = '#000000';
+        ctx.lineWidth = 5;
+
+        ctx.textAlign = 'left';
+        ctx.strokeText(`점수 ${score}`, 20, 42);
+        ctx.fillText(`점수 ${score}`, 20, 42);
+
+        // 오른쪽 위에 남은 시간 표시
+        ctx.font = 'bold 26px sans-serif';
+        ctx.textAlign = 'right';
+        ctx.strokeText(`시간: ${timeLeft}초`, canvasElement.width - 20, 40);
+        ctx.fillText(`시간: ${timeLeft}초`, canvasElement.width - 20, 40);
+      }
+
+      // 검지 끝에 노란 점 그리기 (아이템 위에 보이도록 마지막에 그림)
+      if (fingerX !== null && fingerY !== null) {
+        ctx.beginPath();
+        ctx.arc(fingerX, fingerY, 12, 0, Math.PI * 2); // (x, y) 위치에 반지름 12인 원
+        ctx.fillStyle = '#FFD60A';                      // 노란색 채우기
+        ctx.fill();
+        ctx.lineWidth = 3;
+        ctx.strokeStyle = '#FFFFFF';                    // 잘 보이게 흰색 테두리 추가
+        ctx.stroke();
+      }
+    });
+
+    // 3. 웹캠을 켜고 매 프레임마다 손 인식 AI에 영상 보내기
+    let isSending = false;
+    // WebGL 오류 방지를 위해 비디오 영상을 먼저 옮겨 그릴 숨겨진 2D 캔버스
+    const tempCanvas = document.createElement('canvas');
+    tempCanvas.width = 640;
+    tempCanvas.height = 480;
+    const tempCtx = tempCanvas.getContext('2d');
+
+    const camera = new Camera(videoElement, {
+      onFrame: async () => {
+        if (isSending) return;
+        // 비디오 화면이 준비되지 않았으면 건너뛰기
+        if (videoElement.readyState < 2) return;
+
+        isSending = true;
+        try {
+          // video 대신 2D 캔버스에 먼저 그린 뒤 AI에 전달
+          tempCtx.drawImage(videoElement, 0, 0, tempCanvas.width, tempCanvas.height);
+          await hands.send({ image: tempCanvas });
+        } catch (err) {
+          console.error('Hands send error:', err);
+          statusText.textContent = `손 인식 모델 오류: ${err.message || err}`;
+        } finally {
+          isSending = false;
+        }
+      },
+      width: 640,
+      height: 480
+    });
+
+    // AI 모델을 먼저 초기화한 뒤 카메라 시작하기 (loadGraph 오류 방지)
+    async function initApp() {
+      try {
+        statusText.textContent = '손 인식 AI 모델을 불러오는 중...';
+        if (typeof hands.initialize === 'function') {
+          await hands.initialize();
+        }
+        await camera.start();
+      } catch (err) {
+        statusText.textContent = `카메라를 켤 수 없어요. 주소창의 자물쇠에서 카메라를 허용해 주세요 (${err.name || err})`;
+      }
+    }
+
+    initApp();
+  </script>
+</body>
+</html>
