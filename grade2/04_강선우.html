@@ -1,0 +1,4014 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>REC: 수민이를 찾아서</title>
+
+  <!-- Fonts: Korean readable font + VHS monospace fonts -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700;900&family=Share+Tech+Mono&family=VT323&display=swap" rel="stylesheet" />
+
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+
+  <!-- Three.js r128 -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+
+  <!-- MediaPipe Hands (Webcam Hand Tracking for Minigames) -->
+  <script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands/hands.js" crossorigin="anonymous"></script>
+
+  <style>
+    :root {
+      --vhs-green: #b7ffcf;
+      --vhs-red: #ff3040;
+      --vhs-amber: #ffd166;
+    }
+
+    * {
+      box-sizing: border-box;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background-color: #050605;
+      color: #eef2ee;
+      font-family: 'Noto Sans KR', sans-serif;
+    }
+
+    .font-vhs {
+      font-family: 'Share Tech Mono', 'VT323', monospace;
+      letter-spacing: 0.06em;
+    }
+
+    /* Fullscreen 3D Canvas Container */
+    #game-container {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      z-index: 1;
+      background: #020302;
+    }
+
+    #game-container canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      filter: contrast(1.08) saturate(0.72) brightness(1.02);
+    }
+
+    /* Global VHS Scanlines & Film Texture Overlay */
+    #vhs-overlay {
+      position: fixed;
+      inset: 0;
+      z-index: 10;
+      pointer-events: none;
+      background:
+        repeating-linear-gradient(
+          0deg,
+          rgba(0, 0, 0, 0.17) 0px,
+          rgba(0, 0, 0, 0.17) 1px,
+          transparent 1px,
+          transparent 3px
+        ),
+        radial-gradient(ellipse at center, transparent 52%, rgba(0, 0, 0, 0.72) 100%);
+      mix-blend-mode: multiply;
+    }
+
+    #vhs-noise-layer {
+      position: fixed;
+      inset: 0;
+      z-index: 11;
+      pointer-events: none;
+      opacity: 0.075;
+      background-image:
+        repeating-radial-gradient(circle at 17% 32%, #fff 0, #000 1px, transparent 2px);
+      background-size: 6px 6px;
+      animation: noiseShift 0.22s steps(3) infinite;
+    }
+
+    @keyframes noiseShift {
+      0% { transform: translate(0, 0); }
+      33% { transform: translate(-2px, 1px); }
+      66% { transform: translate(2px, -2px); }
+      100% { transform: translate(1px, 2px); }
+    }
+
+    /* Sliding VHS tracking bar */
+    #vhs-tracking-bar {
+      position: fixed;
+      left: 0;
+      right: 0;
+      height: 6px;
+      z-index: 12;
+      pointer-events: none;
+      background: linear-gradient(
+        90deg,
+        transparent,
+        rgba(255, 255, 255, 0.16),
+        rgba(170, 255, 200, 0.24),
+        transparent
+      );
+      opacity: 0.45;
+      animation: trackingMove 6.5s linear infinite;
+    }
+
+    @keyframes trackingMove {
+      0% { top: -8%; opacity: 0; }
+      10% { opacity: 0.45; }
+      90% { opacity: 0.35; }
+      100% { top: 108%; opacity: 0; }
+    }
+
+    /* Screen Red Danger Vignette when Ghost approaches */
+    #danger-vignette {
+      position: fixed;
+      inset: 0;
+      z-index: 13;
+      pointer-events: none;
+      opacity: 0;
+      box-shadow: inset 0 0 110px 42px rgba(220, 12, 24, 0.92), inset 0 0 220px 80px rgba(150, 0, 15, 0.65);
+      transition: opacity 0.18s ease-out;
+    }
+
+    /* Subtle Chrome Pulse during Danger */
+    #danger-vignette.pulsing {
+      animation: redPulse 0.65s ease-in-out infinite alternate;
+    }
+    @keyframes redPulse {
+      from { filter: brightness(0.9); }
+      to { filter: brightness(1.3); }
+    }
+
+    /* Locker Slit Overlay (문틈 시야) */
+    #locker-overlay {
+      position: fixed;
+      inset: 0;
+      z-index: 14;
+      pointer-events: none;
+      display: none;
+      background:
+        /* Solid top & bottom locker metal */
+        linear-gradient(to bottom,
+          rgba(3, 5, 4, 0.98) 0%,
+          rgba(3, 5, 4, 0.98) 28%,
+          rgba(4, 6, 5, 0.12) 28.5%,
+          rgba(4, 6, 5, 0.12) 34%,
+          rgba(3, 5, 4, 0.98) 34.5%,
+          rgba(3, 5, 4, 0.98) 41%,
+          rgba(4, 6, 5, 0.08) 41.5%,
+          rgba(4, 6, 5, 0.08) 49%,
+          rgba(3, 5, 4, 0.98) 49.5%,
+          rgba(3, 5, 4, 0.98) 56%,
+          rgba(4, 6, 5, 0.12) 56.5%,
+          rgba(4, 6, 5, 0.12) 63%,
+          rgba(3, 5, 4, 0.98) 63.5%,
+          rgba(3, 5, 4, 0.98) 100%
+        );
+    }
+
+    #locker-overlay::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      background: linear-gradient(
+        to right,
+        rgba(3, 5, 4, 0.99) 0%,
+        rgba(3, 5, 4, 0.99) 24%,
+        transparent 27%,
+        transparent 73%,
+        rgba(3, 5, 4, 0.99) 76%,
+        rgba(3, 5, 4, 0.99) 100%
+      );
+    }
+
+    /* Blinking REC dot */
+    @keyframes blinkRec {
+      0%, 49% { opacity: 1; }
+      50%, 100% { opacity: 0.15; }
+    }
+    .rec-dot {
+      animation: blinkRec 1.15s steps(1) infinite;
+    }
+
+    /* VHS Button Style */
+    .btn-horror {
+      background: linear-gradient(135deg, rgba(165, 22, 32, 0.92), rgba(95, 10, 18, 0.95));
+      border: 1px solid rgba(255, 120, 130, 0.55);
+      box-shadow: 0 6px 22px rgba(200, 20, 35, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.25);
+      transition: transform 0.15s ease, filter 0.15s ease, box-shadow 0.15s ease;
+    }
+    .btn-horror:hover {
+      transform: translateY(-1px);
+      filter: brightness(1.12);
+      box-shadow: 0 10px 28px rgba(255, 35, 50, 0.5), inset 0 1px 0 rgba(255, 255, 255, 0.35);
+    }
+    .btn-horror:active {
+      transform: translateY(1px);
+    }
+
+    .btn-ghost {
+      background: rgba(20, 26, 22, 0.85);
+      border: 1px solid rgba(180, 220, 195, 0.3);
+      box-shadow: 0 4px 14px rgba(0, 0, 0, 0.45);
+      transition: all 0.15s ease;
+    }
+    .btn-ghost:hover {
+      background: rgba(34, 46, 38, 0.92);
+      border-color: rgba(183, 255, 207, 0.65);
+    }
+
+    /* Crosshair */
+    #crosshair {
+      position: fixed;
+      left: 50%;
+      top: 50%;
+      width: 6px;
+      height: 6px;
+      transform: translate(-50%, -50%);
+      border-radius: 50%;
+      background: rgba(220, 255, 230, 0.72);
+      box-shadow: 0 0 8px rgba(0, 0, 0, 0.9);
+      z-index: 16;
+      pointer-events: none;
+      transition: transform 0.12s ease, background 0.12s ease;
+    }
+    #crosshair.active {
+      transform: translate(-50%, -50%) scale(1.7);
+      background: #ffd166;
+      box-shadow: 0 0 12px rgba(255, 209, 102, 0.85);
+    }
+
+    /* VHS Card Panel */
+    .vhs-panel {
+      background: rgba(8, 12, 10, 0.78);
+      backdrop-filter: blur(6px);
+      border: 1px solid rgba(180, 235, 200, 0.24);
+      box-shadow: 0 8px 28px rgba(0, 0, 0, 0.58);
+    }
+
+    /* Jumpscare Shake */
+    @keyframes scareShake {
+      0% { transform: translate(0, 0) scale(1); }
+      20% { transform: translate(-18px, 12px) scale(1.09); }
+      40% { transform: translate(16px, -14px) scale(1.16); }
+      60% { transform: translate(-12px, -10px) scale(1.12); }
+      80% { transform: translate(14px, 10px) scale(1.2); }
+      100% { transform: translate(0, 0) scale(1.25); }
+    }
+    .scare-active {
+      animation: scareShake 0.14s infinite;
+    }
+
+    /* Subtitle Text Shadow for Legibility */
+    .subtitle-shadow {
+      text-shadow: 0 2px 6px rgba(0, 0, 0, 0.98), 0 0 12px rgba(0, 0, 0, 0.95);
+    }
+
+    /* Strike-through animation for completed objectives */
+    .obj-done {
+      text-decoration: line-through;
+      text-decoration-thickness: 2px;
+      text-decoration-color: #7ee787;
+      color: rgba(190, 225, 200, 0.5);
+    }
+
+    /* Keypad Button */
+    .key-btn {
+      background: linear-gradient(180deg, rgba(40, 48, 44, 0.95), rgba(20, 25, 22, 0.98));
+      border: 1px solid rgba(170, 200, 185, 0.28);
+      box-shadow: 0 4px 10px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.15);
+      transition: all 0.1s ease;
+    }
+    .key-btn:hover {
+      background: linear-gradient(180deg, rgba(58, 72, 64, 0.95), rgba(30, 38, 33, 0.98));
+      border-color: rgba(183, 255, 207, 0.55);
+    }
+    .key-btn:active {
+      transform: scale(0.95);
+    }
+
+    /* Ambulance flashing overlays for ending */
+    @keyframes sirenRed {
+      0%, 49% { opacity: 0.42; }
+      50%, 100% { opacity: 0.04; }
+    }
+    @keyframes sirenBlue {
+      0%, 49% { opacity: 0.04; }
+      50%, 100% { opacity: 0.42; }
+    }
+    .siren-red { animation: sirenRed 0.72s infinite; }
+    .siren-blue { animation: sirenBlue 0.72s infinite; }
+
+    /* Hidden raw webcam video (rendered through VHS canvas) */
+    #webcam-raw {
+      position: fixed;
+      width: 1px;
+      height: 1px;
+      opacity: 0;
+      pointer-events: none;
+    }
+  </style>
+</head>
+<body>
+
+  <!-- Hidden Webcam Stream Video -->
+  <video id="webcam-raw" playsinline muted autoplay></video>
+
+  <!-- 3D Game Container -->
+  <div id="game-container"></div>
+
+  <!-- VHS Post-FX & Atmospheric Layers -->
+  <div id="vhs-overlay"></div>
+  <div id="vhs-noise-layer"></div>
+  <div id="vhs-tracking-bar"></div>
+  <div id="danger-vignette"></div>
+  <div id="locker-overlay"></div>
+  <div id="crosshair"></div>
+
+  <!-- ================= HUD: TOP-LEFT (Minimap + Objectives) ================= -->
+  <div id="hud-left" class="fixed top-3 left-3 z-20 flex flex-col gap-2 max-w-[235px] sm:max-w-[260px] pointer-events-none hidden">
+    <!-- Minimap Panel -->
+    <div class="vhs-panel rounded-xl p-2">
+      <div class="flex items-center justify-between mb-1 px-1">
+        <div class="flex items-center gap-1.5">
+          <span class="w-2 h-2 rounded-full bg-red-500 rec-dot"></span>
+          <span class="font-vhs text-[11px] sm:text-xs text-emerald-100/90">MAP</span>
+        </div>
+        <span id="hud-floor" class="font-vhs text-xs font-bold px-1.5 py-0.5 rounded bg-emerald-950/90 text-emerald-200 border border-emerald-500/30">1F</span>
+      </div>
+      <canvas id="minimap-canvas" width="236" height="140" class="w-full h-auto rounded-lg bg-black/75 border border-emerald-500/20"></canvas>
+      <div class="flex items-center justify-between mt-1 px-1 text-[10px] text-emerald-100/70">
+        <span id="hud-room-name" class="font-medium truncate">1층 중앙 현관</span>
+        <span id="hud-flashlight-badge" class="font-vhs text-amber-300">LIGHT: ON</span>
+      </div>
+    </div>
+
+    <!-- Objectives Panel (directly below minimap) -->
+    <div class="vhs-panel rounded-xl p-2.5">
+      <div class="flex items-center justify-between mb-1.5">
+        <span class="text-[11px] font-bold text-amber-200/95 tracking-wide">현재 목표</span>
+        <span id="hud-code-badge" class="font-vhs text-[10px] text-emerald-200/80">CODE: ? ? ?</span>
+      </div>
+      <ul id="objectives-list" class="space-y-1 text-[11px] sm:text-xs leading-snug text-emerald-50/95">
+        <!-- Populated by JS -->
+      </ul>
+    </div>
+  </div>
+
+  <!-- ================= HUD: TOP-RIGHT (Webcam Feed w/ VHS Filter) ================= -->
+  <div id="hud-right" class="fixed top-3 right-3 z-40 flex flex-col items-end gap-1.5 hidden">
+    <div class="vhs-panel rounded-xl p-1.5 relative overflow-hidden w-36 sm:w-48">
+      <div class="flex items-center justify-between px-1 mb-1">
+        <div class="flex items-center gap-1">
+          <span id="cam-status-dot" class="w-2 h-2 rounded-full bg-red-500 rec-dot"></span>
+          <span class="font-vhs text-[10px] text-emerald-100">CAM-02</span>
+        </div>
+        <span id="hud-timestamp" class="font-vhs text-[9px] text-emerald-200/75">23:41:09</span>
+      </div>
+      <div class="relative rounded-lg overflow-hidden bg-black aspect-[4/3] border border-emerald-400/20">
+        <canvas id="webcam-vhs" width="240" height="180" class="w-full h-full object-cover"></canvas>
+        <div id="cam-fallback-box" class="hidden absolute inset-0 flex flex-col items-center justify-center bg-black/85 p-2 text-center">
+          <p class="text-[10px] text-red-300 leading-tight mb-1.5">카메라 권한이 필요합니다</p>
+          <button id="btn-retry-cam" class="px-2 py-1 text-[10px] rounded bg-emerald-700 hover:bg-emerald-600 text-white cursor-pointer pointer-events-auto">연결 재시도</button>
+        </div>
+      </div>
+      <div id="cam-gesture-badge" class="hidden mt-1 text-center font-vhs text-[10px] text-amber-200 bg-black/60 rounded py-0.5 border border-amber-400/20">
+        손 인식 대기 중...
+      </div>
+    </div>
+  </div>
+
+  <!-- ================= CENTER: Interaction Prompt ================= -->
+  <div id="interact-prompt" class="fixed left-1/2 top-[56%] -translate-x-1/2 z-20 pointer-events-none hidden">
+    <div class="px-3.5 py-2 rounded-xl bg-black/80 border border-amber-300/45 shadow-lg flex items-center gap-2">
+      <span class="inline-flex items-center justify-center w-6 h-6 rounded-md bg-amber-300/90 text-black font-black text-xs">E</span>
+      <span id="interact-text" class="text-xs sm:text-sm font-bold text-amber-100 whitespace-nowrap">상호작용</span>
+    </div>
+  </div>
+
+  <!-- ================= BOTTOM: Subtitles & Guide Bar ================= -->
+  <div id="hud-bottom" class="fixed bottom-4 left-1/2 -translate-x-1/2 z-20 w-[92%] max-w-2xl flex flex-col items-center gap-2 pointer-events-none hidden">
+    <!-- Monologue / Warning Subtitle -->
+    <div id="subtitle-box" class="px-4 py-2 rounded-xl bg-black/75 border border-white/15 backdrop-blur-sm opacity-0 transition-opacity duration-200 text-center">
+      <p id="subtitle-text" class="subtitle-shadow text-sm sm:text-base font-bold text-white tracking-wide"></p>
+    </div>
+
+    <!-- Subtle Key Guide -->
+    <div class="flex flex-wrap items-center justify-center gap-2 px-3 py-1 rounded-full bg-black/60 border border-white/10 text-[10px] sm:text-[11px] text-emerald-100/75 font-vhs">
+      <span>[WASD] 걷기</span>
+      <span class="opacity-40">|</span>
+      <span>[Shift] 달리기</span>
+      <span class="opacity-40">|</span>
+      <span>[마우스] 시선</span>
+      <span class="opacity-40">|</span>
+      <span>[F] 손전등</span>
+      <span class="opacity-40">|</span>
+      <span>[E] 상호작용/숨기</span>
+    </div>
+  </div>
+
+  <!-- ================= POINTER LOCK NOTICE ================= -->
+  <div id="lock-hint" class="fixed top-4 left-1/2 -translate-x-1/2 z-25 pointer-events-none hidden">
+    <div class="px-3 py-1.5 rounded-full bg-black/75 border border-emerald-400/35 text-[11px] text-emerald-100">
+      화면을 클릭하면 시선을 고정해 자유롭게 둘러볼 수 있습니다
+    </div>
+  </div>
+
+  <!-- ================= START SCREEN ================= -->
+  <div id="start-screen" class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/92">
+    <div class="relative w-full max-w-lg rounded-2xl p-6 sm:p-8 vhs-panel border border-emerald-400/30 overflow-hidden">
+      <!-- Subtle VHS tape header -->
+      <div class="flex items-center justify-between mb-4 font-vhs text-xs text-emerald-200/80">
+        <div class="flex items-center gap-2">
+          <span class="w-2.5 h-2.5 rounded-full bg-red-500 rec-dot"></span>
+          <span>PLAY ▶ VHS-1998</span>
+        </div>
+        <span>SP / HI-FI</span>
+      </div>
+
+      <h1 class="text-3xl sm:text-4xl font-black tracking-tight text-white mb-2">
+        REC: <span class="text-red-400">수민이</span>를 찾아서
+      </h1>
+
+      <p class="text-sm sm:text-base text-emerald-50/85 leading-relaxed mb-5">
+        친구 <strong class="text-white">수민이</strong>가 <span class="text-amber-200 font-semibold">"폐교에 갔다 온다"</span>며 연락이 끊겼다.<br />
+        꺼져가는 캠코더와 손전등 하나만 챙겨, 아무도 없는 폐교 안으로 발을 들인다.
+      </p>
+
+      <!-- Important notices -->
+      <div class="space-y-2.5 mb-6">
+        <div class="flex items-start gap-2.5 p-3 rounded-xl bg-red-950/55 border border-red-400/40">
+          <span class="text-lg leading-none">🔊</span>
+          <div class="text-xs sm:text-sm text-red-100">
+            <strong class="block text-red-300 font-bold">소리를 키워주세요</strong>
+            심장 박동과 호흡 소리, 발소리가 생존의 핵심 단서입니다.
+          </div>
+        </div>
+
+        <div class="flex items-start gap-2.5 p-3 rounded-xl bg-emerald-950/45 border border-emerald-400/30">
+          <span class="text-lg leading-none">✋</span>
+          <div class="text-xs sm:text-sm text-emerald-100/90">
+            <strong class="block text-emerald-200 font-bold">웹캠 손 인식 미니게임 사용 (마이크 미사용)</strong>
+            창문/거울 닦기, 엄지·검지 <strong>집게 동작</strong>으로 물건 옮기기를 진행합니다.
+          </div>
+        </div>
+      </div>
+
+      <!-- Webcam status row -->
+      <div id="start-cam-status" class="flex items-center justify-between px-3 py-2 mb-4 rounded-xl bg-black/55 border border-white/10 text-xs text-emerald-100/80">
+        <span>웹캠 상태: <strong id="start-cam-label" class="text-amber-300">대기 중</strong></span>
+        <button id="btn-connect-cam" class="px-2.5 py-1 rounded-lg bg-emerald-800 hover:bg-emerald-700 text-white text-xs font-semibold cursor-pointer">
+          웹캠 미리 연결
+        </button>
+      </div>
+
+      <!-- Start Action -->
+      <button id="btn-start-game" class="w-full py-3.5 rounded-xl btn-horror text-white font-bold text-base sm:text-lg tracking-wide cursor-pointer">
+        폐교로 들어가기
+      </button>
+
+      <div class="mt-4 grid grid-cols-2 gap-x-3 gap-y-1 text-[11px] text-emerald-100/65 font-vhs text-center">
+        <span>WASD : 이동</span>
+        <span>Shift : 달리기(위험)</span>
+        <span>F : 손전등</span>
+        <span>E : 옷장/금고/상호작용</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- ================= MINIGAME OVERLAY (Webcam Hand Interaction) ================= -->
+  <div id="minigame-overlay" class="fixed inset-0 z-30 flex items-center justify-center p-3 sm:p-6 bg-black/82 hidden">
+    <div class="relative w-full max-w-4xl flex flex-col gap-2">
+      <!-- Top Bar -->
+      <div class="flex flex-wrap items-center justify-between gap-2 px-4 py-2 rounded-xl vhs-panel border border-emerald-400/30 pr-40 sm:pr-52">
+        <div>
+          <h2 id="mg-title" class="text-sm sm:text-base font-black text-white">미니게임</h2>
+          <p id="mg-desc" class="text-[11px] sm:text-xs text-amber-200/95">손을 카메라에 비춰 상호작용하세요.</p>
+        </div>
+        <div class="flex items-center gap-3">
+          <div class="text-right">
+            <span class="block font-vhs text-[10px] text-emerald-200/75">진행률</span>
+            <span id="mg-progress-text" class="font-vhs text-sm font-bold text-emerald-300">0%</span>
+          </div>
+          <button id="btn-exit-mg" class="px-3 py-1.5 rounded-lg btn-ghost text-xs text-emerald-100 cursor-pointer">나가기</button>
+        </div>
+      </div>
+
+      <!-- Canvas Wrapper -->
+      <div class="relative w-full rounded-2xl overflow-hidden border border-emerald-400/35 shadow-2xl bg-black aspect-[16/10] max-h-[70vh]">
+        <canvas id="mg-canvas" width="960" height="600" class="w-full h-full block"></canvas>
+
+        <!-- Hand Tracking Helper Toast -->
+        <div id="mg-hand-warning" class="hidden absolute top-3 left-1/2 -translate-x-1/2 px-3 py-1.5 rounded-full bg-red-950/90 border border-red-400/60 text-xs font-bold text-red-100 shadow-lg pointer-events-none">
+          카메라 앞에서 손을 펼쳐 보여주세요
+        </div>
+
+        <!-- Grace / Retry Banner -->
+        <div id="mg-retry-banner" class="hidden absolute bottom-3 left-1/2 -translate-x-1/2 px-4 py-1.5 rounded-xl bg-amber-950/90 border border-amber-400/60 text-xs sm:text-sm font-bold text-amber-100 pointer-events-none">
+          실패 직전 상태로 복구되었습니다! 위험 요소를 피하세요.
+        </div>
+      </div>
+
+      <!-- Safe Zone Notice -->
+      <div class="text-center text-[11px] text-emerald-200/70">
+        ※ 미니게임 중에는 귀신이 다가오지 않습니다. (실패 시 갑툭튀 후 직전 상태에서 재도전)
+      </div>
+    </div>
+  </div>
+
+  <!-- ================= SAFE NOTE MODAL ================= -->
+  <div id="safe-modal" class="fixed inset-0 z-40 flex items-center justify-center p-4 bg-black/78 hidden">
+    <div class="w-full max-w-sm rounded-2xl p-6 bg-[#ede4cc] text-[#1b1915] border-4 border-[#6c6048] shadow-2xl relative">
+      <div class="font-vhs text-xs tracking-widest text-[#6b5a42] mb-2 border-b border-[#c6b99c] pb-1">
+        FOUND INSIDE SAFE
+      </div>
+      <h3 id="safe-modal-title" class="text-xl font-black mb-3">금고 메모 발견</h3>
+      <div class="p-4 rounded-xl bg-[#f7f2e4] border-2 border-dashed border-[#8a7554] text-center mb-5">
+        <p id="safe-modal-content" class="text-2xl sm:text-3xl font-black text-[#8f1d24] tracking-wider">1번째 숫자: 4</p>
+        <p class="text-xs text-[#574c3b] mt-2">이 숫자를 조합해 1층 지하실 철문 도어락에 입력하세요.</p>
+      </div>
+      <button id="btn-close-safe" class="w-full py-2.5 rounded-xl bg-[#24211b] hover:bg-[#38332a] text-[#f7f2e4] font-bold cursor-pointer">
+        메모 챙기기 [E / 클릭]
+      </button>
+    </div>
+  </div>
+
+  <!-- ================= BASEMENT KEYPAD MODAL ================= -->
+  <div id="keypad-modal" class="fixed inset-0 z-40 flex items-center justify-center p-4 bg-black/82 hidden">
+    <div class="w-full max-w-xs rounded-2xl p-5 vhs-panel border border-emerald-400/35">
+      <div class="flex items-center justify-between mb-3">
+        <h3 class="text-sm font-black text-white">지하실 도어락 (3자리)</h3>
+        <button id="btn-close-keypad" class="text-xs text-emerald-200/80 hover:text-white cursor-pointer">닫기</button>
+      </div>
+
+      <!-- Discovered memos reminder -->
+      <div id="keypad-memos" class="mb-3 p-2.5 rounded-xl bg-black/65 border border-amber-300/25 text-xs text-amber-200 flex justify-around font-vhs">
+        <span>1번: ?</span>
+        <span>2번: ?</span>
+        <span>3번: ?</span>
+      </div>
+
+      <!-- LCD Display -->
+      <div id="keypad-display" class="mb-4 py-3 px-4 rounded-xl bg-[#071a11] border border-emerald-400/40 text-center font-vhs text-3xl tracking-[0.45em] text-emerald-300">
+        _ _ _
+      </div>
+
+      <!-- Numeric Pad -->
+      <div class="grid grid-cols-3 gap-2 mb-2">
+        <button class="key-btn py-3 rounded-xl text-white font-bold text-lg cursor-pointer" data-key="1">1</button>
+        <button class="key-btn py-3 rounded-xl text-white font-bold text-lg cursor-pointer" data-key="2">2</button>
+        <button class="key-btn py-3 rounded-xl text-white font-bold text-lg cursor-pointer" data-key="3">3</button>
+        <button class="key-btn py-3 rounded-xl text-white font-bold text-lg cursor-pointer" data-key="4">4</button>
+        <button class="key-btn py-3 rounded-xl text-white font-bold text-lg cursor-pointer" data-key="5">5</button>
+        <button class="key-btn py-3 rounded-xl text-white font-bold text-lg cursor-pointer" data-key="6">6</button>
+        <button class="key-btn py-3 rounded-xl text-white font-bold text-lg cursor-pointer" data-key="7">7</button>
+        <button class="key-btn py-3 rounded-xl text-white font-bold text-lg cursor-pointer" data-key="8">8</button>
+        <button class="key-btn py-3 rounded-xl text-white font-bold text-lg cursor-pointer" data-key="9">9</button>
+        <button class="key-btn py-3 rounded-xl text-amber-300 font-bold text-sm cursor-pointer" data-key="C">지움</button>
+        <button class="key-btn py-3 rounded-xl text-white font-bold text-lg cursor-pointer" data-key="0">0</button>
+        <button class="key-btn py-3 rounded-xl text-emerald-300 font-bold text-sm cursor-pointer" data-key="OK">확인</button>
+      </div>
+      <p id="keypad-msg" class="text-center text-xs text-red-300 min-h-[16px] mt-1"></p>
+    </div>
+  </div>
+
+  <!-- ================= JUMPSCARE OVERLAY ================= -->
+  <div id="jumpscare-overlay" class="fixed inset-0 z-[70] bg-black hidden flex items-center justify-center overflow-hidden">
+    <canvas id="jumpscare-canvas" width="960" height="600" class="w-full h-full object-cover scare-active"></canvas>
+  </div>
+
+  <!-- ================= DEATH / CHECKPOINT OVERLAY ================= -->
+  <div id="death-overlay" class="fixed inset-0 z-[60] bg-black/95 hidden flex flex-col items-center justify-center p-6 text-center">
+    <div class="font-vhs text-xs tracking-widest text-red-500 mb-2">SIGNAL LOST</div>
+    <h2 class="text-4xl sm:text-5xl font-black text-red-500 mb-3 tracking-tight">잡혔습니다...</h2>
+    <p id="death-reason" class="text-sm sm:text-base text-gray-300 mb-7">
+      귀신이 가까이 있을 때 뛰거나 손전등을 켜면 들킵니다.
+    </p>
+    <button id="btn-respawn" class="px-8 py-3.5 rounded-xl btn-horror text-white font-bold text-base cursor-pointer">
+      마지막 체크포인트에서 재시작
+    </button>
+  </div>
+
+  <!-- ================= ENDING OVERLAY (Ambulance Ambiguous Ending) ================= -->
+  <div id="ending-overlay" class="fixed inset-0 z-[80] bg-black hidden overflow-hidden">
+    <canvas id="ending-canvas" width="1280" height="720" class="w-full h-full object-cover opacity-90"></canvas>
+    <!-- Red/Blue flashing siren wash -->
+    <div class="fixed inset-0 pointer-events-none bg-red-600 siren-red mix-blend-screen"></div>
+    <div class="fixed inset-0 pointer-events-none bg-blue-600 siren-blue mix-blend-screen"></div>
+
+    <!-- Fade to black ending monologue -->
+    <div id="ending-text-layer" class="fixed inset-0 bg-black/0 transition-colors duration-[3000ms] flex flex-col items-center justify-center p-6 text-center">
+      <div id="ending-caption" class="opacity-0 transition-opacity duration-1500 max-w-xl">
+        <p class="text-xl sm:text-3xl font-bold text-white leading-relaxed subtitle-shadow mb-6">
+          "나는 친구가 죽었는지 살았는지 모른다"
+        </p>
+      </div>
+
+      <div id="ending-summary" class="opacity-0 transition-opacity duration-1000 mt-4 flex flex-col items-center gap-4">
+        <div class="font-vhs text-xs text-emerald-200/80 space-y-1 bg-black/75 border border-white/15 rounded-xl px-5 py-3">
+          <div>■ TAPE STOP — REC: 수민이를 찾아서</div>
+          <div id="stat-time">소요 시간: 00:00</div>
+          <div id="stat-deaths">사망 횟수: 0회</div>
+        </div>
+        <button id="btn-play-again" class="px-7 py-3 rounded-xl btn-horror text-white font-bold cursor-pointer">
+          처음부터 다시 플레이
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ====================================================================== -->
+  <!--                           GAME ENGINE SCRIPT                           -->
+  <!-- ====================================================================== -->
+  <script>
+    "use strict";
+
+    /* ---------------------------------------------------------------------- */
+    /* 1. CONFIGURATION & CONSTANTS                                           */
+    /* ---------------------------------------------------------------------- */
+    const TILE = 4.0;          // 1 tile = 4m x 4m
+    const FLOOR_H = 4.2;       // height between stories
+    const GRID_COLS = 19;      // X: 0..18
+    const GRID_ROWS = 11;      // Z: 0..10
+    const EYE_H = 1.62;        // Player eye height above floor
+    const PLAYER_RADIUS = 0.44;
+    const WALK_SPEED = 4.1;
+    const SPRINT_SPEED = 7.4;
+
+    // Floor IDs
+    const F_B1 = -1;
+    const F_1F = 0;
+    const F_2F = 1;
+
+    // Tile Types
+    const T_WALL = 0;
+    const T_FLOOR = 1;
+    const T_STAIR_UP_SLOT = 2;   // Central staircase cutout (1F <-> 2F)
+    const T_STAIR_DOWN_SLOT = 3; // Basement staircase cutout (1F <-> B1)
+    const T_EXIT = 4;            // Main entrance exit zone
+
+    /* ---------------------------------------------------------------------- */
+    /* 2. PROCEDURAL WEB AUDIO ENGINE (No External Sound URLs)                */
+    /* ---------------------------------------------------------------------- */
+    class HorrorAudio {
+      constructor() {
+        this.ctx = null;
+        this.master = null;
+        this.ambientGain = null;
+        this.hbTimer = 0;
+        this.breathTimer = 0;
+        this.stepTimer = 0;
+        this.sirenOsc = null;
+        this.sirenGain = null;
+        this.initialized = false;
+      }
+
+      init() {
+        if (this.initialized) return;
+        try {
+          const AC = window.AudioContext || window.webkitAudioContext;
+          if (!AC) return;
+          this.ctx = new AC();
+          this.master = this.ctx.createGain();
+          this.master.gain.value = 0.85;
+          // Soft limiter compressor to protect speakers
+          const comp = this.ctx.createDynamicsCompressor();
+          comp.threshold.value = -10;
+          comp.ratio.value = 8;
+          this.master.connect(comp);
+          comp.connect(this.ctx.destination);
+          this.startAmbient();
+          this.initialized = true;
+        } catch (err) {
+          console.warn("Audio init error:", err);
+        }
+      }
+
+      resume() {
+        if (this.ctx && this.ctx.state === "suspended") {
+          this.ctx.resume().catch(() => {});
+        }
+      }
+
+      createNoiseBuffer(seconds = 2) {
+        const sr = this.ctx.sampleRate;
+        const buf = this.ctx.createBuffer(1, sr * seconds, sr);
+        const data = buf.getChannelData(0);
+        let lastOut = 0;
+        for (let i = 0; i < data.length; i++) {
+          const white = Math.random() * 2 - 1;
+          lastOut = (lastOut + 0.04 * white) / 1.04;
+          data[i] = lastOut * 2.8;
+        }
+        return buf;
+      }
+
+      startAmbient() {
+        if (!this.ctx) return;
+        // Eerie dark hallway drone
+        const src = this.ctx.createBufferSource();
+        src.buffer = this.createNoiseBuffer(4);
+        src.loop = true;
+
+        const filter = this.ctx.createBiquadFilter();
+        filter.type = "lowpass";
+        filter.frequency.value = 160;
+
+        this.ambientGain = this.ctx.createGain();
+        this.ambientGain.gain.value = 0.24;
+
+        src.connect(filter);
+        filter.connect(this.ambientGain);
+        this.ambientGain.connect(this.master);
+        src.start();
+
+        // Low fluorescent sub hum
+        const osc = this.ctx.createOscillator();
+        osc.type = "sine";
+        osc.frequency.value = 58;
+        const og = this.ctx.createGain();
+        og.gain.value = 0.032;
+        osc.connect(og);
+        og.connect(this.master);
+        osc.start();
+      }
+
+      // Heartbeat lub-dub scaled by danger (0..1)
+      updateVitals(dt, danger, isSprinting, isMoving) {
+        if (!this.ctx || this.ctx.state !== "running") return;
+
+        // Heartbeat
+        const bpm = 58 + danger * 112 + (isSprinting ? 22 : 0);
+        const hbInterval = 60 / bpm;
+        this.hbTimer -= dt;
+        if (this.hbTimer <= 0 && (danger > 0.08 || isSprinting)) {
+          this.playHeartbeat(0.18 + danger * 0.65);
+          this.hbTimer = hbInterval;
+        }
+
+        // Heavy breathing
+        const breathInterval = Math.max(0.58, 2.2 - danger * 1.45 - (isSprinting ? 0.5 : 0));
+        this.breathTimer -= dt;
+        if (this.breathTimer <= 0 && (danger > 0.14 || isSprinting)) {
+          this.playBreath(0.08 + danger * 0.3 + (isSprinting ? 0.16 : 0), breathInterval * 0.8);
+          this.breathTimer = breathInterval;
+        }
+
+        // Footsteps
+        if (isMoving) {
+          this.stepTimer -= dt;
+          const stepInterval = isSprinting ? 0.29 : 0.52;
+          if (this.stepTimer <= 0) {
+            this.playFootstep(isSprinting);
+            this.stepTimer = stepInterval;
+          }
+        } else {
+          this.stepTimer = 0.1;
+        }
+      }
+
+      playHeartbeat(vol) {
+        if (!this.ctx) return;
+        const now = this.ctx.currentTime;
+        [0, 0.16].forEach((offset, i) => {
+          const osc = this.ctx.createOscillator();
+          const gain = this.ctx.createGain();
+          osc.type = "sine";
+          osc.frequency.setValueAtTime(i === 0 ? 68 : 54, now + offset);
+          osc.frequency.exponentialRampToValueAtTime(28, now + offset + 0.13);
+          gain.gain.setValueAtTime(0.001, now + offset);
+          gain.gain.linearRampToValueAtTime(vol * (i === 0 ? 1 : 0.72), now + offset + 0.015);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + offset + 0.15);
+          osc.connect(gain);
+          gain.connect(this.master);
+          osc.start(now + offset);
+          osc.stop(now + offset + 0.18);
+        });
+      }
+
+      playBreath(vol, dur) {
+        if (!this.ctx) return;
+        const now = this.ctx.currentTime;
+        const buf = this.createNoiseBuffer(dur + 0.2);
+        const src = this.ctx.createBufferSource();
+        src.buffer = buf;
+
+        const filter = this.ctx.createBiquadFilter();
+        filter.type = "bandpass";
+        filter.frequency.setValueAtTime(420, now);
+        filter.frequency.linearRampToValueAtTime(780, now + dur * 0.45);
+        filter.frequency.linearRampToValueAtTime(320, now + dur);
+        filter.Q.value = 1.6;
+
+        const gain = this.ctx.createGain();
+        gain.gain.setValueAtTime(0.001, now);
+        gain.gain.linearRampToValueAtTime(vol, now + dur * 0.35);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + dur);
+
+        src.connect(filter);
+        filter.connect(gain);
+        gain.connect(this.master);
+        src.start(now);
+        src.stop(now + dur + 0.05);
+      }
+
+      playFootstep(sprint) {
+        if (!this.ctx) return;
+        const now = this.ctx.currentTime;
+        const buf = this.createNoiseBuffer(0.12);
+        const src = this.ctx.createBufferSource();
+        src.buffer = buf;
+
+        const filter = this.ctx.createBiquadFilter();
+        filter.type = "lowpass";
+        filter.frequency.value = sprint ? 540 : 280;
+
+        const gain = this.ctx.createGain();
+        const peak = sprint ? 0.34 : 0.14;
+        gain.gain.setValueAtTime(peak, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.09);
+
+        src.connect(filter);
+        filter.connect(gain);
+        gain.connect(this.master);
+        src.start(now);
+      }
+
+      playClick(pitch = 900) {
+        if (!this.ctx) return;
+        const now = this.ctx.currentTime;
+        const osc = this.ctx.createOscillator();
+        const g = this.ctx.createGain();
+        osc.type = "triangle";
+        osc.frequency.setValueAtTime(pitch, now);
+        osc.frequency.exponentialRampToValueAtTime(180, now + 0.05);
+        g.gain.setValueAtTime(0.24, now);
+        g.gain.exponentialRampToValueAtTime(0.001, now + 0.055);
+        osc.connect(g);
+        g.connect(this.master);
+        osc.start(now);
+        osc.stop(now + 0.06);
+      }
+
+      playLocker() {
+        if (!this.ctx) return;
+        const now = this.ctx.currentTime;
+        // Metal creak + soft thud
+        const osc = this.ctx.createOscillator();
+        const g = this.ctx.createGain();
+        osc.type = "sawtooth";
+        osc.frequency.setValueAtTime(195, now);
+        osc.frequency.linearRampToValueAtTime(132, now + 0.25);
+        const f = this.ctx.createBiquadFilter();
+        f.type = "bandpass";
+        f.frequency.value = 460;
+        f.Q.value = 4;
+        g.gain.setValueAtTime(0.14, now);
+        g.gain.exponentialRampToValueAtTime(0.001, now + 0.28);
+        osc.connect(f); f.connect(g); g.connect(this.master);
+        osc.start(now); osc.stop(now + 0.3);
+      }
+
+      playGlassShatter() {
+        if (!this.ctx) return;
+        const now = this.ctx.currentTime;
+        const buf = this.ctx.createBuffer(1, this.ctx.sampleRate * 0.7, this.ctx.sampleRate);
+        const d = buf.getChannelData(0);
+        for (let i = 0; i < d.length; i++) {
+          d[i] = (Math.random() * 2 - 1) * Math.exp(-i / (this.ctx.sampleRate * 0.22));
+        }
+        const src = this.ctx.createBufferSource();
+        src.buffer = buf;
+        const hp = this.ctx.createBiquadFilter();
+        hp.type = "highpass";
+        hp.frequency.value = 2100;
+        const g = this.ctx.createGain();
+        g.gain.value = 0.65;
+        src.connect(hp); hp.connect(g); g.connect(this.master);
+        src.start(now);
+
+        // Sparkling glass shards
+        for (let k = 0; k < 5; k++) {
+          const t = now + k * 0.045;
+          const o = this.ctx.createOscillator();
+          const og = this.ctx.createGain();
+          o.frequency.value = 2600 + Math.random() * 2200;
+          og.gain.setValueAtTime(0.12, t);
+          og.gain.exponentialRampToValueAtTime(0.001, t + 0.08);
+          o.connect(og); og.connect(this.master);
+          o.start(t); o.stop(t + 0.09);
+        }
+      }
+
+      playJumpscare() {
+        if (!this.ctx) return;
+        const now = this.ctx.currentTime;
+        // Dissonant screech cluster
+        [140, 293, 415, 622, 1180].forEach((freq) => {
+          const o = this.ctx.createOscillator();
+          const g = this.ctx.createGain();
+          o.type = "sawtooth";
+          o.frequency.setValueAtTime(freq, now);
+          o.frequency.exponentialRampToValueAtTime(freq * 1.35, now + 0.45);
+          g.gain.setValueAtTime(0.18, now);
+          g.gain.exponentialRampToValueAtTime(0.001, now + 0.9);
+          o.connect(g); g.connect(this.master);
+          o.start(now); o.stop(now + 0.95);
+        });
+        // Roaring white noise blast
+        const buf = this.ctx.createBuffer(1, this.ctx.sampleRate * 0.9, this.ctx.sampleRate);
+        const d = buf.getChannelData(0);
+        for (let i = 0; i < d.length; i++) {
+          d[i] = (Math.random() * 2 - 1) * Math.exp(-i / (this.ctx.sampleRate * 0.45));
+        }
+        const src = this.ctx.createBufferSource();
+        src.buffer = buf;
+        const ng = this.ctx.createGain();
+        ng.gain.value = 0.48;
+        src.connect(ng); ng.connect(this.master);
+        src.start(now);
+      }
+
+      playChime() {
+        if (!this.ctx) return;
+        const now = this.ctx.currentTime;
+        [523.25, 659.25, 783.99].forEach((f, idx) => {
+          const o = this.ctx.createOscillator();
+          const g = this.ctx.createGain();
+          o.type = "sine";
+          o.frequency.value = f;
+          g.gain.setValueAtTime(0.001, now + idx * 0.11);
+          g.gain.linearRampToValueAtTime(0.18, now + idx * 0.11 + 0.02);
+          g.gain.exponentialRampToValueAtTime(0.001, now + idx * 0.11 + 0.65);
+          o.connect(g); g.connect(this.master);
+          o.start(now + idx * 0.11);
+          o.stop(now + idx * 0.11 + 0.7);
+        });
+      }
+
+      playBuzzError() {
+        if (!this.ctx) return;
+        const now = this.ctx.currentTime;
+        const o = this.ctx.createOscillator();
+        const g = this.ctx.createGain();
+        o.type = "square";
+        o.frequency.value = 150;
+        g.gain.setValueAtTime(0.18, now);
+        g.gain.exponentialRampToValueAtTime(0.001, now + 0.25);
+        o.connect(g); g.connect(this.master);
+        o.start(now); o.stop(now + 0.26);
+      }
+
+      playKeyTone(digit) {
+        if (!this.ctx) return;
+        const now = this.ctx.currentTime;
+        const o = this.ctx.createOscillator();
+        const g = this.ctx.createGain();
+        o.type = "sine";
+        o.frequency.value = 520 + Number(digit || 0) * 55;
+        g.gain.setValueAtTime(0.16, now);
+        g.gain.exponentialRampToValueAtTime(0.001, now + 0.08);
+        o.connect(g); g.connect(this.master);
+        o.start(now); o.stop(now + 0.09);
+      }
+
+      startEndingSiren() {
+        if (!this.ctx) return;
+        const now = this.ctx.currentTime;
+        const osc = this.ctx.createOscillator();
+        const f = this.ctx.createBiquadFilter();
+        const g = this.ctx.createGain();
+        osc.type = "sawtooth";
+        f.type = "lowpass";
+        f.frequency.value = 1100;
+        osc.frequency.setValueAtTime(640, now);
+
+        // Two-tone Korean ambulance siren sweep fading away
+        for (let i = 0; i < 14; i++) {
+          osc.frequency.linearRampToValueAtTime(920, now + i * 0.72 + 0.36);
+          osc.frequency.linearRampToValueAtTime(640, now + i * 0.72 + 0.72);
+        }
+
+        g.gain.setValueAtTime(0.001, now);
+        g.gain.linearRampToValueAtTime(0.16, now + 1.2);
+        g.gain.linearRampToValueAtTime(0.09, now + 5.5);
+        g.gain.exponentialRampToValueAtTime(0.001, now + 10.5);
+
+        osc.connect(f); f.connect(g); g.connect(this.master);
+        osc.start(now);
+        osc.stop(now + 10.8);
+      }
+    }
+
+    const audio = new HorrorAudio();
+
+    /* ---------------------------------------------------------------------- */
+    /* 3. PROCEDURAL TEXTURES (Korean Abandoned School Aesthetics)            */
+    /* ---------------------------------------------------------------------- */
+    const TextureFactory = {
+      schoolWall() {
+        const c = document.createElement("canvas");
+        c.width = 256; c.height = 256;
+        const ctx = c.getContext("2d");
+        // Aged Korean school upper cream wall + lower sage-green paint
+        ctx.fillStyle = "#b9b49c";
+        ctx.fillRect(0, 0, 256, 150);
+        ctx.fillStyle = "#526356";
+        ctx.fillRect(0, 150, 256, 106);
+        ctx.fillStyle = "#3c483e";
+        ctx.fillRect(0, 146, 256, 8);
+        // Grime stains & cracks
+        for (let i = 0; i < 180; i++) {
+          ctx.fillStyle = `rgba(25,22,18,${Math.random() * 0.14})`;
+          ctx.fillRect(Math.random() * 256, Math.random() * 256, 2 + Math.random() * 14, 1 + Math.random() * 28);
+        }
+        // Water streak at top
+        for (let i = 0; i < 12; i++) {
+          const x = Math.random() * 256;
+          const grad = ctx.createLinearGradient(x, 0, x, 65 + Math.random() * 80);
+          grad.addColorStop(0, "rgba(35,32,24,0.35)");
+          grad.addColorStop(1, "rgba(35,32,24,0)");
+          ctx.fillStyle = grad;
+          ctx.fillRect(x, 0, 8 + Math.random() * 14, 145);
+        }
+        const tex = new THREE.CanvasTexture(c);
+        tex.wrapS = THREE.RepeatWrapping; tex.wrapT = THREE.RepeatWrapping;
+        return tex;
+      },
+
+      basementWall() {
+        const c = document.createElement("canvas");
+        c.width = 256; c.height = 256;
+        const ctx = c.getContext("2d");
+        ctx.fillStyle = "#343734";
+        ctx.fillRect(0, 0, 256, 256);
+        // Concrete blocks
+        ctx.strokeStyle = "rgba(10,12,10,0.65)";
+        ctx.lineWidth = 3;
+        for (let y = 0; y < 256; y += 32) {
+          ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(256, y); ctx.stroke();
+          const off = (y / 32) % 2 === 0 ? 0 : 32;
+          for (let x = off; x < 256; x += 64) {
+            ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x, y + 32); ctx.stroke();
+          }
+        }
+        for (let i = 0; i < 200; i++) {
+          ctx.fillStyle = `rgba(12,18,14,${Math.random() * 0.25})`;
+          ctx.fillRect(Math.random() * 256, Math.random() * 256, 4 + Math.random() * 18, 4 + Math.random() * 18);
+        }
+        // Rusty damp streak
+        for (let i = 0; i < 8; i++) {
+          ctx.fillStyle = "rgba(85,42,24,0.18)";
+          ctx.fillRect(Math.random() * 256, 0, 10 + Math.random() * 16, 120 + Math.random() * 120);
+        }
+        const tex = new THREE.CanvasTexture(c);
+        tex.wrapS = THREE.RepeatWrapping; tex.wrapT = THREE.RepeatWrapping;
+        return tex;
+      },
+
+      schoolFloor() {
+        const c = document.createElement("canvas");
+        c.width = 256; c.height = 256;
+        const ctx = c.getContext("2d");
+        for (let y = 0; y < 4; y++) {
+          for (let x = 0; x < 4; x++) {
+            ctx.fillStyle = (x + y) % 2 === 0 ? "#6f6c61" : "#625f55";
+            ctx.fillRect(x * 64, y * 64, 64, 64);
+            ctx.strokeStyle = "rgba(25,22,18,0.45)";
+            ctx.strokeRect(x * 64, y * 64, 64, 64);
+          }
+        }
+        for (let i = 0; i < 250; i++) {
+          ctx.fillStyle = `rgba(20,18,15,${Math.random() * 0.2})`;
+          ctx.fillRect(Math.random() * 256, Math.random() * 256, 3 + Math.random() * 10, 3 + Math.random() * 10);
+        }
+        const tex = new THREE.CanvasTexture(c);
+        tex.wrapS = THREE.RepeatWrapping; tex.wrapT = THREE.RepeatWrapping;
+        return tex;
+      },
+
+      basementFloor() {
+        const c = document.createElement("canvas");
+        c.width = 256; c.height = 256;
+        const ctx = c.getContext("2d");
+        ctx.fillStyle = "#232624";
+        ctx.fillRect(0, 0, 256, 256);
+        for (let i = 0; i < 260; i++) {
+          ctx.fillStyle = `rgba(8,10,9,${Math.random() * 0.35})`;
+          ctx.fillRect(Math.random() * 256, Math.random() * 256, 5 + Math.random() * 22, 5 + Math.random() * 22);
+        }
+        const tex = new THREE.CanvasTexture(c);
+        tex.wrapS = THREE.RepeatWrapping; tex.wrapT = THREE.RepeatWrapping;
+        return tex;
+      },
+
+      sign(text, sub = "") {
+        const c = document.createElement("canvas");
+        c.width = 256; c.height = 84;
+        const ctx = c.getContext("2d");
+        ctx.fillStyle = "#e8e3d5";
+        ctx.fillRect(0, 0, 256, 84);
+        ctx.strokeStyle = "#1d3a57";
+        ctx.lineWidth = 6;
+        ctx.strokeRect(5, 5, 246, 74);
+        ctx.fillStyle = "#152330";
+        ctx.font = "900 34px 'Noto Sans KR', sans-serif";
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillText(text, 128, sub ? 34 : 44);
+        if (sub) {
+          ctx.fillStyle = "#7a1b22";
+          ctx.font = "700 16px 'Noto Sans KR', sans-serif";
+          ctx.fillText(sub, 128, 63);
+        }
+        return new THREE.CanvasTexture(c);
+      },
+
+      schoolMapBoard(floorLabel) {
+        const c = document.createElement("canvas");
+        c.width = 512; c.height = 320;
+        const ctx = c.getContext("2d");
+        ctx.fillStyle = "#dfd7c1";
+        ctx.fillRect(0, 0, 512, 320);
+        ctx.strokeStyle = "#353c34";
+        ctx.lineWidth = 10;
+        ctx.strokeRect(5, 5, 502, 310);
+
+        ctx.fillStyle = "#1c2b22";
+        ctx.fillRect(20, 18, 472, 42);
+        ctx.fillStyle = "#f2eedf";
+        ctx.font = "900 22px 'Noto Sans KR', sans-serif";
+        ctx.textAlign = "center";
+        ctx.fillText(`폐교 안내도 (${floorLabel}) — 비상구 확인`, 256, 47);
+
+        // Schematic boxes
+        const drawBox = (x, y, w, h, label, color = "#cfd6cb") => {
+          ctx.fillStyle = color;
+          ctx.fillRect(x, y, w, h);
+          ctx.strokeStyle = "#263029";
+          ctx.lineWidth = 2;
+          ctx.strokeRect(x, y, w, h);
+          ctx.fillStyle = "#141a16";
+          ctx.font = "700 13px 'Noto Sans KR', sans-serif";
+          ctx.textAlign = "center";
+          ctx.fillText(label, x + w / 2, y + h / 2 + 5);
+        };
+
+        if (floorLabel === "1F") {
+          drawBox(30, 82, 85, 62, "1-1 교실");
+          drawBox(120, 82, 85, 62, "교무실", "#f5d6b8");
+          drawBox(215, 82, 78, 62, "중앙 계단", "#cbd8e6");
+          drawBox(303, 82, 88, 62, "보건실", "#f5d6b8");
+          drawBox(397, 82, 82, 62, "1층 화장실");
+          drawBox(30, 150, 449, 44, "← 끝 창문       긴 복도       지하 통로 →", "#e4e8e1");
+          drawBox(30, 200, 85, 76, "1-2 교실");
+          drawBox(120, 200, 85, 76, "1-3 교실");
+          drawBox(215, 200, 78, 76, "중앙 현관", "#d3f0d8");
+          drawBox(303, 200, 88, 76, "지하실 철문", "#f0c8c8");
+          drawBox(397, 200, 82, 76, "자재실");
+        } else {
+          drawBox(30, 82, 85, 62, "2-1 교실");
+          drawBox(120, 82, 85, 62, "미술실", "#f5d6b8");
+          drawBox(215, 82, 78, 62, "중앙 계단", "#cbd8e6");
+          drawBox(303, 82, 88, 62, "과학실", "#f5d6b8");
+          drawBox(397, 82, 82, 62, "2층 화장실", "#f5d6b8");
+          drawBox(30, 150, 449, 44, "2층 중앙 복도", "#e4e8e1");
+          drawBox(30, 200, 85, 76, "음악실");
+          drawBox(120, 200, 85, 76, "2-2 교실");
+          drawBox(215, 200, 78, 76, "전망 창");
+          drawBox(303, 200, 88, 76, "도서실");
+          drawBox(397, 200, 82, 76, "방송실");
+        }
+        ctx.fillStyle = "#9c1e26";
+        ctx.font = "700 13px 'Noto Sans KR', sans-serif";
+        ctx.textAlign = "center";
+        ctx.fillText("★ 옷장에 숨어 소리를 줄이고 손전등을 끄세요", 256, 298);
+        return new THREE.CanvasTexture(c);
+      },
+
+      chalkboard(text) {
+        const c = document.createElement("canvas");
+        c.width = 512; c.height = 200;
+        const ctx = c.getContext("2d");
+        ctx.fillStyle = "#1f3328";
+        ctx.fillRect(0, 0, 512, 200);
+        ctx.strokeStyle = "#5c422c";
+        ctx.lineWidth = 10;
+        ctx.strokeRect(5, 5, 502, 190);
+        ctx.fillStyle = "rgba(235,240,235,0.62)";
+        ctx.font = "700 32px 'Noto Sans KR', sans-serif";
+        ctx.textAlign = "center";
+        ctx.fillText(text, 256, 108);
+        return new THREE.CanvasTexture(c);
+      },
+
+      lockerFront() {
+        const c = document.createElement("canvas");
+        c.width = 160; c.height = 360;
+        const ctx = c.getContext("2d");
+        ctx.fillStyle = "#3b4740";
+        ctx.fillRect(0, 0, 160, 360);
+        ctx.strokeStyle = "#1e2622";
+        ctx.lineWidth = 8;
+        ctx.strokeRect(6, 6, 148, 348);
+        // Slit vents near top (문틈)
+        ctx.fillStyle = "#0a0e0c";
+        for (let i = 0; i < 6; i++) {
+          ctx.fillRect(28, 48 + i * 16, 104, 8);
+        }
+        // Bottom vents
+        for (let i = 0; i < 4; i++) {
+          ctx.fillRect(28, 260 + i * 14, 104, 6);
+        }
+        // Handle
+        ctx.fillStyle = "#9aa59d";
+        ctx.fillRect(122, 175, 14, 34);
+        // Rust smudges
+        for (let i = 0; i < 20; i++) {
+          ctx.fillStyle = "rgba(92,48,25,0.2)";
+          ctx.fillRect(Math.random() * 140, Math.random() * 340, 16, 20);
+        }
+        return new THREE.CanvasTexture(c);
+      },
+
+      createGhostCanvasTexture() {
+        const c = document.createElement("canvas");
+        c.width = 256; c.height = 512;
+        const ctx = c.getContext("2d");
+        this.drawDistortedGhost(ctx, 256, 512, 0);
+        const tex = new THREE.CanvasTexture(c);
+        return { canvas: c, ctx, tex };
+      },
+
+      // Procedural heavily glitching black silhouette ghost
+      drawDistortedGhost(ctx, w, h, tick) {
+        ctx.clearRect(0, 0, w, h);
+
+        // Eerie dark static silhouette base
+        ctx.save();
+        for (let s = 0; s < 3; s++) {
+          const jitterX = (Math.random() - 0.5) * (s === 0 ? 6 : 26);
+          ctx.fillStyle = s === 0 ? "#030304" : (s === 1 ? "rgba(255,35,55,0.28)" : "rgba(180,255,220,0.22)");
+          // Head
+          ctx.beginPath();
+          ctx.ellipse(w / 2 + jitterX, h * 0.2, w * 0.14, h * 0.085, 0, 0, Math.PI * 2);
+          ctx.fill();
+          // Torso
+          ctx.beginPath();
+          ctx.moveTo(w * 0.3 + jitterX, h * 0.28);
+          ctx.lineTo(w * 0.7 + jitterX, h * 0.28);
+          ctx.lineTo(w * 0.65 + jitterX * 0.7, h * 0.94);
+          ctx.lineTo(w * 0.34 - jitterX * 0.5, h * 0.94);
+          ctx.closePath();
+          ctx.fill();
+          // Elongated uncanny arms
+          ctx.fillRect(w * 0.18 + jitterX, h * 0.3, w * 0.12, h * 0.44);
+          ctx.fillRect(w * 0.7 + jitterX, h * 0.3, w * 0.12, h * 0.46);
+        }
+
+        // Heavy VHS horizontal noise tear slices across silhouette
+        for (let i = 0; i < 42; i++) {
+          const y = h * 0.1 + Math.random() * (h * 0.85);
+          const hh = 2 + Math.random() * 9;
+          const ox = (Math.random() - 0.5) * 84;
+          const isBright = Math.random() > 0.76;
+          ctx.fillStyle = isBright ? `rgba(220,240,235,${0.2 + Math.random() * 0.5})` : "rgba(0,0,0,0.92)";
+          ctx.fillRect(w * 0.2 + ox, y, w * 0.55 * (0.3 + Math.random() * 0.8), hh);
+        }
+
+        // Static void speckles inside body
+        for (let i = 0; i < 200; i++) {
+          const px = w * 0.22 + Math.random() * w * 0.56;
+          const py = h * 0.12 + Math.random() * h * 0.8;
+          ctx.fillStyle = Math.random() > 0.5 ? "rgba(255,255,255,0.45)" : "rgba(0,0,0,0.9)";
+          ctx.fillRect(px, py, 3, 2);
+        }
+
+        // Hollow pinprick distorted eyes
+        ctx.fillStyle = Math.sin(tick * 0.7) > -0.3 ? "rgba(255,245,245,0.9)" : "rgba(255,30,45,0.95)";
+        ctx.fillRect(w * 0.44 + (Math.random() - 0.5) * 4, h * 0.19, 8, 5);
+        ctx.fillRect(w * 0.54 + (Math.random() - 0.5) * 4, h * 0.19, 7, 5);
+        ctx.restore();
+      }
+    };
+
+    /* ---------------------------------------------------------------------- */
+    /* 4. MULTI-FLOOR MAP DATA (19x11 Grid: 1F, 2F, B1)                       */
+    /* ---------------------------------------------------------------------- */
+    // Room codes for easy readability:
+    //  '#' wall, '.' floor/corridor, 'U' 1F<->2F stair, 'D' 1F<->B1 stair, 'E' entrance exit
+    const MAP_1F_STR = [
+      "###################",
+      "#...#...#UU#...#..#",
+      "#...#...#UU#...#..#",
+      "#...#...#UU#...#..#",
+      "#.................#",
+      "#.................#",
+      "#...#...#..#.#.#..#",
+      "#...#...#..##D##..#",
+      "#...#...#..##D##..#",
+      "#...#...#EE##D##..#",
+      "###################",
+    ];
+
+    const MAP_2F_STR = [
+      "###################",
+      "#...#...#UU#...#..#",
+      "#...#...#UU#...#..#",
+      "#...#...#UU#...#..#",
+      "#.................#",
+      "#.................#",
+      "#...#...#..#...#..#",
+      "#...#...#..#...#..#",
+      "#...#...#..#...#..#",
+      "#...#...#..#...#..#",
+      "###################",
+    ];
+
+    const MAP_B1_STR = [
+      "###################",
+      "###################",
+      "###################",
+      "###################",
+      "#....##############",
+      "#....##############",
+      "#....##############",
+      "#....########D#####",
+      "#............D#####",
+      "#............D#####",
+      "###################",
+    ];
+
+    // Cut doorways between North/South rooms & main hallway
+    function carveDoor(grid, col, row) {
+      grid[row][col] = T_FLOOR;
+    }
+
+    function parseFloorStr(arr) {
+      return arr.map(line =>
+        line.split("").map(ch => {
+          if (ch === "#") return T_WALL;
+          if (ch === "U") return T_STAIR_UP_SLOT;
+          if (ch === "D") return T_STAIR_DOWN_SLOT;
+          if (ch === "E") return T_EXIT;
+          return T_FLOOR;
+        })
+      );
+    }
+
+    const GRID = {
+      [F_1F]: parseFloorStr(MAP_1F_STR),
+      [F_2F]: parseFloorStr(MAP_2F_STR),
+      [F_B1]: parseFloorStr(MAP_B1_STR),
+    };
+
+    // Actually connect rooms cleanly across row 3/4 and row 5/6 by opening doorways in wall divider rows!
+    // Wait: in MAP_1F_STR row 4 and row 5 are open hallway; let's add explicit inner divider walls along row 3 & 6 with wide doors!
+    // Let's keep outer walls and add interior wall segments cleanly in `WALL_SEGMENTS` OR just convert row 3->open rooms with partition walls!
+    // Even simpler: in our string maps, rows 1-3 ARE open inside rooms and rows 4-5 are open hallway!
+    // Let's put thin architectural partition walls WITH crisp doorways between row 3/4 and row 5/6 in `DOOR_PARTITIONS`!
+    const DOOR_PARTITIONS = {
+      [F_1F]: [
+        // North rooms: wall between z=row3 and z=row4 (at z = 4.0 * TILE)
+        { zRow: 4, cStart: 1, cEnd: 3, doorCol: 2, label: "1-1 교실" },
+        { zRow: 4, cStart: 5, cEnd: 7, doorCol: 6, label: "교무실" },
+        { zRow: 4, cStart: 12, cEnd: 14, doorCol: 13, label: "보건실" },
+        { zRow: 4, cStart: 16, cEnd: 17, doorCol: 16.5, label: "1층 화장실" },
+        // South rooms: wall between z=row5 and z=row6 (at z = 6.0 * TILE)
+        { zRow: 6, cStart: 1, cEnd: 3, doorCol: 2, label: "1-2 교실" },
+        { zRow: 6, cStart: 5, cEnd: 7, doorCol: 6, label: "1-3 교실" },
+        // Note: Cols 9..10 open to 중앙 현관!
+        // Note: Col 13 row 6 IS 지하실 철문 (handled as locked iron door!)
+        { zRow: 6, cStart: 16, cEnd: 17, doorCol: 16.5, label: "자재실" },
+      ],
+      [F_2F]: [
+        { zRow: 4, cStart: 1, cEnd: 3, doorCol: 2, label: "2-1 교실" },
+        { zRow: 4, cStart: 5, cEnd: 7, doorCol: 6, label: "미술실" },
+        { zRow: 4, cStart: 12, cEnd: 14, doorCol: 13, label: "과학실" },
+        { zRow: 4, cStart: 16, cEnd: 17, doorCol: 16.5, label: "2층 화장실" },
+        { zRow: 6, cStart: 1, cEnd: 3, doorCol: 2, label: "음악실" },
+        { zRow: 6, cStart: 5, cEnd: 7, doorCol: 6, label: "2-2 교실" },
+        { zRow: 6, cStart: 12, cEnd: 14, doorCol: 13, label: "도서실" },
+        { zRow: 6, cStart: 16, cEnd: 17, doorCol: 16.5, label: "방송실" },
+      ],
+      [F_B1]: []
+    };
+
+    // Named rooms for HUD & Minimap
+    const ROOM_LABELS = {
+      [F_1F]: [
+        { c1: 1, r1: 1, c2: 3, r2: 3, name: "1-1 교실" },
+        { c1: 5, r1: 1, c2: 7, r2: 3, name: "교무실" },
+        { c1: 9, r1: 1, c2: 10, r2: 3, name: "중앙 계단" },
+        { c1: 12, r1: 1, c2: 14, r2: 3, name: "보건실" },
+        { c1: 16, r1: 1, c2: 17, r2: 3, name: "1층 화장실" },
+        { c1: 1, r1: 4, c2: 17, r2: 5, name: "1층 복도" },
+        { c1: 1, r1: 6, c2: 3, r2: 9, name: "1-2 교실" },
+        { c1: 5, r1: 6, c2: 7, r2: 9, name: "1-3 교실" },
+        { c1: 9, r1: 6, c2: 10, r2: 9, name: "중앙 현관" },
+        { c1: 13, r1: 6, c2: 13, r2: 9, name: "지하 통로" },
+        { c1: 16, r1: 6, c2: 17, r2: 9, name: "자재실" },
+      ],
+      [F_2F]: [
+        { c1: 1, r1: 1, c2: 3, r2: 3, name: "2-1 교실" },
+        { c1: 5, r1: 1, c2: 7, r2: 3, name: "미술실" },
+        { c1: 9, r1: 1, c2: 10, r2: 3, name: "중앙 계단" },
+        { c1: 12, r1: 1, c2: 14, r2: 3, name: "과학실" },
+        { c1: 16, r1: 1, c2: 17, r2: 3, name: "2층 화장실" },
+        { c1: 1, r1: 4, c2: 17, r2: 5, name: "2층 복도" },
+        { c1: 1, r1: 6, c2: 3, r2: 9, name: "음악실" },
+        { c1: 5, r1: 6, c2: 7, r2: 9, name: "2-2 교실" },
+        { c1: 9, r1: 6, c2: 10, r2: 9, name: "2층 전망대" },
+        { c1: 12, r1: 6, c2: 14, r2: 9, name: "도서실" },
+        { c1: 16, r1: 6, c2: 17, r2: 9, name: "방송실" },
+      ],
+      [F_B1]: [
+        { c1: 1, r1: 4, c2: 4, r2: 9, name: "지하 철창" },
+        { c1: 5, r1: 8, c2: 12, r2: 9, name: "지하 복도" },
+        { c1: 13, r1: 7, c2: 13, r2: 9, name: "지하 계단" },
+      ],
+    };
+
+    // LOTS of Lockers (옷장) placed cleanly across corridors & rooms so player can hide anywhere!
+    const LOCKER_DEFS = [
+      // 1F hallway & rooms (14 lockers)
+      { floor: F_1F, col: 4, row: 4.18, faceYaw: 0 },
+      { floor: F_1F, col: 8, row: 4.18, faceYaw: 0 },
+      { floor: F_1F, col: 11, row: 4.18, faceYaw: 0 },
+      { floor: F_1F, col: 15, row: 4.18, faceYaw: 0 },
+      { floor: F_1F, col: 4, row: 5.82, faceYaw: Math.PI },
+      { floor: F_1F, col: 8, row: 5.82, faceYaw: Math.PI },
+      { floor: F_1F, col: 11, row: 5.82, faceYaw: Math.PI },
+      { floor: F_1F, col: 15, row: 5.82, faceYaw: Math.PI },
+      { floor: F_1F, col: 1.3, row: 1.35, faceYaw: 0 },
+      { floor: F_1F, col: 7.4, row: 1.35, faceYaw: 0 },
+      { floor: F_1F, col: 14.3, row: 1.35, faceYaw: 0 },
+      { floor: F_1F, col: 1.3, row: 9.4, faceYaw: Math.PI },
+      { floor: F_1F, col: 7.3, row: 9.4, faceYaw: Math.PI },
+      { floor: F_1F, col: 17.3, row: 9.4, faceYaw: Math.PI },
+      // 2F hallway & rooms (12 lockers)
+      { floor: F_2F, col: 4, row: 4.18, faceYaw: 0 },
+      { floor: F_2F, col: 8, row: 4.18, faceYaw: 0 },
+      { floor: F_2F, col: 11, row: 4.18, faceYaw: 0 },
+      { floor: F_2F, col: 15, row: 4.18, faceYaw: 0 },
+      { floor: F_2F, col: 4, row: 5.82, faceYaw: Math.PI },
+      { floor: F_2F, col: 8, row: 5.82, faceYaw: Math.PI },
+      { floor: F_2F, col: 11, row: 5.82, faceYaw: Math.PI },
+      { floor: F_2F, col: 1.3, row: 1.35, faceYaw: 0 },
+      { floor: F_2F, col: 12.4, row: 1.35, faceYaw: 0 },
+      { floor: F_2F, col: 1.3, row: 9.4, faceYaw: Math.PI },
+      { floor: F_2F, col: 14.3, row: 9.4, faceYaw: Math.PI },
+      { floor: F_2F, col: 17.3, row: 9.4, faceYaw: Math.PI },
+      // B1 (2 lockers just in case before finding Sumin)
+      { floor: F_B1, col: 10.5, row: 8.2, faceYaw: 0 },
+      { floor: F_B1, col: 4.3, row: 8.2, faceYaw: 0 },
+    ];
+
+    function gridToWorld(col, row) {
+      return { x: (col + 0.5) * TILE, z: (row + 0.5) * TILE };
+    }
+    function worldToGrid(x, z) {
+      return { col: x / TILE - 0.5, row: z / TILE - 0.5 };
+    }
+
+    function getRoomName(floor, x, z) {
+      const { col, row } = worldToGrid(x, z);
+      const list = ROOM_LABELS[floor] || [];
+      for (const r of list) {
+        if (col >= r.c1 - 0.5 && col <= r.c2 + 0.5 && row >= r.r1 - 0.5 && row <= r.r2 + 0.5) {
+          return r.name;
+        }
+      }
+      return floor === F_1F ? "1층 복도" : (floor === F_2F ? "2층 복도" : "지하 공간");
+    }
+
+    /* ---------------------------------------------------------------------- */
+    /* 5. GAME STATE & RANDOMIZED 3-DIGIT PASSWORD                            */
+    /* ---------------------------------------------------------------------- */
+    const state = {
+      phase: "start", // start | playing | minigame | safe | keypad | jumpscare | dead | ending
+      elapsedTime: 0,
+      deaths: 0,
+      flashlightOn: true,
+      hidingLocker: null,
+      hidingReturnPos: null,
+      basementUnlocked: false,
+      suminFound: false,
+      chaseActive: false,
+
+      // 3 randomized password digits (order 1, 2, 3)
+      passwordDigits: [4, 7, 2],
+      // Hint completion -> unlocks corresponding safe
+      hints: {
+        window: false, // unlocks 교무실 safe ①
+        art: false,    // unlocks 보건실 safe ②
+        mirror: false, // unlocks 과학실 safe ③
+      },
+      safes: {
+        office: false, // 교무실: gives digit order 1 (idx 0)
+        nurse: false,  // 보건실: gives digit order 2 (idx 1)
+        lab: false,    // 과학실: gives digit order 3 (idx 2)
+      },
+
+      checkpoint: {
+        x: 9.5 * TILE,
+        y: 0,
+        z: 8.6 * TILE,
+        yaw: 0,
+        floor: F_1F
+      },
+
+      // Player physics
+      player: {
+        x: 9.5 * TILE,
+        y: 0,
+        z: 8.6 * TILE,
+        yaw: 0,        // 0 = looking North (-Z)
+        pitch: 0,
+        floor: F_1F,
+        bobPhase: 0,
+        currentFov: 70,
+      },
+
+      // Ghost AI state
+      ghost: {
+        x: 2.5 * TILE,
+        y: 0,
+        z: 4.5 * TILE,
+        floor: F_1F,
+        speed: 2.35,
+        patrolTarget: null,
+        path: [],
+        repathTimer: 0,
+        state: "patrol", // patrol | investigate | chase | retreat
+        alertTimer: 0,
+        warnedFlashlight: false,
+        sawPlayerZoom: false,
+        distToPlayer: 99,
+        dangerLevel: 0,
+      },
+
+      // Subtitle queue & warning state
+      subtitleTimer: 0,
+      subtitlePriority: 0,
+      lastGhostWasNear: false,
+      forcedLightOffWarning: false,
+
+      // Input state
+      keys: {},
+      pointerLocked: false,
+      draggingLook: false,
+      lastMouseX: 0,
+      lastMouseY: 0,
+
+      // Active keypad input
+      keypadInput: "",
+      activeSafeKey: null,
+      nearestInteract: null,
+    };
+
+    function randomizePassword() {
+      state.passwordDigits = [
+        Math.floor(Math.random() * 10),
+        Math.floor(Math.random() * 10),
+        Math.floor(Math.random() * 10),
+      ];
+      // Make sure they're all distinct for clearer clues
+      while (state.passwordDigits[1] === state.passwordDigits[0]) {
+        state.passwordDigits[1] = Math.floor(Math.random() * 10);
+      }
+      while (state.passwordDigits[2] === state.passwordDigits[0] || state.passwordDigits[2] === state.passwordDigits[1]) {
+        state.passwordDigits[2] = Math.floor(Math.random() * 10);
+      }
+    }
+
+    function setSubtitle(text, duration = 3.2, priority = 1) {
+      const box = document.getElementById("subtitle-box");
+      const el = document.getElementById("subtitle-text");
+      if (priority < state.subtitlePriority && state.subtitleTimer > 0) return;
+      el.textContent = text;
+      box.style.opacity = "1";
+      state.subtitleTimer = duration;
+      state.subtitlePriority = priority;
+    }
+
+    function updateSubtitleTick(dt) {
+      if (state.subtitleTimer > 0) {
+        state.subtitleTimer -= dt;
+        if (state.subtitleTimer <= 0) {
+          document.getElementById("subtitle-box").style.opacity = "0";
+          state.subtitlePriority = 0;
+        }
+      }
+    }
+
+    /* ---------------------------------------------------------------------- */
+    /* 6. WEBCAM & MEDIAPIPE HAND TRACKING (VHS Styled Top-Right Feed)        */
+    /* ---------------------------------------------------------------------- */
+    class WebcamHandTracker {
+      constructor() {
+        this.video = document.getElementById("webcam-raw");
+        this.vhsCanvas = document.getElementById("webcam-vhs");
+        this.vhsCtx = this.vhsCanvas.getContext("2d");
+        this.stream = null;
+        this.hands = null;
+        this.connected = false;
+        this.handsReady = false;
+        this.processing = false;
+
+        // Normalized mirrored hand cursor (0..1)
+        this.detected = false;
+        this.rawX = 0.5;
+        this.rawY = 0.5;
+        this.cursorX = 0.5;
+        this.cursorY = 0.5;
+        this.pinching = false;
+        this.landmarks = null;
+        this.lastFrameTime = 0;
+      }
+
+      async connect() {
+        const label = document.getElementById("start-cam-label");
+        const fallback = document.getElementById("cam-fallback-box");
+        try {
+          if (label) { label.textContent = "연결 중..."; label.className = "text-amber-300"; }
+          if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+            throw new Error("웹캠 API 미지원 브라우저");
+          }
+          this.stream = await navigator.mediaDevices.getUserMedia({
+            video: { facingMode: "user", width: { ideal: 640 }, height: { ideal: 480 } },
+            audio: false // Strictly NO microphone!
+          });
+          this.video.srcObject = this.stream;
+          await this.video.play();
+          this.connected = true;
+          if (fallback) fallback.classList.add("hidden");
+          if (label) { label.textContent = "연결됨 (VHS)"; label.className = "text-emerald-300"; }
+          this.initMediaPipe();
+          return true;
+        } catch (err) {
+          console.warn("Webcam error:", err);
+          this.connected = false;
+          if (fallback) fallback.classList.remove("hidden");
+          if (label) { label.textContent = "권한 필요 / 미연결"; label.className = "text-red-400"; }
+          return false;
+        }
+      }
+
+      initMediaPipe() {
+        if (this.handsReady || typeof Hands === "undefined") return;
+        try {
+          this.hands = new Hands({
+            locateFile: (file) => `https://cdn.jsdelivr.net/npm/@mediapipe/hands/${file}`
+          });
+          this.hands.setOptions({
+            maxNumHands: 1,
+            modelComplexity: 1,
+            minDetectionConfidence: 0.58,
+            minTrackingConfidence: 0.55
+          });
+          this.hands.onResults((results) => this.onHandResults(results));
+          this.handsReady = true;
+        } catch (err) {
+          console.warn("MediaPipe Hands init error:", err);
+        }
+      }
+
+      onHandResults(results) {
+        if (results.multiHandLandmarks && results.multiHandLandmarks.length > 0) {
+          const lm = results.multiHandLandmarks[0];
+          this.landmarks = lm;
+          this.detected = true;
+
+          const thumb = lm[4];
+          const index = lm[8];
+          const wrist = lm[0];
+          const midMcp = lm[9];
+
+          // Scale-normalized pinch ratio (works close or far from camera!)
+          const handScale = Math.hypot(midMcp.x - wrist.x, midMcp.y - wrist.y) || 0.2;
+          const pinchDist = Math.hypot(thumb.x - index.x, thumb.y - index.y) / handScale;
+
+          // Hysteresis prevents jittery drop while holding object
+          if (!this.pinching && pinchDist < 0.44) this.pinching = true;
+          else if (this.pinching && pinchDist > 0.56) this.pinching = false;
+
+          // Cursor uses pinch midpoint when pinching or index tip while wiping
+          const cx = this.pinching ? (thumb.x + index.x) * 0.5 : index.x;
+          const cy = this.pinching ? (thumb.y + index.y) * 0.5 : index.y;
+
+          // Mirror horizontally so moving real hand right moves cursor right
+          this.rawX = Math.max(0, Math.min(1, 1 - cx));
+          this.rawY = Math.max(0, Math.min(1, cy));
+        } else {
+          this.detected = false;
+          this.landmarks = null;
+          this.pinching = false;
+        }
+      }
+
+      update(now) {
+        // Smooth cursor lerp
+        if (this.detected) {
+          this.cursorX += (this.rawX - this.cursorX) * 0.42;
+          this.cursorY += (this.rawY - this.cursorY) * 0.42;
+        }
+
+        // Send frame to MediaPipe during minigames (throttled ~25fps for silky 3D performance)
+        if (this.connected && this.handsReady && state.phase === "minigame") {
+          if (!this.processing && this.video.readyState >= 2 && now - this.lastFrameTime > 38) {
+            this.lastFrameTime = now;
+            this.processing = true;
+            this.hands.send({ image: this.video })
+              .catch(() => {})
+              .finally(() => { this.processing = false; });
+          }
+        }
+
+        // Render VHS styled top-right webcam preview
+        this.renderVHSPreview(now);
+      }
+
+      renderVHSPreview(now) {
+        const w = this.vhsCanvas.width;
+        const h = this.vhsCanvas.height;
+        const ctx = this.vhsCtx;
+
+        ctx.save();
+        if (this.connected && this.video.readyState >= 2) {
+          // Mirror horizontally
+          ctx.translate(w, 0);
+          ctx.scale(-1, 1);
+          // Apply VHS green-gray low-contrast tone
+          ctx.filter = "grayscale(45%) contrast(1.25) brightness(0.92) sepia(12%) hue-rotate(65deg)";
+          ctx.drawImage(this.video, 0, 0, w, h);
+          ctx.filter = "none";
+
+          // Draw subtle hand fingertip markers during minigame
+          if (state.phase === "minigame" && this.landmarks) {
+            const thumb = this.landmarks[4];
+            const index = this.landmarks[8];
+            ctx.fillStyle = this.pinching ? "#ffd166" : "#7ee787";
+            ctx.beginPath(); ctx.arc(index.x * w, index.y * h, 6, 0, Math.PI * 2); ctx.fill();
+            ctx.beginPath(); ctx.arc(thumb.x * w, thumb.y * h, 5, 0, Math.PI * 2); ctx.fill();
+          }
+        } else {
+          ctx.fillStyle = "#080b09";
+          ctx.fillRect(0, 0, w, h);
+          // Static snow
+          for (let i = 0; i < 120; i++) {
+            const g = Math.floor(Math.random() * 85);
+            ctx.fillStyle = `rgb(${g},${g + 10},${g})`;
+            ctx.fillRect(Math.random() * w, Math.random() * h, 4, 2);
+          }
+        }
+        ctx.restore();
+
+        // VHS Scanlines & subtle tracking tear line
+        ctx.fillStyle = "rgba(0,0,0,0.22)";
+        for (let y = 0; y < h; y += 3) {
+          ctx.fillRect(0, y, w, 1);
+        }
+        const scanY = ((now * 0.04) % (h + 24)) - 12;
+        ctx.fillStyle = "rgba(210,255,220,0.14)";
+        ctx.fillRect(0, scanY, w, 6);
+
+        // Gesture status badge under cam during minigame
+        const badge = document.getElementById("cam-gesture-badge");
+        if (state.phase === "minigame") {
+          badge.classList.remove("hidden");
+          if (!this.connected) {
+            badge.textContent = "카메라 연결 필요!";
+          } else if (!this.detected) {
+            badge.textContent = "손을 비춰주세요";
+          } else {
+            badge.textContent = this.pinching ? "● 집게 잡기 중" : "○ 손 이동 중";
+          }
+        } else {
+          badge.classList.add("hidden");
+        }
+      }
+    }
+
+    const webcam = new WebcamHandTracker();
+
+    /* ---------------------------------------------------------------------- */
+    /* 7. THREE.JS 3D WORLD BUILDER                                           */
+    /* ---------------------------------------------------------------------- */
+    let scene, camera, renderer, flashlight, flashlightTarget;
+    let ambientLight, chaseRedLight;
+    let ghostGroup, ghostMatObj, ghostFrameTick = 0;
+    let suminGroup, basementDoorMesh;
+    let lockerObjects = [];
+    let interactables = [];
+    let flickeringLights = [];
+
+    function initThree() {
+      const container = document.getElementById("game-container");
+      scene = new THREE.Scene();
+      scene.background = new THREE.Color(0x030504);
+      scene.fog = new THREE.FogExp2(0x040705, 0.072);
+
+      camera = new THREE.PerspectiveCamera(70, window.innerWidth / window.innerHeight, 0.08, 65);
+      scene.add(camera);
+
+      renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: "high-performance" });
+      renderer.setSize(window.innerWidth, window.innerHeight);
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.8));
+      renderer.shadowMap.enabled = false;
+      container.appendChild(renderer.domElement);
+
+      // Base visibility ambient (dark horror school, readable shapes!)
+      ambientLight = new THREE.AmbientLight(0x2d3832, 0.62);
+      scene.add(ambientLight);
+
+      // Emergency chase light (brightens red when fleeing basement)
+      chaseRedLight = new THREE.PointLight(0xff1e2d, 0, 26);
+      scene.add(chaseRedLight);
+
+      // Player Flashlight attached to camera
+      flashlight = new THREE.SpotLight(0xfff6dd, 2.35, 25, Math.PI / 4.2, 0.55, 1.35);
+      flashlight.position.set(0.16, -0.14, 0.0);
+      flashlightTarget = new THREE.Object3D();
+      flashlightTarget.position.set(0, -0.05, -6);
+      camera.add(flashlight);
+      camera.add(flashlightTarget);
+      flashlight.target = flashlightTarget;
+
+      // Subtle near fill so walls right next to player aren't pure black when flashlight off
+      const camFill = new THREE.PointLight(0x526e5f, 0.36, 4.8);
+      camera.add(camFill);
+
+      buildSchoolWorld();
+      buildGhostEntity();
+      buildSuminFigure();
+
+      window.addEventListener("resize", () => {
+        camera.aspect = window.innerWidth / window.innerHeight;
+        camera.updateProjectionMatrix();
+        renderer.setSize(window.innerWidth, window.innerHeight);
+      });
+    }
+
+    function addBoxWall(x, y, z, w, h, d, mat) {
+      const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
+      mesh.position.set(x, y + h / 2, z);
+      scene.add(mesh);
+      return mesh;
+    }
+
+    function buildSignMesh(x, y, z, rotY, text, sub = "") {
+      const mat = new THREE.MeshBasicMaterial({ map: TextureFactory.sign(text, sub) });
+      const mesh = new THREE.Mesh(new THREE.PlaneGeometry(1.55, 0.5), mat);
+      mesh.position.set(x, y, z);
+      mesh.rotation.y = rotY;
+      scene.add(mesh);
+    }
+
+    function buildSchoolWorld() {
+      const wallTex = TextureFactory.schoolWall();
+      const floorTex = TextureFactory.schoolFloor();
+      const bWallTex = TextureFactory.basementWall();
+      const bFloorTex = TextureFactory.basementFloor();
+      const lockerTex = TextureFactory.lockerFront();
+
+      const wallMat = new THREE.MeshLambertMaterial({ map: wallTex });
+      const floorMat = new THREE.MeshLambertMaterial({ map: floorTex });
+      const ceilMat = new THREE.MeshLambertMaterial({ color: 0x3b403c });
+      const bWallMat = new THREE.MeshLambertMaterial({ map: bWallTex });
+      const bFloorMat = new THREE.MeshLambertMaterial({ map: bFloorTex });
+      const lockerMat = new THREE.MeshLambertMaterial({ map: lockerTex });
+      const lockerSideMat = new THREE.MeshLambertMaterial({ color: 0x2a332e });
+      const woodMat = new THREE.MeshLambertMaterial({ color: 0x4b3828 });
+      const metalMat = new THREE.MeshLambertMaterial({ color: 0x2f3632 });
+
+      // Build each floor tile grid
+      [F_B1, F_1F, F_2F].forEach(floor => {
+        const yBase = floor * FLOOR_H;
+        const grid = GRID[floor];
+        const wMat = floor === F_B1 ? bWallMat : wallMat;
+        const fMat = floor === F_B1 ? bFloorMat : floorMat;
+
+        for (let r = 0; r < GRID_ROWS; r++) {
+          for (let c = 0; c < GRID_COLS; c++) {
+            const tile = grid[r][c];
+            const wx = (c + 0.5) * TILE;
+            const wz = (r + 0.5) * TILE;
+
+            if (tile === T_WALL) {
+              // Build wall block only if adjacent to non-wall (optimization)
+              let adjOpen = false;
+              [[1,0],[-1,0],[0,1],[0,-1]].forEach(([dc,dr]) => {
+                const nr = r + dr, nc = c + dc;
+                if (nr >= 0 && nr < GRID_ROWS && nc >= 0 && nc < GRID_COLS && grid[nr][nc] !== T_WALL) {
+                  adjOpen = true;
+                }
+              });
+              if (adjOpen) {
+                addBoxWall(wx, yBase, wz, TILE, FLOOR_H, TILE, wMat);
+              }
+            } else {
+              // Floor slab (cut holes for stairwells!)
+              const skipFloor = (floor === F_2F && tile === T_STAIR_UP_SLOT) ||
+                                (floor === F_1F && tile === T_STAIR_DOWN_SLOT);
+              if (!skipFloor) {
+                const fl = new THREE.Mesh(new THREE.PlaneGeometry(TILE, TILE), fMat);
+                fl.rotation.x = -Math.PI / 2;
+                fl.position.set(wx, yBase, wz);
+                scene.add(fl);
+              }
+
+              // Ceiling slab (cut holes matching floor cutouts above!)
+              const skipCeil = (floor === F_1F && tile === T_STAIR_UP_SLOT) ||
+                               (floor === F_B1 && tile === T_STAIR_DOWN_SLOT);
+              if (!skipCeil) {
+                const cl = new THREE.Mesh(new THREE.PlaneGeometry(TILE, TILE), ceilMat);
+                cl.rotation.x = Math.PI / 2;
+                cl.position.set(wx, yBase + FLOOR_H, wz);
+                scene.add(cl);
+              }
+            }
+          }
+        }
+
+        // Add interior classroom/room partition walls with wide doorways (2.1m wide)
+        (DOOR_PARTITIONS[floor] || []).forEach(part => {
+          const zLine = part.zRow * TILE;
+          const doorX = (part.doorCol + 0.5) * TILE;
+          const startX = part.cStart * TILE;
+          const endX = (part.cEnd + 1) * TILE;
+          const doorHalf = 1.15;
+
+          const leftW = Math.max(0.2, (doorX - doorHalf) - startX);
+          const rightW = Math.max(0.2, endX - (doorX + doorHalf));
+
+          addBoxWall(startX + leftW / 2, yBase, zLine, leftW, FLOOR_H, 0.34, wMat);
+          addBoxWall(endX - rightW / 2, yBase, zLine, rightW, FLOOR_H, 0.34, wMat);
+          // Door lintel above
+          const lintel = new THREE.Mesh(new THREE.BoxGeometry(doorHalf * 2 + 0.2, 1.15, 0.38), wMat);
+          lintel.position.set(doorX, yBase + FLOOR_H - 0.575, zLine);
+          scene.add(lintel);
+
+          // Classroom wooden door frame
+          addBoxWall(doorX - doorHalf, yBase, zLine, 0.14, 3.05, 0.44, woodMat);
+          addBoxWall(doorX + doorHalf, yBase, zLine, 0.14, 3.05, 0.44, woodMat);
+
+          // School room nameplate sign facing hallway!
+          const facingSouth = part.zRow === 4;
+          buildSignMesh(
+            doorX,
+            yBase + 3.25,
+            zLine + (facingSouth ? 0.22 : -0.22),
+            facingSouth ? 0 : Math.PI,
+            part.label
+          );
+        });
+      });
+
+      // Add thin room divider walls separating West/East rooms along column lines
+      // (already carved as solid tile walls in GRID!)
+
+      // Build Central U-Turn Staircase (1F <-> 2F inside cols 9..10, rows 1..3)
+      buildCentralStaircase(woodMat, metalMat, wallMat);
+
+      // Build Basement Staircase & Locked Iron Door (1F <-> B1 inside col 13, rows 6..9)
+      buildBasementStaircaseAndDoor(bWallMat, metalMat);
+
+      // Add School Map Boards (학교 안내도) in 1F & 2F main hallways
+      const mapTex1 = TextureFactory.schoolMapBoard("1F");
+      const mapTex2 = TextureFactory.schoolMapBoard("2F");
+      [
+        { floor: F_1F, x: 8.5 * TILE, z: 4.02 * TILE, rotY: 0, tex: mapTex1 },
+        { floor: F_1F, x: 11.5 * TILE, z: 4.02 * TILE, rotY: 0, tex: mapTex1 },
+        { floor: F_2F, x: 8.5 * TILE, z: 4.02 * TILE, rotY: 0, tex: mapTex2 },
+        { floor: F_2F, x: 11.5 * TILE, z: 4.02 * TILE, rotY: 0, tex: mapTex2 },
+      ].forEach(m => {
+        const board = new THREE.Mesh(
+          new THREE.PlaneGeometry(2.6, 1.62),
+          new THREE.MeshBasicMaterial({ map: m.tex })
+        );
+        board.position.set(m.x, m.floor * FLOOR_H + 1.85, m.z);
+        board.rotation.y = m.rotY;
+        scene.add(board);
+      });
+
+      // Hanging school fluorescent lights & flickering hallway atmosphere
+      const lightCoords = [
+        // 1F hallway
+        { f: F_1F, c: 2.5, r: 4.5, col: 0xd9eee0, int: 0.72, flk: true },
+        { f: F_1F, c: 6.5, r: 4.5, col: 0xd9eee0, int: 0.68, flk: false },
+        { f: F_1F, c: 9.5, r: 4.5, col: 0xe6f2e8, int: 0.85, flk: false },
+        { f: F_1F, c: 13.5, r: 4.5, col: 0xd9eee0, int: 0.65, flk: true },
+        { f: F_1F, c: 16.5, r: 4.5, col: 0xd9eee0, int: 0.52, flk: false },
+        // 1F key rooms
+        { f: F_1F, c: 6, r: 2, col: 0xffefc9, int: 0.62, flk: false }, // 교무실
+        { f: F_1F, c: 13, r: 2, col: 0xd9f5eb, int: 0.62, flk: false }, // 보건실
+        { f: F_1F, c: 9.5, r: 8.5, col: 0xdcece2, int: 0.68, flk: false }, // 중앙 현관
+        // 2F hallway & key rooms
+        { f: F_2F, c: 2.5, r: 4.5, col: 0xd2e6dc, int: 0.6, flk: true },
+        { f: F_2F, c: 6.5, r: 4.5, col: 0xd2e6dc, int: 0.6, flk: false },
+        { f: F_2F, c: 9.5, r: 4.5, col: 0xe2f0e6, int: 0.78, flk: false },
+        { f: F_2F, c: 13.5, r: 4.5, col: 0xd2e6dc, int: 0.6, flk: true },
+        { f: F_2F, c: 6, r: 2, col: 0xfce7c8, int: 0.65, flk: false }, // 미술실
+        { f: F_2F, c: 13, r: 2, col: 0xd4efe9, int: 0.62, flk: false }, // 과학실
+        { f: F_2F, c: 16.5, r: 2, col: 0xcbe8e0, int: 0.58, flk: true }, // 2층 화장실
+        // Basement creepy dim red/cold lights
+        { f: F_B1, c: 10.5, r: 8.5, col: 0xff4242, int: 0.75, flk: true },
+        { f: F_B1, c: 5.5, r: 8.5, col: 0x6ea89c, int: 0.52, flk: true },
+        { f: F_B1, c: 2.5, r: 5.5, col: 0xffd2a1, int: 0.85, flk: false }, // Sumin spotlight!
+      ];
+
+      lightCoords.forEach(lc => {
+        const p = gridToWorld(lc.c, lc.r);
+        const ly = lc.f * FLOOR_H + FLOOR_H - 0.35;
+        const lamp = new THREE.Mesh(
+          new THREE.BoxGeometry(1.4, 0.12, 0.25),
+          new THREE.MeshBasicMaterial({ color: lc.col })
+        );
+        lamp.position.set(p.x, ly + 0.18, p.z);
+        scene.add(lamp);
+
+        const pt = new THREE.PointLight(lc.col, lc.int, 13);
+        pt.position.set(p.x, ly - 0.1, p.z);
+        scene.add(pt);
+
+        if (lc.flk) {
+          flickeringLights.push({ light: pt, lamp, baseInt: lc.int, phase: Math.random() * 100 });
+        }
+      });
+
+      // Add atmospheric chalkboards & desks inside classrooms
+      buildClassroomProps(woodMat, metalMat);
+
+      // Build Front Entrance Glass Exit Doors (1F cols 9..10, row 9.9)
+      buildFrontEntranceDoors(metalMat);
+
+      // Build all Lockers (옷장) for hiding!
+      LOCKER_DEFS.forEach((def, idx) => {
+        const p = gridToWorld(def.col, def.row);
+        const g = new THREE.Group();
+        const mats = [
+          lockerSideMat, lockerSideMat,
+          lockerSideMat, lockerSideMat,
+          lockerMat, lockerSideMat
+        ];
+        const body = new THREE.Mesh(new THREE.BoxGeometry(1.05, 2.35, 0.88), mats);
+        body.position.y = 1.175;
+        g.add(body);
+        g.position.set(p.x, def.floor * FLOOR_H, p.z);
+        g.rotation.y = def.faceYaw;
+        scene.add(g);
+
+        const obj = {
+          id: `locker-${idx}`,
+          type: "locker",
+          floor: def.floor,
+          x: p.x,
+          y: def.floor * FLOOR_H,
+          z: p.z,
+          faceYaw: def.faceYaw,
+          label: "옷장에 숨기",
+        };
+        lockerObjects.push(obj);
+        interactables.push(obj);
+      });
+
+      // Build Key Interactive Objectives (3 Minigames + 3 Safes + Basement Door + Sumin + Exit)
+      buildKeyInteractables(woodMat, metalMat);
+    }
+
+    function buildCentralStaircase(woodMat, metalMat, wallMat) {
+      // Col 9 (left flight UP going North from row 4.0 to row 1.8: y 0 -> 2.1)
+      // Landing at row 1.0..1.8, cols 9..10: y = 2.1
+      // Col 10 (right flight UP going South from row 1.8 to row 4.0: y 2.1 -> 4.2)
+      const xLeft = 9.5 * TILE;
+      const xRight = 10.5 * TILE;
+      const zHall = 4.0 * TILE; // south edge (row 3.5 -> row 4.0)
+      const zLand = 1.8 * TILE;
+      const numSteps = 10;
+
+      // Left flight
+      for (let i = 0; i < numSteps; i++) {
+        const t = i / numSteps;
+        const sy = t * (FLOOR_H * 0.5);
+        const sz = zHall - t * (zHall - zLand);
+        const step = new THREE.Mesh(new THREE.BoxGeometry(TILE * 0.96, 0.24, (zHall - zLand) / numSteps + 0.08), metalMat);
+        step.position.set(xLeft, sy + 0.12, sz - 0.18);
+        scene.add(step);
+      }
+
+      // Half landing slab at y = 2.1
+      const landing = new THREE.Mesh(new THREE.BoxGeometry(TILE * 2.0, 0.28, 1.3 * TILE), metalMat);
+      landing.position.set(10.0 * TILE, FLOOR_H * 0.5 - 0.14, 1.15 * TILE);
+      scene.add(landing);
+
+      // Right flight
+      for (let i = 0; i < numSteps; i++) {
+        const t = i / numSteps;
+        const sy = FLOOR_H * 0.5 + t * (FLOOR_H * 0.5);
+        const sz = zLand + t * (zHall - zLand);
+        const step = new THREE.Mesh(new THREE.BoxGeometry(TILE * 0.96, 0.24, (zHall - zLand) / numSteps + 0.08), metalMat);
+        step.position.set(xRight, sy + 0.12, sz + 0.18);
+        scene.add(step);
+      }
+
+      // Divider rail between the two flights
+      const div = new THREE.Mesh(new THREE.BoxGeometry(0.18, FLOOR_H + 1.0, zHall - zLand), wallMat);
+      div.position.set(10.0 * TILE, FLOOR_H * 0.5, (zHall + zLand) * 0.5);
+      scene.add(div);
+
+      // Frosted moonlit stairwell window on north wall
+      const win = new THREE.Mesh(
+        new THREE.PlaneGeometry(4.2, 2.8),
+        new THREE.MeshBasicMaterial({ color: 0x384d5e })
+      );
+      win.position.set(10.0 * TILE, FLOOR_H * 0.9, 0.98 * TILE);
+      scene.add(win);
+
+      buildSignMesh(9.5 * TILE, 3.25, 4.02 * TILE, 0, "2층 계단", "▲ UP");
+      buildSignMesh(10.5 * TILE, FLOOR_H + 3.25, 4.02 * TILE, 0, "1층 계단", "▼ DOWN");
+    }
+
+    function buildBasementStaircaseAndDoor(bWallMat, metalMat) {
+      // Stairwell at col 13, rows 6.2 -> 9.4 (going South, descending y: 0 -> -4.2)
+      const xCenter = 13.5 * TILE;
+      const zTop = 6.2 * TILE;
+      const zBot = 9.4 * TILE;
+      const steps = 14;
+      for (let i = 0; i < steps; i++) {
+        const t = i / steps;
+        const sy = -t * FLOOR_H;
+        const sz = zTop + t * (zBot - zTop);
+        const step = new THREE.Mesh(new THREE.BoxGeometry(TILE * 0.95, 0.28, (zBot - zTop) / steps + 0.12), bWallMat);
+        step.position.set(xCenter, sy - 0.14, sz);
+        scene.add(step);
+      }
+
+      // Basement Locked Iron Door at row 6.0 (facing North into 1F main corridor!)
+      const doorGeo = new THREE.BoxGeometry(2.6, 3.1, 0.28);
+      const doorMat = new THREE.MeshLambertMaterial({ color: 0x262d2b });
+      basementDoorMesh = new THREE.Mesh(doorGeo, doorMat);
+      basementDoorMesh.position.set(xCenter, 1.55, 6.0 * TILE);
+      scene.add(basementDoorMesh);
+
+      // Door framing
+      addBoxWall(xCenter - 1.55, 0, 6.0 * TILE, 0.55, FLOOR_H, 0.45, bWallMat);
+      addBoxWall(xCenter + 1.55, 0, 6.0 * TILE, 0.55, FLOOR_H, 0.45, bWallMat);
+      const topBar = new THREE.Mesh(new THREE.BoxGeometry(3.7, 1.1, 0.45), bWallMat);
+      topBar.position.set(xCenter, 3.65, 6.0 * TILE);
+      scene.add(topBar);
+
+      // Glowing red keypad beside door
+      const pad = new THREE.Mesh(
+        new THREE.BoxGeometry(0.28, 0.42, 0.08),
+        new THREE.MeshBasicMaterial({ color: 0xff2f40 })
+      );
+      pad.position.set(xCenter + 1.48, 1.45, 5.76 * TILE);
+      scene.add(pad);
+
+      buildSignMesh(xCenter, 3.45, 5.78 * TILE, Math.PI, "지하실 [B1]", "잠김 — 비밀번호 필요");
+
+      interactables.push({
+        id: "basement-door",
+        type: "keypad",
+        floor: F_1F,
+        x: xCenter,
+        y: 0,
+        z: 5.75 * TILE,
+        label: "지하실 도어락 입력"
+      });
+    }
+
+    function buildFrontEntranceDoors(metalMat) {
+      const p = gridToWorld(9.5, 9.95);
+      // Double glass door silhouette
+      const frame = new THREE.Mesh(new THREE.BoxGeometry(6.2, 3.3, 0.35), metalMat);
+      frame.position.set(p.x, 1.65, p.z + 1.2);
+      scene.add(frame);
+
+      const glass = new THREE.Mesh(
+        new THREE.PlaneGeometry(5.2, 2.7),
+        new THREE.MeshBasicMaterial({ color: 0x162b33 })
+      );
+      glass.position.set(p.x, 1.45, p.z + 1.0);
+      glass.rotation.y = Math.PI;
+      scene.add(glass);
+
+      buildSignMesh(p.x, 3.38, p.z + 0.9, Math.PI, "중앙 현관 / 정문", "비상 탈출구");
+
+      interactables.push({
+        id: "front-exit",
+        type: "exit",
+        floor: F_1F,
+        x: p.x,
+        y: 0,
+        z: p.z,
+        label: "정문으로 탈출하기"
+      });
+    }
+
+    function buildClassroomProps(woodMat, metalMat) {
+      // Desks & chalkboards
+      const rooms = [
+        { f: F_1F, c: 2, r: 1.05, msg: "수민아 어디있어?" },
+        { f: F_1F, c: 2, r: 9.8, rot: Math.PI, msg: "뛰면 귀신이 듣는다" },
+        { f: F_1F, c: 6, r: 9.8, rot: Math.PI, msg: "손전등을 꺼라" },
+        { f: F_2F, c: 2, r: 1.05, msg: "창문을 봐..." },
+        { f: F_2F, c: 2, r: 9.8, rot: Math.PI, msg: "빨간색은 만지지 마" },
+      ];
+      rooms.forEach(rm => {
+        const p = gridToWorld(rm.c, rm.r);
+        const board = new THREE.Mesh(
+          new THREE.PlaneGeometry(4.2, 1.65),
+          new THREE.MeshBasicMaterial({ map: TextureFactory.chalkboard(rm.msg) })
+        );
+        board.position.set(p.x, rm.f * FLOOR_H + 1.85, p.z + (rm.rot ? -1.4 : 1.4));
+        if (rm.rot) board.rotation.y = rm.rot;
+        scene.add(board);
+      });
+
+      // Scattered old school desks (visual obstacles outside walkways)
+      const desks = [
+        { f: F_1F, c: 2.5, r: 2.5 },
+        { f: F_1F, c: 2.5, r: 7.8 },
+        { f: F_1F, c: 6.2, r: 7.8 },
+        { f: F_2F, c: 2.5, r: 2.5 },
+        { f: F_2F, c: 6.2, r: 7.8 },
+        { f: F_2F, c: 13.0, r: 7.8 },
+      ];
+      desks.forEach(d => {
+        const p = gridToWorld(d.c, d.r);
+        const top = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.1, 0.9), woodMat);
+        top.position.set(p.x, d.f * FLOOR_H + 0.78, p.z);
+        scene.add(top);
+        const leg = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.76, 0.7), metalMat);
+        leg.position.set(p.x, d.f * FLOOR_H + 0.38, p.z);
+        scene.add(leg);
+      });
+
+      // Basement rusty iron cell bars (철창) flanking Sumin's holding cell!
+      const barMat = new THREE.MeshLambertMaterial({ color: 0x3b3532 });
+      for (let zOff = 0; zOff < 4; zOff++) {
+        const bx = 4.9 * TILE;
+        const bz = (4.4 + zOff * 0.7) * TILE;
+        if (zOff === 2) continue; // Walkable entrance into cell!
+        const bar = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.055, FLOOR_H, 8), barMat);
+        bar.position.set(bx, F_B1 * FLOOR_H + FLOOR_H / 2, bz);
+        scene.add(bar);
+      }
+      // Horizontal cell bar
+      const hBar = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.12, TILE * 3.2), barMat);
+      hBar.position.set(4.9 * TILE, F_B1 * FLOOR_H + 1.4, 5.5 * TILE);
+      scene.add(hBar);
+    }
+
+    function buildKeyInteractables(woodMat, metalMat) {
+      const glowGold = new THREE.MeshBasicMaterial({ color: 0xffd166 });
+
+      // 1) Minigame ①: 1층 복도 끝 창문 (West End: col 0.95, row 4.5)
+      {
+        const p = gridToWorld(0.62, 4.5);
+        const winFrame = new THREE.Mesh(
+          new THREE.BoxGeometry(0.28, 2.5, 4.2),
+          new THREE.MeshBasicMaterial({ color: 0x526e75 })
+        );
+        winFrame.position.set(p.x - 0.1, 1.85, p.z);
+        scene.add(winFrame);
+        const beacon = new THREE.Mesh(new THREE.SphereGeometry(0.16, 12, 12), glowGold);
+        beacon.position.set(p.x + 0.35, 1.55, p.z);
+        scene.add(beacon);
+
+        interactables.push({
+          id: "mg-window", type: "minigame", mgType: "window",
+          floor: F_1F, x: p.x + 0.4, y: 0, z: p.z,
+          label: "먼지 낀 창문 닦기"
+        });
+      }
+
+      // 2) Minigame ②: 2층 미술실 (Hand Pinch Object Move)
+      {
+        const p = gridToWorld(6.0, 1.35);
+        const easel = new THREE.Mesh(new THREE.BoxGeometry(2.6, 2.2, 0.35), woodMat);
+        easel.position.set(p.x, F_2F * FLOOR_H + 1.45, p.z);
+        scene.add(easel);
+        const redMark = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.55, 0.42), new THREE.MeshBasicMaterial({ color: 0xc91f2a }));
+        redMark.position.set(p.x - 0.85, F_2F * FLOOR_H + 1.15, p.z + 0.25);
+        scene.add(redMark);
+        const beacon = new THREE.Mesh(new THREE.SphereGeometry(0.16, 12, 12), glowGold);
+        beacon.position.set(p.x + 0.7, F_2F * FLOOR_H + 1.8, p.z + 0.38);
+        scene.add(beacon);
+
+        interactables.push({
+          id: "mg-art", type: "minigame", mgType: "art",
+          floor: F_2F, x: p.x, y: F_2F * FLOOR_H, z: p.z + 0.65,
+          label: "가려진 미술품 옮기기"
+        });
+      }
+
+      // 3) Minigame ③: 2층 화장실 안개 낀 거울 닦기
+      {
+        const p = gridToWorld(16.8, 1.3);
+        const mirror = new THREE.Mesh(
+          new THREE.BoxGeometry(3.2, 1.65, 0.16),
+          new THREE.MeshBasicMaterial({ color: 0x8bb0ab })
+        );
+        mirror.position.set(p.x, F_2F * FLOOR_H + 1.75, p.z);
+        scene.add(mirror);
+        const sink = new THREE.Mesh(new THREE.BoxGeometry(3.4, 0.88, 0.75), metalMat);
+        sink.position.set(p.x, F_2F * FLOOR_H + 0.44, p.z + 0.35);
+        scene.add(sink);
+        const beacon = new THREE.Mesh(new THREE.SphereGeometry(0.15, 12, 12), glowGold);
+        beacon.position.set(p.x, F_2F * FLOOR_H + 1.95, p.z + 0.35);
+        scene.add(beacon);
+
+        interactables.push({
+          id: "mg-mirror", type: "minigame", mgType: "mirror",
+          floor: F_2F, x: p.x, y: F_2F * FLOOR_H, z: p.z + 1.1,
+          label: "안개 낀 거울 닦기"
+        });
+      }
+
+      // 3 SAFES (교무실 ①, 보건실 ②, 과학실 ③)
+      const safeConfigs = [
+        { id: "safe-office", safeKey: "office", reqHint: "window", f: F_1F, c: 6.0, r: 1.5, name: "교무실 금고 ①" },
+        { id: "safe-nurse",  safeKey: "nurse",  reqHint: "art",    f: F_1F, c: 13.0, r: 1.5, name: "보건실 금고 ②" },
+        { id: "safe-lab",    safeKey: "lab",    reqHint: "mirror", f: F_2F, c: 13.0, r: 1.5, name: "과학실 금고 ③" },
+      ];
+      safeConfigs.forEach(sc => {
+        const p = gridToWorld(sc.c, sc.r);
+        const box = new THREE.Mesh(
+          new THREE.BoxGeometry(1.15, 1.05, 0.95),
+          new THREE.MeshLambertMaterial({ color: 0x202925 })
+        );
+        box.position.set(p.x, sc.f * FLOOR_H + 0.525, p.z);
+        scene.add(box);
+        const dial = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.15, 0.15, 0.12, 12),
+          new THREE.MeshBasicMaterial({ color: 0xffd166 })
+        );
+        dial.rotation.x = Math.PI / 2;
+        dial.position.set(p.x, sc.f * FLOOR_H + 0.62, p.z + 0.5);
+        scene.add(dial);
+
+        interactables.push({
+          id: sc.id, type: "safe", safeKey: sc.safeKey, reqHint: sc.reqHint,
+          floor: sc.f, x: p.x, y: sc.f * FLOOR_H, z: p.z + 0.55,
+          label: `${sc.name} 열기`
+        });
+      });
+    }
+
+    function buildGhostEntity() {
+      ghostMatObj = TextureFactory.createGhostCanvasTexture();
+      const mat = new THREE.MeshBasicMaterial({
+        map: ghostMatObj.tex,
+        transparent: true,
+        side: THREE.DoubleSide,
+        depthWrite: false
+      });
+      ghostGroup = new THREE.Group();
+      const plane = new THREE.Mesh(new THREE.PlaneGeometry(1.75, 2.85), mat);
+      plane.position.y = 1.42;
+      ghostGroup.add(plane);
+
+      // Subtle eerie dark glow sprite
+      const pt = new THREE.PointLight(0x8a0f18, 0.55, 6);
+      pt.position.y = 1.5;
+      ghostGroup.add(pt);
+
+      ghostGroup.position.set(state.ghost.x, state.ghost.y, state.ghost.z);
+      scene.add(ghostGroup);
+    }
+
+    function buildSuminFigure() {
+      const p = gridToWorld(2.2, 5.2);
+      suminGroup = new THREE.Group();
+
+      const uniformMat = new THREE.MeshLambertMaterial({ color: 0x26354d });
+      const shirtMat = new THREE.MeshLambertMaterial({ color: 0xd8dfd8 });
+      const skinMat = new THREE.MeshLambertMaterial({ color: 0xd4b69f });
+      const hairMat = new THREE.MeshLambertMaterial({ color: 0x161414 });
+
+      // Slumped unconscious friend silhouette on the cold basement floor
+      const torso = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.72, 0.32), shirtMat);
+      torso.position.set(0, 0.45, 0);
+      torso.rotation.x = 0.25;
+      suminGroup.add(torso);
+
+      const legs = new THREE.Mesh(new THREE.BoxGeometry(0.48, 0.24, 0.92), uniformMat);
+      legs.position.set(0, 0.14, 0.55);
+      suminGroup.add(legs);
+
+      const head = new THREE.Mesh(new THREE.SphereGeometry(0.22, 12, 12), skinMat);
+      head.position.set(0.06, 0.9, 0.08);
+      head.rotation.z = -0.35;
+      suminGroup.add(head);
+
+      const hair = new THREE.Mesh(new THREE.SphereGeometry(0.24, 12, 12), hairMat);
+      hair.position.set(0.04, 0.95, 0.02);
+      suminGroup.add(hair);
+
+      suminGroup.position.set(p.x, F_B1 * FLOOR_H, p.z);
+      scene.add(suminGroup);
+
+      interactables.push({
+        id: "sumin-body",
+        type: "sumin",
+        floor: F_B1,
+        x: p.x,
+        y: F_B1 * FLOOR_H,
+        z: p.z,
+        label: "기절한 수민이 확인하기"
+      });
+    }
+
+    /* ---------------------------------------------------------------------- */
+    /* 8. COLLISION, MULTI-FLOOR ELEVATION & PATHFINDING                      */
+    /* ---------------------------------------------------------------------- */
+    function isSolidAt(x, z, floor) {
+      const col = Math.floor(x / TILE);
+      const row = Math.floor(z / TILE);
+      if (row < 0 || row >= GRID_ROWS || col < 0 || col >= GRID_COLS) return true;
+
+      // Locked basement door check (row 6.0, col 13)
+      if (floor === F_1F && !state.basementUnlocked) {
+        const doorX = 13.5 * TILE;
+        const doorZ = 6.0 * TILE;
+        if (Math.abs(x - doorX) < 1.85 && Math.abs(z - doorZ) < 0.52) return true;
+      }
+
+      // Central stairwell inner divider wall (x = 10.0 * TILE, z between 1.8*TILE and 4.0*TILE)
+      if ((floor === F_1F || floor === F_2F) && Math.abs(x - 10.0 * TILE) < 0.25 && z > 1.8 * TILE && z < 4.0 * TILE) {
+        return true;
+      }
+
+      // Classroom door partition walls
+      const parts = DOOR_PARTITIONS[floor] || [];
+      for (const p of parts) {
+        const zLine = p.zRow * TILE;
+        if (Math.abs(z - zLine) < 0.38) {
+          const doorX = (p.doorCol + 0.5) * TILE;
+          const xMin = p.cStart * TILE;
+          const xMax = (p.cEnd + 1) * TILE;
+          if (x >= xMin && x <= xMax && Math.abs(x - doorX) > 0.92) {
+            return true;
+          }
+        }
+      }
+
+      // Basement iron bars leaving wide doorway at z ~ 5.8 * TILE
+      if (floor === F_B1 && Math.abs(x - 4.9 * TILE) < 0.38 && z > 4.0 * TILE && z < 6.8 * TILE) {
+        if (Math.abs(z - 5.8 * TILE) > 0.72) return true;
+      }
+
+      const cell = GRID[floor][row][col];
+      if (cell === T_WALL) return true;
+      // Don't let player walk out south into void on 1F front entrance except exit prompt zone
+      if (floor === F_1F && row === 10) return true;
+      return false;
+    }
+
+    function canStand(x, z, floor) {
+      const r = PLAYER_RADIUS;
+      return !isSolidAt(x - r, z - r, floor) &&
+             !isSolidAt(x + r, z - r, floor) &&
+             !isSolidAt(x - r, z + r, floor) &&
+             !isSolidAt(x + r, z + r, floor);
+    }
+
+    // Seamless walkable stair elevation between B1 <-> 1F <-> 2F
+    function updatePlayerElevation() {
+      const p = state.player;
+      const colF = p.x / TILE;
+      const rowF = p.z / TILE;
+
+      // Central U-turn Staircase (cols 9..11, rows 1..4)
+      if ((p.floor === F_1F || p.floor === F_2F) && colF >= 9.0 && colF <= 11.0 && rowF >= 1.0 && rowF <= 4.05) {
+        if (rowF <= 1.8) {
+          // Half landing
+          p.y = FLOOR_H * 0.5;
+        } else if (colF < 10.0) {
+          // Left flight (1F hallway row 4.0 -> landing row 1.8)
+          const t = Math.max(0, Math.min(1, (4.0 - rowF) / 2.2));
+          p.y = t * FLOOR_H * 0.5;
+          p.floor = t > 0.85 ? F_1F : F_1F;
+        } else {
+          // Right flight (landing row 1.8 -> 2F hallway row 4.0)
+          const t = Math.max(0, Math.min(1, (rowF - 1.8) / 2.2));
+          p.y = FLOOR_H * 0.5 + t * FLOOR_H * 0.5;
+          p.floor = t > 0.45 ? F_2F : F_2F;
+        }
+        return;
+      }
+
+      // Basement Staircase (col 13..14, rows 6.0..9.45)
+      if (state.basementUnlocked && colF >= 13.0 && colF <= 14.0 && rowF >= 6.0 && rowF <= 9.6) {
+        const t = Math.max(0, Math.min(1, (rowF - 6.2) / 3.2));
+        p.y = -t * FLOOR_H;
+        p.floor = t > 0.55 ? F_B1 : F_1F;
+        return;
+      }
+
+      // Snap solidly to current floor when off staircases
+      p.y = p.floor * FLOOR_H;
+    }
+
+    // Simple multi-floor BFS pathfinder for Ghost AI
+    function findGhostPath(sf, sc, sr, tf, trCol, trRow) {
+      const start = { f: sf, c: Math.round(sc), r: Math.round(sr) };
+      const goal = { f: tf, c: Math.round(trCol), r: Math.round(trRow) };
+      const key = (f, c, r) => `${f},${c},${r}`;
+      const q = [start];
+      const visited = new Set([key(start.f, start.c, start.r)]);
+      const parent = new Map();
+
+      const dirs = [[1,0],[-1,0],[0,1],[0,-1]];
+      let iter = 0;
+
+      while (q.length > 0 && iter++ < 420) {
+        const cur = q.shift();
+        if (cur.f === goal.f && cur.c === goal.c && cur.r === goal.r) {
+          const path = [];
+          let k = key(cur.f, cur.c, cur.r);
+          let node = cur;
+          while (parent.has(k)) {
+            path.unshift(node);
+            node = parent.get(k);
+            k = key(node.f, node.c, node.r);
+          }
+          return path;
+        }
+
+        const neighbors = [];
+        for (const [dc, dr] of dirs) {
+          const nc = cur.c + dc, nr = cur.r + dr;
+          if (nr >= 0 && nr < GRID_ROWS && nc >= 0 && nc < GRID_COLS && GRID[cur.f][nr][nc] !== T_WALL) {
+            neighbors.push({ f: cur.f, c: nc, r: nr });
+          }
+        }
+        // Floor transition links
+        if (cur.f === F_1F && cur.c === 9 && cur.r === 3) neighbors.push({ f: F_2F, c: 10, r: 4 });
+        if (cur.f === F_2F && cur.c === 10 && cur.r === 4) neighbors.push({ f: F_1F, c: 9, r: 3 });
+        if (state.basementUnlocked) {
+          if (cur.f === F_1F && cur.c === 13 && cur.r === 5) neighbors.push({ f: F_B1, c: 13, r: 8 });
+          if (cur.f === F_B1 && cur.c === 13 && cur.r === 8) neighbors.push({ f: F_1F, c: 13, r: 5 });
+        }
+
+        for (const n of neighbors) {
+          const nk = key(n.f, n.c, n.r);
+          if (!visited.has(nk)) {
+            visited.add(nk);
+            parent.set(nk, cur);
+            q.push(n);
+          }
+        }
+      }
+      return [];
+    }
+
+    function hasLineOfSight(x1, z1, f1, x2, z2, f2) {
+      if (f1 !== f2) return false;
+      const dist = Math.hypot(x2 - x1, z2 - z1);
+      const steps = Math.ceil(dist / 0.85);
+      for (let i = 1; i < steps; i++) {
+        const t = i / steps;
+        const sx = x1 + (x2 - x1) * t;
+        const sz = z1 + (z2 - z1) * t;
+        if (isSolidAt(sx, sz, f1)) return false;
+      }
+      return true;
+    }
+
+    /* ---------------------------------------------------------------------- */
+    /* 9. MINIGAME ENGINE (3 Webcam Hand-Tracked Minigames)                   */
+    /* ---------------------------------------------------------------------- */
+    class MinigameEngine {
+      constructor() {
+        this.canvas = document.getElementById("mg-canvas");
+        this.ctx = this.canvas.getContext("2d");
+        this.overlay = document.getElementById("minigame-overlay");
+        this.activeType = null;
+        this.invulnUntil = 0;
+        this.progress = 0;
+
+        // Offscreen wipe mask canvas (Window dust & Mirror fog)
+        this.maskCanvas = document.createElement("canvas");
+        this.maskCanvas.width = 960;
+        this.maskCanvas.height = 600;
+        this.maskCtx = this.maskCanvas.getContext("2d");
+
+        this.cracks = [];
+        this.artItems = [];
+        this.redItems = [];
+        this.grabbedItem = null;
+      }
+
+      start(type) {
+        this.activeType = type;
+        this.progress = 0;
+        this.invulnUntil = performance.now() + 900;
+        this.grabbedItem = null;
+        state.phase = "minigame";
+        if (document.pointerLockElement) document.exitPointerLock();
+
+        this.overlay.classList.remove("hidden");
+        document.getElementById("mg-retry-banner").classList.add("hidden");
+
+        const titleEl = document.getElementById("mg-title");
+        const descEl = document.getElementById("mg-desc");
+
+        if (type === "window") {
+          titleEl.textContent = "미니게임 ① — 먼지 낀 창문 닦기";
+          descEl.textContent = "손으로 먼지를 닦아 창밖 단서를 확인하세요! (금 간 곳 절대 금지)";
+          this.initWindowMask();
+          this.cracks = [
+            { x: 265, y: 215, r: 52 },
+            { x: 690, y: 315, r: 54 },
+            { x: 475, y: 465, r: 48 },
+          ];
+          setSubtitle("금 간 곳을 건드리면 유리가 깨질 것 같아... 조심해서 닦자.", 3.5, 2);
+        } else if (type === "art") {
+          titleEl.textContent = "미니게임 ② — 숨겨진 미술품 옮기기";
+          descEl.textContent = "엄지+검지 집게 동작으로 물건을 옆으로 치우세요! (빨간색 금지)";
+          this.initArtObjects();
+          // Exact requested user monologue!
+          setSubtitle("빨간색은 건드리면 안돼", 4.5, 3);
+        } else if (type === "mirror") {
+          titleEl.textContent = "미니게임 ③ — 안개 낀 거울 닦기";
+          descEl.textContent = "손으로 김 서린 거울을 닦아 숨겨진 사진을 확인하세요.";
+          this.initMirrorMask();
+          setSubtitle("거울에 김이 가득 서려 있어. 손으로 닦아보자.", 3.2, 2);
+        }
+
+        document.getElementById("mg-progress-text").textContent = "0%";
+      }
+
+      close() {
+        this.activeType = null;
+        this.overlay.classList.add("hidden");
+        if (state.phase === "minigame") {
+          state.phase = "playing";
+        }
+      }
+
+      initWindowMask() {
+        const ctx = this.maskCtx;
+        ctx.globalCompositeOperation = "source-over";
+        ctx.clearRect(0, 0, 960, 600);
+        // Thick brownish dusty window grime
+        ctx.fillStyle = "rgba(58, 56, 46, 0.94)";
+        ctx.fillRect(0, 0, 960, 600);
+        for (let i = 0; i < 420; i++) {
+          ctx.fillStyle = `rgba(${70 + Math.random()*30},${65 + Math.random()*25},${48 + Math.random()*20},0.48)`;
+          ctx.beginPath();
+          ctx.arc(Math.random() * 960, Math.random() * 600, 14 + Math.random() * 44, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+
+      initMirrorMask() {
+        const ctx = this.maskCtx;
+        ctx.globalCompositeOperation = "source-over";
+        ctx.clearRect(0, 0, 960, 600);
+        // Misty steam condensation
+        ctx.fillStyle = "rgba(182, 200, 198, 0.93)";
+        ctx.fillRect(0, 0, 960, 600);
+        for (let i = 0; i < 360; i++) {
+          ctx.fillStyle = `rgba(215, 232, 228, ${0.25 + Math.random()*0.35})`;
+          ctx.beginPath();
+          ctx.arc(Math.random() * 960, Math.random() * 600, 20 + Math.random() * 52, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+
+      initArtObjects() {
+        // 4 movable wooden/normal items blocking center secret hatch (x: 340..620, y: 150..450)
+        this.artItems = [
+          { id: 0, x: 405, y: 235, w: 120, h: 110, label: "낡은 액자", color: "#6c5236", moved: false },
+          { id: 1, x: 545, y: 235, w: 115, h: 110, label: "목재 판자", color: "#785f41", moved: false },
+          { id: 2, x: 405, y: 365, w: 120, h: 110, label: "스케치 롤", color: "#8a7a5c", moved: false },
+          { id: 3, x: 545, y: 365, w: 115, h: 110, label: "팔레트 상자", color: "#5e503c", moved: false },
+        ];
+        // 3 FORBIDDEN RED objects (touching triggers jumpscare!)
+        this.redItems = [
+          { x: 255, y: 280, r: 46, label: "빨간 페인트통" },
+          { x: 705, y: 285, r: 46, label: "빨간 석고상" },
+          { x: 480, y: 105, r: 40, label: "빨간 천 조각" },
+        ];
+      }
+
+      triggerMinigameFail(reason) {
+        if (performance.now() < this.invulnUntil) return;
+        this.invulnUntil = performance.now() + 2600;
+        if (this.activeType === "window") {
+          audio.playGlassShatter();
+        }
+        if (this.grabbedItem) {
+          // Gently return grabbed item safely away from red hazard
+          this.grabbedItem.x = 480;
+          this.grabbedItem.y = 300;
+          this.grabbedItem = null;
+        }
+        triggerJumpscare(() => {
+          // Return straight back to exact pre-failure minigame state!
+          if (state.phase === "jumpscare") {
+            state.phase = "minigame";
+            const banner = document.getElementById("mg-retry-banner");
+            banner.textContent = reason;
+            banner.classList.remove("hidden");
+            setTimeout(() => banner.classList.add("hidden"), 2400);
+          }
+        });
+      }
+
+      completeMinigame() {
+        const doneType = this.activeType;
+        audio.playChime();
+        state.hints[doneType] = true;
+
+        // Checkpoint right after hint completion!
+        state.checkpoint = {
+          x: state.player.x,
+          y: state.player.y,
+          z: state.player.z,
+          yaw: state.player.yaw,
+          floor: state.player.floor
+        };
+
+        // Move ghost slightly away so player isn't immediately killed upon exiting minigame
+        const gPos = doneType === "window" ? gridToWorld(14.5, 4.5) : gridToWorld(2.5, 4.5);
+        state.ghost.x = gPos.x; state.ghost.z = gPos.z; state.ghost.floor = F_1F;
+
+        const hintMsg = {
+          window: "창밖 단서 발견! [1층 교무실 금고 ①]을 확인하자.",
+          art: "숨겨진 공간 개방! [1층 보건실 금고 ②]를 확인하자.",
+          mirror: "거울 속 사진 발견! [2층 과학실 금고 ③]을 확인하자.",
+        }[doneType];
+
+        this.close();
+        updateObjectivesUI();
+        setSubtitle(hintMsg, 5.0, 3);
+      }
+
+      updateAndRender() {
+        if (!this.activeType) return;
+        const ctx = this.ctx;
+        const W = 960, H = 600;
+        ctx.clearRect(0, 0, W, H);
+
+        const warnEl = document.getElementById("mg-hand-warning");
+        if (!webcam.connected || !webcam.detected) warnEl.classList.remove("hidden");
+        else warnEl.classList.add("hidden");
+
+        const hx = webcam.cursorX * W;
+        const hy = webcam.cursorY * H;
+        const isSafeGrace = performance.now() < this.invulnUntil;
+
+        if (this.activeType === "window") {
+          this.renderWindowGame(ctx, W, H, hx, hy, isSafeGrace);
+        } else if (this.activeType === "art") {
+          this.renderArtGame(ctx, W, H, hx, hy, isSafeGrace);
+        } else if (this.activeType === "mirror") {
+          this.renderMirrorGame(ctx, W, H, hx, hy);
+        }
+
+        // Draw Diegetic Hand Cursor directly on minigame screen (mouse-like!)
+        if (webcam.detected) {
+          ctx.save();
+          ctx.translate(hx, hy);
+          if (this.activeType === "art") {
+            // Pinch ring cursor
+            ctx.strokeStyle = webcam.pinching ? "#ffd166" : "#7ee787";
+            ctx.lineWidth = 4;
+            ctx.beginPath();
+            ctx.arc(0, 0, webcam.pinching ? 16 : 26, 0, Math.PI * 2);
+            ctx.stroke();
+            ctx.fillStyle = webcam.pinching ? "rgba(255,209,102,0.5)" : "rgba(126,231,135,0.22)";
+            ctx.fill();
+            ctx.fillStyle = "#ffffff";
+            ctx.font = "bold 13px 'Noto Sans KR', sans-serif";
+            ctx.textAlign = "center";
+            ctx.fillText(webcam.pinching ? "잡음" : "집게", 0, -28);
+          } else {
+            // Rag / cloth cursor for wiping dust & fog
+            ctx.fillStyle = "rgba(235, 228, 200, 0.85)";
+            ctx.strokeStyle = "#353d37";
+            ctx.lineWidth = 3;
+            ctx.beginPath();
+            ctx.arc(0, 0, 32, 0, Math.PI * 2);
+            ctx.fill(); ctx.stroke();
+            ctx.fillStyle = "#222";
+            ctx.font = "bold 12px 'Noto Sans KR', sans-serif";
+            ctx.textAlign = "center";
+            ctx.fillText("닦기", 0, 4);
+          }
+          ctx.restore();
+        }
+      }
+
+      renderWindowGame(ctx, W, H, hx, hy, isSafeGrace) {
+        // Dark courtyard behind window
+        const bg = ctx.createLinearGradient(0, 0, 0, H);
+        bg.addColorStop(0, "#0b151e");
+        bg.addColorStop(1, "#070b0d");
+        ctx.fillStyle = bg;
+        ctx.fillRect(0, 0, W, H);
+
+        // Moonlight & distant dead trees
+        ctx.fillStyle = "rgba(195,215,235,0.16)";
+        ctx.beginPath(); ctx.arc(170, 120, 62, 0, Math.PI * 2); ctx.fill();
+        ctx.strokeStyle = "#162126";
+        ctx.lineWidth = 14;
+        ctx.beginPath(); ctx.moveTo(110, H); ctx.lineTo(145, 290); ctx.moveTo(840, H); ctx.lineTo(800, 240); ctx.stroke();
+
+        // Revealed Clue Banner outside window!
+        ctx.fillStyle = "#ece3c8";
+        ctx.fillRect(310, 175, 340, 210);
+        ctx.strokeStyle = "#8f1d24";
+        ctx.lineWidth = 5;
+        ctx.strokeRect(320, 185, 320, 190);
+        ctx.fillStyle = "#1b1915";
+        ctx.font = "900 26px 'Noto Sans KR', sans-serif";
+        ctx.textAlign = "center";
+        ctx.fillText("단서 ① 발견", 480, 242);
+        ctx.fillStyle = "#a31c24";
+        ctx.font = "900 32px 'Noto Sans KR', sans-serif";
+        ctx.fillText("교무실 금고 ①", 480, 300);
+        ctx.fillStyle = "#3b352c";
+        ctx.font = "700 18px 'Noto Sans KR', sans-serif";
+        ctx.fillText("(1층 복도 위쪽 중앙 좌측)", 480, 342);
+
+        // Wipe interaction
+        if (webcam.detected) {
+          this.maskCtx.save();
+          this.maskCtx.globalCompositeOperation = "destination-out";
+          this.maskCtx.beginPath();
+          this.maskCtx.arc(hx, hy, 44, 0, Math.PI * 2);
+          this.maskCtx.fill();
+          this.maskCtx.restore();
+
+          // Check crack hazards!
+          if (!isSafeGrace) {
+            for (const cr of this.cracks) {
+              if (Math.hypot(hx - cr.x, hy - cr.y) < cr.r - 4) {
+                this.triggerMinigameFail("유리가 깨질 뻔했습니다! 금 간 곳을 피해서 닦으세요.");
+                return;
+              }
+            }
+          }
+        }
+
+        // Draw dust mask
+        ctx.drawImage(this.maskCanvas, 0, 0);
+
+        // Window panes
+        ctx.strokeStyle = "#222925";
+        ctx.lineWidth = 14;
+        ctx.strokeRect(0, 0, W, H);
+        ctx.beginPath(); ctx.moveTo(W / 2, 0); ctx.lineTo(W / 2, H); ctx.stroke();
+
+        // Draw CRACK HAZARDS clearly on top
+        this.cracks.forEach(cr => {
+          ctx.save();
+          ctx.translate(cr.x, cr.y);
+          ctx.fillStyle = "rgba(255, 80, 85, 0.14)";
+          ctx.beginPath(); ctx.arc(0, 0, cr.r, 0, Math.PI * 2); ctx.fill();
+          ctx.strokeStyle = "rgba(255, 220, 220, 0.9)";
+          ctx.lineWidth = 2.5;
+          for (let a = 0; a < 7; a++) {
+            const ang = (a / 7) * Math.PI * 2 + 0.3;
+            ctx.beginPath();
+            ctx.moveTo(0, 0);
+            ctx.lineTo(Math.cos(ang) * cr.r * 0.55, Math.sin(ang) * cr.r * 0.55);
+            ctx.lineTo(Math.cos(ang + 0.25) * cr.r * 0.96, Math.sin(ang + 0.25) * cr.r * 0.96);
+            ctx.stroke();
+          }
+          ctx.fillStyle = "#ffccd0";
+          ctx.font = "bold 11px 'Noto Sans KR', sans-serif";
+          ctx.textAlign = "center";
+          ctx.fillText("금 간 곳", 0, cr.r + 14);
+          ctx.restore();
+        });
+
+        this.computeMaskProgress(68);
+      }
+
+      renderArtGame(ctx, W, H, hx, hy, isSafeGrace) {
+        // Art room wooden desk/wall backing
+        ctx.fillStyle = "#2a231c";
+        ctx.fillRect(0, 0, W, H);
+
+        // Drop zones on left and right sides
+        [
+          { x: 25, y: 120, w: 180, h: 390, label: "여기에 놓기" },
+          { x: 755, y: 120, w: 180, h: 390, label: "여기에 놓기" },
+        ].forEach(z => {
+          ctx.fillStyle = "rgba(126,231,135,0.08)";
+          ctx.strokeStyle = "rgba(126,231,135,0.45)";
+          ctx.setLineDash([8, 6]);
+          ctx.lineWidth = 3;
+          ctx.fillRect(z.x, z.y, z.w, z.h);
+          ctx.strokeRect(z.x, z.y, z.w, z.h);
+          ctx.setLineDash([]);
+          ctx.fillStyle = "rgba(195,245,205,0.75)";
+          ctx.font = "bold 15px 'Noto Sans KR', sans-serif";
+          ctx.textAlign = "center";
+          ctx.fillText(z.label, z.x + z.w / 2, z.y + z.h / 2);
+        });
+
+        // Hidden center compartment (underneath normal items)
+        ctx.fillStyle = "#161b18";
+        ctx.fillRect(340, 170, 280, 265);
+        ctx.strokeStyle = "#ffd166";
+        ctx.lineWidth = 4;
+        ctx.strokeRect(340, 170, 280, 265);
+        ctx.fillStyle = "#ffd166";
+        ctx.font = "900 22px 'Noto Sans KR', sans-serif";
+        ctx.textAlign = "center";
+        ctx.fillText("숨겨진 공간", 480, 290);
+        ctx.font = "700 16px 'Noto Sans KR', sans-serif";
+        ctx.fillText("물건을 모두 옆으로 옮기세요", 480, 326);
+
+        // Forbidden RED hazards
+        this.redItems.forEach(rd => {
+          ctx.save();
+          ctx.fillStyle = "#b81422";
+          ctx.strokeStyle = "#ff7882";
+          ctx.lineWidth = 4;
+          ctx.beginPath(); ctx.arc(rd.x, rd.y, rd.r, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+          ctx.fillStyle = "#ffe5e7";
+          ctx.font = "bold 12px 'Noto Sans KR', sans-serif";
+          ctx.textAlign = "center";
+          ctx.fillText("건드리지 마", rd.x, rd.y - 4);
+          ctx.fillText(rd.label, rd.x, rd.y + 14);
+          ctx.restore();
+
+          if (webcam.detected && !isSafeGrace) {
+            if (Math.hypot(hx - rd.x, hy - rd.y) < rd.r + 14) {
+              this.triggerMinigameFail("빨간색은 건드리면 안돼!");
+              return;
+            }
+          }
+        });
+
+        // Pinch grabbing & dragging normal objects
+        if (webcam.detected) {
+          if (webcam.pinching) {
+            if (!this.grabbedItem) {
+              for (const item of this.artItems) {
+                if (Math.abs(hx - item.x) < item.w * 0.55 && Math.abs(hy - item.y) < item.h * 0.55) {
+                  this.grabbedItem = item;
+                  break;
+                }
+              }
+            }
+            if (this.grabbedItem) {
+              this.grabbedItem.x = Math.max(70, Math.min(W - 70, hx));
+              this.grabbedItem.y = Math.max(80, Math.min(H - 80, hy));
+            }
+          } else {
+            this.grabbedItem = null;
+          }
+        }
+
+        let movedCount = 0;
+        this.artItems.forEach(item => {
+          const isOut = item.x < 245 || item.x > 715;
+          item.moved = isOut;
+          if (isOut) movedCount++;
+
+          ctx.save();
+          ctx.translate(item.x, item.y);
+          ctx.fillStyle = item.color;
+          ctx.strokeStyle = this.grabbedItem === item ? "#ffd166" : (isOut ? "#7ee787" : "#cbb38f");
+          ctx.lineWidth = this.grabbedItem === item ? 5 : 3;
+          ctx.fillRect(-item.w / 2, -item.h / 2, item.w, item.h);
+          ctx.strokeRect(-item.w / 2, -item.h / 2, item.w, item.h);
+          ctx.fillStyle = "#f5efe1";
+          ctx.font = "bold 15px 'Noto Sans KR', sans-serif";
+          ctx.textAlign = "center";
+          ctx.fillText(item.label, 0, 5);
+          ctx.restore();
+        });
+
+        const pct = Math.round((movedCount / this.artItems.length) * 100);
+        document.getElementById("mg-progress-text").textContent = `${pct}%`;
+        if (movedCount === this.artItems.length) {
+          this.completeMinigame();
+        }
+      }
+
+      renderMirrorGame(ctx, W, H, hx, hy) {
+        // Restroom mirror dark green reflection
+        const bg = ctx.createRadialGradient(W / 2, H / 2, 40, W / 2, H / 2, 540);
+        bg.addColorStop(0, "#1d2c28");
+        bg.addColorStop(1, "#090f0e");
+        ctx.fillStyle = bg;
+        ctx.fillRect(0, 0, W, H);
+
+        // Eerie faint ghost silhouette behind reflection
+        ctx.fillStyle = "rgba(0,0,0,0.45)";
+        ctx.beginPath(); ctx.ellipse(210, 210, 42, 56, 0, 0, Math.PI * 2); ctx.fill();
+        ctx.fillRect(150, 265, 120, 280);
+
+        // Polaroid photograph ONLY visible inside the mirror!
+        ctx.save();
+        ctx.translate(480, 300);
+        ctx.rotate(-0.04);
+        ctx.fillStyle = "#eee7d3";
+        ctx.fillRect(-165, -185, 330, 370);
+        ctx.fillStyle = "#16201b";
+        ctx.fillRect(-142, -162, 284, 240);
+
+        // Science lab illustration inside photo
+        ctx.fillStyle = "#2b423c";
+        ctx.fillRect(-120, -20, 240, 20);
+        ctx.strokeStyle = "#ff454f";
+        ctx.lineWidth = 4;
+        ctx.beginPath(); ctx.arc(0, -68, 52, 0, Math.PI * 2); ctx.stroke();
+        ctx.fillStyle = "#ffd166";
+        ctx.font = "900 26px 'Noto Sans KR', sans-serif";
+        ctx.textAlign = "center";
+        ctx.fillText("과학실", 0, -60);
+
+        ctx.fillStyle = "#1f1d1a";
+        ctx.font = "900 24px 'Noto Sans KR', sans-serif";
+        ctx.fillText("단서 ③: 과학실 금고", 0, 125);
+        ctx.font = "700 16px 'Noto Sans KR', sans-serif";
+        ctx.fillStyle = "#7a1b22";
+        ctx.fillText("(2층 중앙 우측 교실)", 0, 158);
+        ctx.restore();
+
+        // Wipe fog mask (NO fail condition!)
+        if (webcam.detected) {
+          this.maskCtx.save();
+          this.maskCtx.globalCompositeOperation = "destination-out";
+          this.maskCtx.beginPath();
+          this.maskCtx.arc(hx, hy, 48, 0, Math.PI * 2);
+          this.maskCtx.fill();
+          this.maskCtx.restore();
+        }
+
+        ctx.drawImage(this.maskCanvas, 0, 0);
+
+        // Mirror border frame
+        ctx.strokeStyle = "#2f3b37";
+        ctx.lineWidth = 18;
+        ctx.strokeRect(0, 0, W, H);
+
+        this.computeMaskProgress(68);
+      }
+
+      computeMaskProgress(threshold) {
+        const sample = this.maskCtx.getImageData(0, 0, 960, 600).data;
+        let cleared = 0;
+        let total = 0;
+        // Fast sampling step across center area where clue sits
+        for (let y = 80; y < 520; y += 20) {
+          for (let x = 140; x < 820; x += 20) {
+            total++;
+            const alpha = sample[(y * 960 + x) * 4 + 3];
+            if (alpha < 75) cleared++;
+          }
+        }
+        const rawPct = Math.round((cleared / total) * 100);
+        const displayPct = Math.min(100, Math.round((rawPct / threshold) * 100));
+        document.getElementById("mg-progress-text").textContent = `${displayPct}%`;
+        if (rawPct >= threshold) {
+          this.completeMinigame();
+        }
+      }
+    }
+
+    const minigame = new MinigameEngine();
+
+    /* ---------------------------------------------------------------------- */
+    /* 10. JUMPSCARE & ENDING CINEMATICS                                      */
+    /* ---------------------------------------------------------------------- */
+    let jumpscareCallback = null;
+    function triggerJumpscare(onComplete) {
+      if (state.phase === "jumpscare") return;
+      const prevPhase = state.phase;
+      state.phase = "jumpscare";
+      jumpscareCallback = onComplete || null;
+      audio.playJumpscare();
+
+      const overlay = document.getElementById("jumpscare-overlay");
+      const jc = document.getElementById("jumpscare-canvas");
+      const jctx = jc.getContext("2d");
+      overlay.classList.remove("hidden");
+
+      let ticks = 0;
+      const iv = setInterval(() => {
+        jctx.fillStyle = ticks % 2 === 0 ? "#090001" : "#1c0104";
+        jctx.fillRect(0, 0, jc.width, jc.height);
+        TextureFactory.drawDistortedGhost(jctx, jc.width, jc.height, ticks * 3);
+        ticks++;
+        if (ticks >= 12) {
+          clearInterval(iv);
+          overlay.classList.add("hidden");
+          if (jumpscareCallback) {
+            const cb = jumpscareCallback;
+            jumpscareCallback = null;
+            cb(prevPhase);
+          }
+        }
+      }, 65);
+    }
+
+    function triggerDeath(reasonText) {
+      state.deaths++;
+      state.hidingLocker = null;
+      document.getElementById("locker-overlay").style.display = "none";
+      if (document.pointerLockElement) document.exitPointerLock();
+
+      triggerJumpscare(() => {
+        state.phase = "dead";
+        document.getElementById("death-reason").textContent = reasonText;
+        document.getElementById("death-overlay").classList.remove("hidden");
+      });
+    }
+
+    function respawnAtCheckpoint() {
+      document.getElementById("death-overlay").classList.add("hidden");
+      const cp = state.checkpoint;
+      state.player.x = cp.x;
+      state.player.y = cp.y;
+      state.player.z = cp.z;
+      state.player.yaw = cp.yaw;
+      state.player.pitch = 0;
+      state.player.floor = cp.floor;
+      state.player.currentFov = 70;
+      camera.fov = 70;
+      camera.updateProjectionMatrix();
+
+      // If dying during final chase, place ghost behind in basement so player immediately sprints!
+      if (state.chaseActive) {
+        const gp = gridToWorld(2.2, 5.2);
+        state.ghost.x = gp.x; state.ghost.z = gp.z; state.ghost.floor = F_B1;
+        state.ghost.y = F_B1 * FLOOR_H;
+        setSubtitle("귀신이 뒤에서 쫓아오고 있어! Shift를 눌러 정문까지 달려!", 4.0, 3);
+      } else {
+        // Place ghost safely away from respawn spot
+        const safeDist = state.player.floor === F_1F ? gridToWorld(16.5, 4.5) : gridToWorld(2.5, 4.5);
+        state.ghost.x = safeDist.x; state.ghost.z = safeDist.z; state.ghost.floor = state.player.floor;
+        state.ghost.y = state.ghost.floor * FLOOR_H;
+        state.ghost.path = [];
+      }
+
+      state.phase = "playing";
+      audio.resume();
+    }
+
+    function startEndingCinematic() {
+      state.phase = "ending";
+      state.chaseActive = false;
+      if (document.pointerLockElement) document.exitPointerLock();
+
+      document.getElementById("hud-left").classList.add("hidden");
+      document.getElementById("hud-right").classList.add("hidden");
+      document.getElementById("hud-bottom").classList.add("hidden");
+      document.getElementById("crosshair").classList.add("hidden");
+      document.getElementById("interact-prompt").classList.add("hidden");
+      document.getElementById("danger-vignette").style.opacity = "0";
+
+      const overlay = document.getElementById("ending-overlay");
+      const canvas = document.getElementById("ending-canvas");
+      const ctx = canvas.getContext("2d");
+      overlay.classList.remove("hidden");
+
+      audio.startEndingSiren();
+
+      let t = 0;
+      const anim = setInterval(() => {
+        if (state.phase !== "ending") { clearInterval(anim); return; }
+        t += 0.05;
+        const W = canvas.width, H = canvas.height;
+
+        // Night sky & distant abandoned school silhouette
+        const sky = ctx.createLinearGradient(0, 0, 0, H);
+        sky.addColorStop(0, "#05070a");
+        sky.addColorStop(1, "#12151a");
+        ctx.fillStyle = sky;
+        ctx.fillRect(0, 0, W, H);
+
+        // Abandoned school outline behind
+        ctx.fillStyle = "#08090b";
+        ctx.fillRect(100, 210, 1080, 290);
+        ctx.fillStyle = "#161a1d";
+        for (let r = 0; r < 2; r++) {
+          for (let c = 0; c < 12; c++) {
+            ctx.fillRect(145 + c * 84, 245 + r * 92, 48, 52);
+          }
+        }
+
+        // Ground asphalt
+        ctx.fillStyle = "#0e1013";
+        ctx.fillRect(0, 490, W, H - 490);
+
+        // Korean Ambulance slowly pulling away with Sumin on stretcher silhouette
+        const driveAway = Math.max(0, t - 2.6) * 48;
+        const ax = 480 + driveAway * 1.1;
+        const ay = 395;
+
+        ctx.fillStyle = "#d9dde0";
+        ctx.fillRect(ax, ay, 290, 130);
+        ctx.fillStyle = "#bf202e";
+        ctx.fillRect(ax, ay + 68, 290, 16);
+        ctx.fillStyle = "#192026";
+        ctx.fillRect(ax + 12, ay + 18, 92, 44);
+        // Wheels
+        ctx.fillStyle = "#060708";
+        ctx.beginPath(); ctx.arc(ax + 65, ay + 132, 26, 0, Math.PI * 2); ctx.fill();
+        ctx.beginPath(); ctx.arc(ax + 225, ay + 132, 26, 0, Math.PI * 2); ctx.fill();
+
+        // Flashing siren lights on ambulance roof
+        const isRed = Math.floor(t * 4.5) % 2 === 0;
+        ctx.fillStyle = isRed ? "#ff2b38" : "#2563eb";
+        ctx.beginPath(); ctx.arc(ax + 140, ay - 8, 12, 0, Math.PI * 2); ctx.fill();
+
+        // VHS Scanlines overlay on ending canvas
+        ctx.fillStyle = "rgba(0,0,0,0.28)";
+        for (let y = 0; y < H; y += 4) ctx.fillRect(0, y, W, 1);
+
+        if (t > 12) clearInterval(anim);
+      }, 50);
+
+      // Fade to black & display requested ambiguous ending line!
+      setTimeout(() => {
+        document.getElementById("ending-text-layer").style.backgroundColor = "rgba(0,0,0,0.92)";
+        document.getElementById("ending-caption").style.opacity = "1";
+      }, 3400);
+
+      setTimeout(() => {
+        const mins = Math.floor(state.elapsedTime / 60).toString().padStart(2, "0");
+        const secs = Math.floor(state.elapsedTime % 60).toString().padStart(2, "0");
+        document.getElementById("stat-time").textContent = `소요 시간: ${mins}:${secs}`;
+        document.getElementById("stat-deaths").textContent = `사망 횟수: ${state.deaths}회`;
+        document.getElementById("ending-summary").style.opacity = "1";
+      }, 5600);
+    }
+
+    /* ---------------------------------------------------------------------- */
+    /* 11. UI: MINIMAP, OBJECTIVES, SAFE MODAL & BASEMENT KEYPAD              */
+    /* ---------------------------------------------------------------------- */
+    function updateObjectivesUI() {
+      const list = document.getElementById("objectives-list");
+      const codeBadge = document.getElementById("hud-code-badge");
+
+      const d0 = state.safes.office ? state.passwordDigits[0] : "?";
+      const d1 = state.safes.nurse ? state.passwordDigits[1] : "?";
+      const d2 = state.safes.lab ? state.passwordDigits[2] : "?";
+      codeBadge.textContent = `CODE: ${d0} ${d1} ${d2}`;
+
+      const items = [];
+      if (!state.suminFound) {
+        items.push({ done: state.hints.window, text: "1층 복도 끝 창문 닦기" });
+        items.push({ done: state.hints.art,    text: "2층 미술실 물건 옮기기" });
+        items.push({ done: state.hints.mirror, text: "2층 화장실 거울 닦기" });
+        if (state.hints.window) items.push({ done: state.safes.office, text: "1층 교무실 금고 ① 열기" });
+        if (state.hints.art)    items.push({ done: state.safes.nurse,  text: "1층 보건실 금고 ② 열기" });
+        if (state.hints.mirror) items.push({ done: state.safes.lab,    text: "2층 과학실 금고 ③ 열기" });
+        if (state.safes.office && state.safes.nurse && state.safes.lab) {
+          items.push({ done: state.basementUnlocked, text: "1층 지하실 철문 비번 입력" });
+        }
+        if (state.basementUnlocked) {
+          items.push({ done: state.suminFound, text: "지하에서 수민이 찾기" });
+        }
+      } else {
+        items.push({ done: false, text: "수민이를 데리고 1층 정문 탈출! (Shift)" });
+      }
+
+      list.innerHTML = items.map(it =>
+        `<li class="flex items-start gap-1.5 ${it.done ? "obj-done" : "text-emerald-50"}">
+          <span class="shrink-0">${it.done ? "✓" : "▫"}</span>
+          <span>${it.text}</span>
+        </li>`
+      ).join("");
+    }
+
+    function renderMinimap() {
+      const c = document.getElementById("minimap-canvas");
+      const ctx = c.getContext("2d");
+      const W = c.width, H = c.height;
+      const cw = W / GRID_COLS;
+      const ch = H / GRID_ROWS;
+      const fl = state.player.floor;
+
+      ctx.fillStyle = "#060b08";
+      ctx.fillRect(0, 0, W, H);
+
+      const grid = GRID[fl];
+      for (let r = 0; r < GRID_ROWS; r++) {
+        for (let col = 0; col < GRID_COLS; col++) {
+          const t = grid[r][col];
+          if (t === T_WALL) continue;
+          if (t === T_STAIR_UP_SLOT) ctx.fillStyle = "#2b4d66";
+          else if (t === T_STAIR_DOWN_SLOT) ctx.fillStyle = "#5e2529";
+          else if (t === T_EXIT) ctx.fillStyle = "#265936";
+          else ctx.fillStyle = "#28362c";
+          ctx.fillRect(col * cw, r * ch, cw - 0.5, ch - 0.5);
+        }
+      }
+
+      // Draw lockers as subtle cyan ticks on minimap
+      ctx.fillStyle = "rgba(120,210,190,0.45)";
+      lockerObjects.forEach(lk => {
+        if (lk.floor !== fl) return;
+        const g = worldToGrid(lk.x, lk.z);
+        ctx.fillRect((g.col + 0.35) * cw, (g.row + 0.35) * ch, 3.2, 3.2);
+      });
+
+      // Draw objective icons on current floor
+      interactables.forEach(it => {
+        if (it.type === "locker" || it.floor !== fl) return;
+        let show = false, color = "#ffd166";
+        if (it.type === "minigame" && !state.hints[it.mgType]) show = true;
+        if (it.type === "safe" && state.hints[it.reqHint] && !state.safes[it.safeKey]) { show = true; color = "#7ee787"; }
+        if (it.type === "keypad" && state.safes.office && state.safes.nurse && state.safes.lab && !state.basementUnlocked) { show = true; color = "#ff5e68"; }
+        if (it.type === "sumin" && state.basementUnlocked && !state.suminFound) { show = true; color = "#66d9ff"; }
+        if (it.type === "exit" && state.suminFound) { show = true; color = "#4ade80"; }
+
+        if (show) {
+          const g = worldToGrid(it.x, it.z);
+          ctx.fillStyle = color;
+          ctx.beginPath();
+          ctx.arc((g.col + 0.5) * cw, (g.row + 0.5) * ch, 3.8, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      });
+
+      // Ghost marker only flashes faintly when VERY close & frightening
+      if (state.ghost.floor === fl && state.ghost.distToPlayer < 13 && Math.sin(performance.now() * 0.02) > 0) {
+        const gg = worldToGrid(state.ghost.x, state.ghost.z);
+        ctx.fillStyle = "rgba(255,40,55,0.85)";
+        ctx.beginPath();
+        ctx.arc((gg.col + 0.5) * cw, (gg.row + 0.5) * ch, 4, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // Player position + facing cone
+      const pg = worldToGrid(state.player.x, state.player.z);
+      const px = (pg.col + 0.5) * cw;
+      const py = (pg.row + 0.5) * ch;
+
+      ctx.save();
+      ctx.translate(px, py);
+      ctx.rotate(-state.player.yaw); // yaw 0 faces north (-Y on canvas)
+      ctx.fillStyle = "rgba(255, 240, 175, 0.28)";
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.lineTo(-9, -18);
+      ctx.lineTo(9, -18);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = "#ffe066";
+      ctx.beginPath();
+      ctx.arc(0, 0, 3.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+
+      document.getElementById("hud-floor").textContent = fl === F_1F ? "1F" : (fl === F_2F ? "2F" : "B1");
+      document.getElementById("hud-room-name").textContent = getRoomName(fl, state.player.x, state.player.z);
+    }
+
+    function openSafeModal(safeKey) {
+      state.phase = "safe";
+      state.activeSafeKey = safeKey;
+      state.safes[safeKey] = true;
+      audio.playChime();
+      if (document.pointerLockElement) document.exitPointerLock();
+
+      const info = {
+        office: { title: "교무실 금고 ① 메모", order: 1, val: state.passwordDigits[0] },
+        nurse:  { title: "보건실 금고 ② 메모", order: 2, val: state.passwordDigits[1] },
+        lab:    { title: "과학실 금고 ③ 메모", order: 3, val: state.passwordDigits[2] },
+      }[safeKey];
+
+      document.getElementById("safe-modal-title").textContent = info.title;
+      document.getElementById("safe-modal-content").textContent = `${info.order}번째 숫자: ${info.val}`;
+      document.getElementById("safe-modal").classList.remove("hidden");
+      updateObjectivesUI();
+    }
+
+    function closeSafeModal() {
+      document.getElementById("safe-modal").classList.add("hidden");
+      state.phase = "playing";
+      if (state.safes.office && state.safes.nurse && state.safes.lab) {
+        setSubtitle("모든 비밀번호 숫자를 모았어! 이제 1층 지하실 철문으로 가자.", 4.5, 3);
+      }
+    }
+
+    function openKeypadModal() {
+      state.phase = "keypad";
+      state.keypadInput = "";
+      if (document.pointerLockElement) document.exitPointerLock();
+
+      document.getElementById("keypad-display").textContent = "_ _ _";
+      document.getElementById("keypad-msg").textContent = "";
+      document.getElementById("keypad-memos").innerHTML = `
+        <span>1번: ${state.safes.office ? state.passwordDigits[0] : "?"}</span>
+        <span>2번: ${state.safes.nurse  ? state.passwordDigits[1] : "?"}</span>
+        <span>3번: ${state.safes.lab    ? state.passwordDigits[2] : "?"}</span>
+      `;
+      document.getElementById("keypad-modal").classList.remove("hidden");
+    }
+
+    function handleKeypadPress(key) {
+      if (key === "C") {
+        state.keypadInput = "";
+        audio.playClick(600);
+      } else if (key === "OK") {
+        const expected = state.passwordDigits.join("");
+        if (state.keypadInput === expected) {
+          audio.playChime();
+          state.basementUnlocked = true;
+          // Open iron door mesh upward
+          basementDoorMesh.position.y = 4.6;
+          document.getElementById("keypad-modal").classList.add("hidden");
+          state.phase = "playing";
+          updateObjectivesUI();
+          setSubtitle("철문이 열렸다... 어두운 지하로 내려가 수민이를 찾자.", 4.2, 3);
+        } else {
+          audio.playBuzzError();
+          document.getElementById("keypad-msg").textContent = "비밀번호가 틀렸습니다.";
+          state.keypadInput = "";
+        }
+      } else if (state.keypadInput.length < 3) {
+        state.keypadInput += key;
+        audio.playKeyTone(key);
+        document.getElementById("keypad-msg").textContent = "";
+      }
+
+      const d = state.keypadInput.split("");
+      document.getElementById("keypad-display").textContent =
+        `${d[0] ?? "_"} ${d[1] ?? "_"} ${d[2] ?? "_"}`;
+    }
+
+    /* ---------------------------------------------------------------------- */
+    /* 12. INTERACTIONS (Lockers, Minigames, Safes, Basement, Sumin, Exit)    */
+    /* ---------------------------------------------------------------------- */
+    function checkNearestInteractable() {
+      const promptEl = document.getElementById("interact-prompt");
+      const textEl = document.getElementById("interact-text");
+      const cross = document.getElementById("crosshair");
+
+      if (state.hidingLocker) {
+        state.nearestInteract = state.hidingLocker;
+        textEl.textContent = "옷장에서 나오기";
+        promptEl.classList.remove("hidden");
+        cross.classList.add("active");
+        return;
+      }
+
+      let best = null;
+      let bestDist = 3.0;
+      for (const it of interactables) {
+        if (it.floor !== state.player.floor) continue;
+        // Skip finished minigames/safes/locked doors
+        if (it.type === "minigame" && state.hints[it.mgType]) continue;
+        if (it.type === "safe" && state.safes[it.safeKey]) continue;
+        if (it.type === "keypad" && state.basementUnlocked) continue;
+        if (it.type === "sumin" && state.suminFound) continue;
+        if (it.type === "exit" && !state.suminFound) continue;
+
+        const d = Math.hypot(state.player.x - it.x, state.player.z - it.z);
+        if (d < bestDist) {
+          bestDist = d;
+          best = it;
+        }
+      }
+
+      state.nearestInteract = best;
+      if (best) {
+        textEl.textContent = best.label;
+        promptEl.classList.remove("hidden");
+        cross.classList.add("active");
+      } else {
+        promptEl.classList.add("hidden");
+        cross.classList.remove("active");
+      }
+    }
+
+    function executeInteract() {
+      if (state.phase === "safe") { closeSafeModal(); return; }
+      if (state.phase !== "playing") return;
+
+      // Exit locker
+      if (state.hidingLocker) {
+        const ret = state.hidingReturnPos;
+        state.player.x = ret.x;
+        state.player.z = ret.z;
+        state.player.floor = ret.floor;
+        state.hidingLocker = null;
+        document.getElementById("locker-overlay").style.display = "none";
+        audio.playLocker();
+        return;
+      }
+
+      const it = state.nearestInteract;
+      if (!it) return;
+
+      if (it.type === "locker") {
+        // Enter locker & look out through vent slits!
+        state.hidingReturnPos = { x: state.player.x, z: state.player.z, floor: state.player.floor };
+        state.hidingLocker = it;
+        state.player.x = it.x;
+        state.player.z = it.z;
+        state.player.yaw = it.faceYaw + Math.PI; // Facing outward toward corridor
+        state.player.pitch = 0;
+        document.getElementById("locker-overlay").style.display = "block";
+        audio.playLocker();
+        if (state.flashlightOn) {
+          setSubtitle("옷장 안에서도 손전등(F)을 꺼야 안 들켜!", 2.5, 3);
+        } else {
+          setSubtitle("숨을 죽이고 문틈으로 귀신이 지나가는 걸 지켜보자...", 2.4, 1);
+        }
+      } else if (it.type === "minigame") {
+        minigame.start(it.mgType);
+      } else if (it.type === "safe") {
+        if (!state.hints[it.reqHint]) {
+          audio.playBuzzError();
+          setSubtitle("아직 이 금고에 대한 단서를 찾지 못했다.", 2.6, 2);
+          return;
+        }
+        openSafeModal(it.safeKey);
+      } else if (it.type === "keypad") {
+        if (!state.safes.office || !state.safes.nurse || !state.safes.lab) {
+          audio.playBuzzError();
+          setSubtitle("금고 3개의 비밀번호 메모를 먼저 모두 찾아야 해.", 2.8, 2);
+          return;
+        }
+        openKeypadModal();
+      } else if (it.type === "sumin") {
+        // Found unconscious Sumin -> Start tense Chase Escape!
+        state.suminFound = true;
+        state.chaseActive = true;
+        suminGroup.visible = false; // Carrying Sumin!
+        audio.playJumpscare();
+        // Set checkpoint right at start of chase!
+        state.checkpoint = {
+          x: state.player.x, y: state.player.y, z: state.player.z,
+          yaw: -Math.PI / 2, floor: F_B1
+        };
+        // Spawn ghost slightly behind/outside cell chasing furiously!
+        const gp = gridToWorld(1.8, 7.6);
+        state.ghost.x = gp.x; state.ghost.z = gp.z; state.ghost.floor = F_B1;
+        state.ghost.y = F_B1 * FLOOR_H;
+        state.ghost.state = "chase";
+        updateObjectivesUI();
+        setSubtitle("수민아...! 정신 차려! 귀신이 쫓아와! Shift로 1층 정문까지 달려!", 5.5, 5);
+      } else if (it.type === "exit") {
+        startEndingCinematic();
+      }
+    }
+
+    /* ---------------------------------------------------------------------- */
+    /* 13. MAIN LOOP: MOVEMENT, GHOST AI, AUTO-ZOOM & WARNING SUBTITLES       */
+    /* ---------------------------------------------------------------------- */
+    function updatePlayer(dt) {
+      if (state.hidingLocker) {
+        // Slight restricted peek through locker door slits
+        camera.position.set(state.player.x, state.player.y + EYE_H, state.player.z);
+        camera.rotation.order = "YXZ";
+        camera.rotation.y = state.player.yaw;
+        camera.rotation.x = state.player.pitch * 0.25;
+        return;
+      }
+
+      const forward = (state.keys["KeyW"] ? 1 : 0) - (state.keys["KeyS"] ? 1 : 0);
+      const right = (state.keys["KeyD"] ? 1 : 0) - (state.keys["KeyA"] ? 1 : 0);
+      const isMoving = forward !== 0 || right !== 0;
+      const isSprinting = isMoving && Boolean(state.keys["ShiftLeft"] || state.keys["ShiftRight"]);
+
+      if (isMoving) {
+        const speed = isSprinting ? SPRINT_SPEED : WALK_SPEED;
+        const len = Math.hypot(forward, right) || 1;
+        const nf = forward / len;
+        const nr = right / len;
+
+        const sinY = Math.sin(state.player.yaw);
+        const cosY = Math.cos(state.player.yaw);
+        // Forward direction in Three.js (-Z when yaw=0): (-sinY, -cosY)
+        const vx = (-sinY * nf + cosY * nr) * speed * dt;
+        const vz = (-cosY * nf - sinY * nr) * speed * dt;
+
+        // Axis-separated wall sliding collision
+        if (canStand(state.player.x + vx, state.player.z, state.player.floor)) {
+          state.player.x += vx;
+        }
+        if (canStand(state.player.x, state.player.z + vz, state.player.floor)) {
+          state.player.z += vz;
+        }
+
+        updatePlayerElevation();
+        state.player.bobPhase += dt * (isSprinting ? 14 : 8.5);
+      }
+
+      // Check automatic exit win if running right against front glass doors during chase
+      if (state.suminFound && state.player.floor === F_1F && state.player.z > 9.1 * TILE && Math.abs(state.player.x - 9.5 * TILE) < 3.4) {
+        startEndingCinematic();
+        return;
+      }
+
+      const bobY = isMoving ? Math.sin(state.player.bobPhase) * (isSprinting ? 0.08 : 0.04) : Math.sin(performance.now() * 0.002) * 0.012;
+      camera.position.set(state.player.x, state.player.y + EYE_H + bobY, state.player.z);
+      camera.rotation.order = "YXZ";
+      camera.rotation.y = state.player.yaw;
+      camera.rotation.x = state.player.pitch;
+
+      audio.updateVitals(dt, state.ghost.dangerLevel, isSprinting, isMoving);
+      return { isMoving, isSprinting };
+    }
+
+    function updateGhostAI(dt, moveInfo) {
+      const g = state.ghost;
+      const p = state.player;
+      const isSprinting = moveInfo ? moveInfo.isSprinting : false;
+
+      // Update animated noise ghost sprite every ~100ms
+      ghostFrameTick++;
+      if (ghostFrameTick % 4 === 0) {
+        TextureFactory.drawDistortedGhost(ghostMatObj.ctx, 256, 512, ghostFrameTick);
+        ghostMatObj.tex.needsUpdate = true;
+      }
+
+      // Pause ghost safely during minigames (never comes during minigames!)
+      if (state.phase === "minigame") return;
+
+      const horizDist = Math.hypot(p.x - g.x, p.z - g.z);
+      const vertDist = Math.abs(p.y - g.y);
+      g.distToPlayer = Math.hypot(horizDist, vertDist * 1.4);
+
+      // Danger intensity 0..1 drives heartbeat, breathing & red screen vignette!
+      const danger = Math.max(0, Math.min(1, 1 - (g.distToPlayer - 2.5) / 16.5));
+      g.dangerLevel = danger;
+
+      const vig = document.getElementById("danger-vignette");
+      vig.style.opacity = danger > 0.05 ? String(Math.min(0.95, danger * 1.15)) : "0";
+      if (danger > 0.45) vig.classList.add("pulsing");
+      else vig.classList.remove("pulsing");
+
+      // Chase mode emergency lights
+      if (state.chaseActive) {
+        chaseRedLight.position.set(p.x, p.y + 3.0, p.z);
+        chaseRedLight.intensity = 1.6 + Math.sin(performance.now() * 0.015) * 1.0;
+      } else {
+        chaseRedLight.intensity = 0;
+      }
+
+      // Determine hearing & sight alerts
+      const hearsSprint = !state.hidingLocker && isSprinting && g.distToPlayer < 26;
+      const seesLight = (!state.hidingLocker || state.flashlightOn) && state.flashlightOn && hasLineOfSight(g.x, g.z, g.floor, p.x, p.z, p.floor) && g.distToPlayer < 17;
+      const near = g.distToPlayer < 12.5;
+
+      // Smart warning subtitles (Exact requested user lines!)
+      if (!state.chaseActive) {
+        if (near) {
+          if (isSprinting && !state.hidingLocker) {
+            setSubtitle("귀신이 가까워. 뛰면 안 돼!", 1.8, 4);
+          } else if (state.flashlightOn) {
+            state.forcedLightOffWarning = true;
+            setSubtitle("귀신이 왔어. 손전등을 꺼야해.", 2.0, 4);
+          } else if (!state.hidingLocker) {
+            setSubtitle("귀신이 왔어 옷장에 숨어야해", 2.0, 3);
+          }
+          state.lastGhostWasNear = true;
+        } else if (state.lastGhostWasNear && g.distToPlayer > 15.5) {
+          state.lastGhostWasNear = false;
+          if (state.forcedLightOffWarning && !state.flashlightOn) {
+            state.forcedLightOffWarning = false;
+            setSubtitle("이제 손전등을 켜도 돼", 3.5, 3);
+          }
+        }
+      }
+
+      // Kill Rules (outside Chase!)
+      if (!state.chaseActive) {
+        if (state.hidingLocker) {
+          // Safe inside locker ONLY if flashlight is OFF!
+          if (state.flashlightOn && g.distToPlayer < 6.0 && hasLineOfSight(g.x, g.z, g.floor, p.x, p.z, p.floor)) {
+            triggerDeath("옷장 안에서 손전등을 켜서 들켰습니다!");
+            return;
+          }
+        } else {
+          // Running near ghost gets you caught!
+          if (isSprinting && g.distToPlayer < 7.2) {
+            triggerDeath("귀신이 가까이 있을 때 뛰다가 잡혔습니다! (W로 조용히 걸으세요)");
+            return;
+          }
+          // Physically touching ghost (or flashlight shining right at it very close)
+          if (g.distToPlayer < (state.flashlightOn ? 3.2 : 1.7)) {
+            triggerDeath("귀신에게 붙잡혔습니다! 근처에 오면 손전등을 끄고 옷장에 숨으세요.");
+            return;
+          }
+        }
+      } else {
+        // Chase Mode: Ghost catches player ONLY if it physically catches up! (Shift saves you!)
+        if (g.distToPlayer < 1.9) {
+          triggerDeath("추격에서 잡혔습니다! Shift를 눌러 정문까지 전력 질주하세요!");
+          return;
+        }
+      }
+
+      // Ghost Speed & Target Selection
+      let targetPos = null;
+      if (state.chaseActive) {
+        g.speed = 5.45; // Player sprint is 7.4 -> thrilling & fair escape!
+        targetPos = { f: p.floor, c: p.x / TILE - 0.5, r: p.z / TILE - 0.5 };
+      } else if (hearsSprint || seesLight) {
+        g.state = "investigate";
+        g.speed = hearsSprint ? 4.3 : 3.4;
+        g.alertTimer = 4.5;
+        targetPos = { f: p.floor, c: p.x / TILE - 0.5, r: p.z / TILE - 0.5 };
+      } else {
+        if (g.alertTimer > 0) g.alertTimer -= dt;
+        g.speed = 2.35;
+        if (!g.patrolTarget || Math.hypot(g.x - g.patrolTarget.x, g.z - g.patrolTarget.z) < 2.2) {
+          // Pick a patrol corridor point on 1F or 2F
+          const pf = Math.random() > 0.45 ? F_1F : F_2F;
+          const pc = 1.5 + Math.floor(Math.random() * 15);
+          const pr = 4 + Math.floor(Math.random() * 2);
+          const w = gridToWorld(pc, pr);
+          g.patrolTarget = { x: w.x, z: w.z, f: pf, c: pc, r: pr };
+        }
+        targetPos = g.patrolTarget;
+      }
+
+      // Repath periodically
+      g.repathTimer -= dt;
+      if (g.repathTimer <= 0 && targetPos) {
+        g.repathTimer = state.chaseActive ? 0.35 : 0.9;
+        const gc = Math.max(0, Math.min(GRID_COLS - 1, Math.floor(g.x / TILE)));
+        const gr = Math.max(0, Math.min(GRID_ROWS - 1, Math.floor(g.z / TILE)));
+        const tc = Math.max(0, Math.min(GRID_COLS - 1, Math.round(targetPos.c)));
+        const tr = Math.max(0, Math.min(GRID_ROWS - 1, Math.round(targetPos.r)));
+        g.path = findGhostPath(g.floor, gc, gr, targetPos.f, tc, tr);
+      }
+
+      // Move smoothly along waypoints
+      if (g.path && g.path.length > 0) {
+        const next = g.path[0];
+        const wp = gridToWorld(next.c, next.r);
+        const dx = wp.x - g.x;
+        const dz = wp.z - g.z;
+        const d = Math.hypot(dx, dz);
+        if (d < 0.7 || next.f !== g.floor) {
+          if (next.f !== g.floor) {
+            g.floor = next.f;
+            g.y = g.floor * FLOOR_H;
+            g.x = wp.x; g.z = wp.z;
+          }
+          g.path.shift();
+        } else {
+          g.x += (dx / d) * g.speed * dt;
+          g.z += (dz / d) * g.speed * dt;
+        }
+      }
+
+      // Update 3D billboard mesh position & always face camera
+      ghostGroup.position.set(g.x, g.y, g.z);
+      ghostGroup.lookAt(p.x, g.y + 1.4, p.z);
+
+      // AUTO-ZOOM when ghost enters player FOV! (Mouse stays free -> turn away to unlock zoom!)
+      let targetFov = 70;
+      if (!state.hidingLocker && g.floor === p.floor && g.distToPlayer < 21) {
+        const toGx = g.x - p.x;
+        const toGz = g.z - p.z;
+        const len = Math.hypot(toGx, toGz) || 1;
+        const camForwardX = -Math.sin(p.yaw);
+        const camForwardZ = -Math.cos(p.yaw);
+        const dot = (toGx / len) * camForwardX + (toGz / len) * camForwardZ;
+        if (dot > 0.72 && hasLineOfSight(p.x, p.z, p.floor, g.x, g.z, g.floor)) {
+          targetFov = 34; // Dramatic VHS camcorder zoom-in onto ghost!
+        }
+      }
+      state.player.currentFov += (targetFov - state.player.currentFov) * Math.min(1, dt * 6.5);
+      if (Math.abs(camera.fov - state.player.currentFov) > 0.05) {
+        camera.fov = state.player.currentFov;
+        camera.updateProjectionMatrix();
+      }
+    }
+
+    function updateFlickeringLights(now) {
+      flickeringLights.forEach(fl => {
+        const wave = Math.sin(now * 0.008 + fl.phase) * Math.sin(now * 0.031 + fl.phase);
+        const dim = wave > 0.72 ? 0.15 : 1.0;
+        fl.light.intensity = fl.baseInt * dim;
+      });
+    }
+
+    function updateTimestamp() {
+      const now = new Date();
+      const s = `${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")}:${String(now.getSeconds()).padStart(2, "0")}`;
+      document.getElementById("hud-timestamp").textContent = s;
+    }
+
+    let lastLoopTime = 0;
+    function gameLoop(now) {
+      requestAnimationFrame(gameLoop);
+      const dt = Math.min(0.05, (now - lastLoopTime) / 1000 || 0.016);
+      lastLoopTime = now;
+
+      // Keep VHS webcam feed & MediaPipe alive in playing & minigame modes
+      webcam.update(now);
+      updateFlickeringLights(now);
+
+      if (state.phase === "playing") {
+        state.elapsedTime += dt;
+        const moveInfo = updatePlayer(dt);
+        updateGhostAI(dt, moveInfo);
+        checkNearestInteractable();
+        renderMinimap();
+      } else if (state.phase === "minigame") {
+        minigame.updateAndRender();
+      }
+
+      updateSubtitleTick(dt);
+      renderer.render(scene, camera);
+    }
+
+    /* ---------------------------------------------------------------------- */
+    /* 14. EVENT LISTENERS & RESET                                            */
+    /* ---------------------------------------------------------------------- */
+    function resetEntireGame() {
+      randomizePassword();
+      state.elapsedTime = 0;
+      state.deaths = 0;
+      state.flashlightOn = true;
+      flashlight.intensity = 2.35;
+      state.hidingLocker = null;
+      state.basementUnlocked = false;
+      state.suminFound = false;
+      state.chaseActive = false;
+      state.hints = { window: false, art: false, mirror: false };
+      state.safes = { office: false, nurse: false, lab: false };
+      state.forcedLightOffWarning = false;
+      state.lastGhostWasNear = false;
+
+      basementDoorMesh.position.y = 1.55;
+      suminGroup.visible = true;
+
+      state.player = {
+        x: 9.5 * TILE, y: 0, z: 8.6 * TILE,
+        yaw: 0, pitch: 0, floor: F_1F, bobPhase: 0, currentFov: 70
+      };
+      state.checkpoint = { x: 9.5 * TILE, y: 0, z: 8.6 * TILE, yaw: 0, floor: F_1F };
+
+      // Ghost starts on 2F so opening 1F exploration lets player orient themselves!
+      const gp = gridToWorld(14.5, 4.5);
+      state.ghost.x = gp.x; state.ghost.z = gp.z; state.ghost.floor = F_2F;
+      state.ghost.y = F_2F * FLOOR_H;
+      state.ghost.path = [];
+      state.ghost.dangerLevel = 0;
+
+      document.getElementById("ending-overlay").classList.add("hidden");
+      document.getElementById("ending-text-layer").style.backgroundColor = "rgba(0,0,0,0)";
+      document.getElementById("ending-caption").style.opacity = "0";
+      document.getElementById("ending-summary").style.opacity = "0";
+      document.getElementById("locker-overlay").style.display = "none";
+      document.getElementById("hud-flashlight-badge").textContent = "LIGHT: ON";
+
+      updateObjectivesUI();
+      document.getElementById("hud-left").classList.remove("hidden");
+      document.getElementById("hud-right").classList.remove("hidden");
+      document.getElementById("hud-bottom").classList.remove("hidden");
+      document.getElementById("crosshair").classList.remove("hidden");
+
+      state.phase = "playing";
+      setSubtitle("수민이가 폐교에 갔다 온다더니 연락이 끊겼다... 1층과 2층에서 단서 3개를 찾아보자.", 5.2, 2);
+    }
+
+    function bindEvents() {
+      // Keyboard controls
+      window.addEventListener("keydown", (e) => {
+        state.keys[e.code] = true;
+
+        if (e.code === "KeyF" && (state.phase === "playing" || state.phase === "safe")) {
+          state.flashlightOn = !state.flashlightOn;
+          flashlight.intensity = state.flashlightOn ? 2.35 : 0;
+          audio.playClick(state.flashlightOn ? 1150 : 720);
+          document.getElementById("hud-flashlight-badge").textContent = state.flashlightOn ? "LIGHT: ON" : "LIGHT: OFF";
+        }
+        if (e.code === "KeyE") {
+          executeInteract();
+        }
+        if (e.code === "Escape") {
+          if (state.phase === "minigame") minigame.close();
+          if (state.phase === "keypad") {
+            document.getElementById("keypad-modal").classList.add("hidden");
+            state.phase = "playing";
+          }
+          if (state.phase === "safe") closeSafeModal();
+        }
+      });
+
+      window.addEventListener("keyup", (e) => {
+        state.keys[e.code] = false;
+      });
+
+      // Mouse look: Supports BOTH Pointer Lock AND fallback drag-look seamlessly!
+      const gameCanvas = renderer.domElement;
+      gameCanvas.addEventListener("click", () => {
+        if (state.phase !== "playing") return;
+        audio.resume();
+        if (!document.pointerLockElement && gameCanvas.requestPointerLock) {
+          try {
+            const p = gameCanvas.requestPointerLock();
+            if (p && p.catch) p.catch(() => {});
+          } catch (_) {}
+        }
+      });
+
+      document.addEventListener("pointerlockchange", () => {
+        state.pointerLocked = document.pointerLockElement === gameCanvas;
+        const hint = document.getElementById("lock-hint");
+        if (state.phase === "playing" && !state.pointerLocked) {
+          hint.classList.remove("hidden");
+        } else {
+          hint.classList.add("hidden");
+        }
+      });
+
+      window.addEventListener("mousedown", (e) => {
+        if (state.phase === "playing" && !state.pointerLocked && e.target === gameCanvas) {
+          state.draggingLook = true;
+          state.lastMouseX = e.clientX;
+          state.lastMouseY = e.clientY;
+        }
+      });
+      window.addEventListener("mouseup", () => { state.draggingLook = false; });
+
+      window.addEventListener("mousemove", (e) => {
+        if (state.phase !== "playing") return;
+        const sens = 0.0023;
+        if (state.pointerLocked) {
+          state.player.yaw -= e.movementX * sens;
+          state.player.pitch = Math.max(-1.05, Math.min(1.05, state.player.pitch - e.movementY * sens));
+        } else if (state.draggingLook) {
+          const dx = e.clientX - state.lastMouseX;
+          const dy = e.clientY - state.lastMouseY;
+          state.lastMouseX = e.clientX;
+          state.lastMouseY = e.clientY;
+          state.player.yaw -= dx * sens * 1.6;
+          state.player.pitch = Math.max(-1.05, Math.min(1.05, state.player.pitch - dy * sens * 1.6));
+        }
+      });
+
+      // Buttons
+      document.getElementById("btn-connect-cam").addEventListener("click", () => webcam.connect());
+      document.getElementById("btn-retry-cam").addEventListener("click", () => webcam.connect());
+
+      document.getElementById("btn-start-game").addEventListener("click", async () => {
+        audio.init();
+        audio.resume();
+        if (!webcam.connected) {
+          await webcam.connect();
+        }
+        document.getElementById("start-screen").classList.add("hidden");
+        resetEntireGame();
+      });
+
+      document.getElementById("btn-exit-mg").addEventListener("click", () => minigame.close());
+      document.getElementById("btn-close-safe").addEventListener("click", () => closeSafeModal());
+      document.getElementById("btn-close-keypad").addEventListener("click", () => {
+        document.getElementById("keypad-modal").classList.add("hidden");
+        state.phase = "playing";
+      });
+
+      document.querySelectorAll("[data-key]").forEach(btn => {
+        btn.addEventListener("click", () => handleKeypadPress(btn.dataset.key));
+      });
+
+      document.getElementById("btn-respawn").addEventListener("click", () => respawnAtCheckpoint());
+      document.getElementById("btn-play-again").addEventListener("click", () => resetEntireGame());
+    }
+
+    /* ---------------------------------------------------------------------- */
+    /* 15. INITIALIZE ON WINDOW LOAD                                          */
+    /* ---------------------------------------------------------------------- */
+    window.onload = function () {
+      try {
+        randomizePassword();
+        initThree();
+        bindEvents();
+        setInterval(updateTimestamp, 1000);
+        updateTimestamp();
+        lastLoopTime = performance.now();
+        requestAnimationFrame(gameLoop);
+      } catch (err) {
+        console.error("Game boot error:", err);
+      }
+    };
+  </script>
+</body>
+</html>
