@@ -1,0 +1,1369 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>3D 복셀 로봇 칼싸움 게임</title>
+  <!-- Tailwind CSS (화면 꾸미기용) -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Three.js (3D 게임 만들기용) -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <!-- MediaPipe (손가락 추적용 - 요청하신 버전 그대로 사용) -->
+  <script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils@0.3.1675466862/camera_utils.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands@0.4.1675469240/hands.js"></script>
+  <style>
+    body {
+      margin: 0;
+      overflow: hidden;
+      background-color: #1c1917;
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      user-select: none;
+    }
+    #gameContainer canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
+  </style>
+</head>
+<body class="text-white w-screen h-screen relative overflow-hidden">
+
+  <!-- 3D 게임이 그려지는 공간 -->
+  <div id="gameContainer" class="absolute inset-0 w-full h-full"></div>
+
+  <!-- 상단 상태 표시줄 (HUD) -->
+  <div class="absolute top-3 left-3 right-3 flex flex-wrap justify-between items-start gap-2 pointer-events-none z-20">
+    <div class="bg-stone-900/80 border border-stone-700 px-3 py-2 rounded-xl backdrop-blur-sm text-xs sm:text-sm space-y-1 shadow-lg">
+      <div class="flex items-center gap-3">
+        <span>장소: <strong id="zoneText" class="text-amber-400">정비실</strong></span>
+        <span>체력: <strong id="hpText" class="text-emerald-400">2 / 2</strong></span>
+      </div>
+      <div class="flex items-center gap-3">
+        <span>점수: <strong id="scoreText" class="text-yellow-300">0</strong></span>
+        <span>처치: <strong id="hudKillText" class="text-rose-400">0</strong></span>
+        <span>동작: <strong id="swingStatus" class="text-sky-300">대기</strong></span>
+      </div>
+    </div>
+
+    <div class="flex gap-2 pointer-events-auto">
+      <button id="returnHubBtn" class="hidden bg-amber-600 hover:bg-amber-500 active:scale-95 text-white font-bold px-3 py-2 rounded-xl text-xs sm:text-sm shadow-lg border border-amber-400/50 transition">
+        정비실로
+      </button>
+    </div>
+  </div>
+
+  <!-- 상호작용 안내 메시지 (화면 하단 중앙) -->
+  <div id="promptBox" class="hidden absolute bottom-20 left-1/2 -translate-x-1/2 bg-stone-900/90 border-2 border-amber-400 text-amber-300 font-bold px-5 py-2.5 rounded-2xl shadow-xl text-sm sm:text-base z-25 pointer-events-none animate-bounce">
+    [E] 또는 ✌️ 두 손가락으로 상호작용
+  </div>
+
+  <!-- 엘리베이터 이동 페이드 효과 -->
+  <div id="elevatorFade" class="pointer-events-none opacity-0 transition-opacity duration-500 absolute inset-0 bg-black flex items-center justify-center z-40">
+    <p class="text-amber-300 font-extrabold text-xl sm:text-2xl tracking-widest">엘리베이터 이동 중...</p>
+  </div>
+
+  <!-- 조작법 간단 안내 (왼쪽 아래) -->
+  <div class="hidden sm:block absolute bottom-3 left-3 bg-stone-900/80 border border-stone-700 px-3 py-2 rounded-xl text-xs text-stone-300 z-20 pointer-events-none">
+    <p>이동: 방향키 / WASD (또는 왼손 손가락)</p>
+    <p>공격: <strong>마우스 좌클릭 / 화면 터치</strong> 또는 <strong>오른손 검지 접기</strong></p>
+    <p>화면 전환: <strong>마우스 이동</strong> / 오른손 (180° 회전)</p>
+    <p>상호작용: <strong>E</strong> 키 / ✌️ 두 손가락 (스탯창: 검지 굽혀 선택)</p>
+  </div>
+
+  <!-- 구석 웹캠 화면 (좌우반전, 640x480 비율) -->
+  <div id="webcamBox" class="hidden absolute bottom-3 right-3 w-44 sm:w-56 aspect-[4/3] rounded-xl overflow-hidden border-2 border-amber-400 bg-black shadow-2xl z-25">
+    <video id="video" class="hidden" playsinline></video>
+    <canvas id="handCanvas" width="640" height="480" class="w-full h-full object-cover"></canvas>
+    <div id="gestureBadge" class="hidden absolute top-1.5 left-1.5 bg-amber-500 text-stone-950 font-extrabold text-[10px] px-2 py-0.5 rounded-full shadow">
+      ✌️ E / ESC
+    </div>
+    <div id="cameraError" class="hidden absolute inset-0 bg-stone-950/95 p-2 flex items-center justify-center text-center text-[11px] font-bold text-rose-400 leading-snug">
+      카메라를 켤 수 없어요. 주소창의 자물쇠에서 카메라를 허용해 주세요
+    </div>
+  </div>
+
+  <!-- 첫 화면: 조작 방식 선택 -->
+  <div id="startOverlay" class="absolute inset-0 bg-stone-950/85 backdrop-blur-sm flex items-center justify-center p-4 z-50">
+    <div class="bg-stone-900 border-4 border-amber-500 rounded-3xl p-6 sm:p-8 max-w-md w-full text-center shadow-2xl">
+      <h1 class="text-2xl sm:text-3xl font-extrabold text-amber-400 mb-2">⚔️ 복셀 로봇 칼싸움</h1>
+      <p class="text-stone-300 text-sm mb-6">
+        정비실에서 출발해 스탯을 강화하고,<br/>엘리베이터를 타고 고대 유적으로 출격하세요!
+      </p>
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <button id="btnKeyboardMode" class="bg-sky-600 hover:bg-sky-500 active:scale-95 text-white font-extrabold py-4 px-4 rounded-2xl border-2 border-sky-400 shadow-lg transition text-base">
+          ⌨️ 키보드로 하기
+        </button>
+        <button id="btnHandMode" class="bg-amber-600 hover:bg-amber-500 active:scale-95 text-white font-extrabold py-4 px-4 rounded-2xl border-2 border-amber-400 shadow-lg transition text-base">
+          ✋ 손가락으로 하기
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 스탯 업그레이드 창 (팔 하나 달린 로봇에게 E키를 눌렀을 때 표시) -->
+  <div id="statOverlay" class="hidden absolute inset-0 bg-stone-950/80 flex items-center justify-center p-4 z-35">
+    <div class="bg-stone-900 border-4 border-amber-500 rounded-2xl p-6 w-full max-w-md shadow-2xl text-center">
+      <h3 class="text-2xl font-extrabold text-amber-400 mb-1">🔧 정비 로봇 스탯 강화</h3>
+      <p class="text-stone-300 text-sm mb-2">
+        처치한 로봇: <span id="killCountText" class="text-white font-bold">0</span>마리 (5마리마다 스탯 +1)
+      </p>
+      <p class="text-yellow-300 font-extrabold text-lg mb-5">
+        남은 스탯 포인트: <span id="statPointsText">0</span> / 총 스탯: <span id="statTotalText">0</span> / 30
+      </p>
+
+      <div class="space-y-3 text-left mb-6">
+        <div class="flex items-center justify-between bg-stone-800 px-4 py-3 rounded-xl border border-stone-700">
+          <div>
+            <p class="font-bold text-rose-400">💪 힘 (공격력 증가)</p>
+            <p class="text-xs text-stone-400">현재 단계: <span id="strLvText">0</span> / 10</p>
+          </div>
+          <button data-stat="str" class="stat-up-btn bg-rose-600 hover:bg-rose-500 disabled:bg-stone-700 disabled:text-stone-500 text-white font-bold px-4 py-2 rounded-xl text-sm transition">
+            +1 강화
+          </button>
+        </div>
+
+        <div class="flex items-center justify-between bg-stone-800 px-4 py-3 rounded-xl border border-stone-700">
+          <div>
+            <p class="font-bold text-sky-400">⚡ 속도 (이동속도 증가)</p>
+            <p class="text-xs text-stone-400">현재 단계: <span id="spdLvText">0</span> / 10</p>
+          </div>
+          <button data-stat="spd" class="stat-up-btn bg-sky-600 hover:bg-sky-500 disabled:bg-stone-700 disabled:text-stone-500 text-white font-bold px-4 py-2 rounded-xl text-sm transition">
+            +1 강화
+          </button>
+        </div>
+
+        <div class="flex items-center justify-between bg-stone-800 px-4 py-3 rounded-xl border border-stone-700">
+          <div>
+            <p class="font-bold text-emerald-400">🛡️ 방어 (최대 체력 증가)</p>
+            <p class="text-xs text-stone-400">현재 단계: <span id="defLvText">0</span> / 10</p>
+          </div>
+          <button data-stat="def" class="stat-up-btn bg-emerald-600 hover:bg-emerald-500 disabled:bg-stone-700 disabled:text-stone-500 text-white font-bold px-4 py-2 rounded-xl text-sm transition">
+            +1 강화
+          </button>
+        </div>
+      </div>
+
+      <button id="closeStatBtn" class="w-full bg-stone-700 hover:bg-stone-600 text-white font-bold py-3 rounded-xl border border-stone-500 transition">
+        닫기 (ESC / ✌️)
+      </button>
+    </div>
+  </div>
+
+  <!-- 게임 오버 창 -->
+  <div id="gameOverOverlay" class="hidden absolute inset-0 bg-stone-950/85 flex items-center justify-center p-4 z-40">
+    <div class="bg-stone-900 border-4 border-rose-500 rounded-2xl p-6 max-w-sm w-full text-center shadow-2xl">
+      <h2 class="text-3xl font-extrabold text-rose-500 mb-2">💥 파괴됨!</h2>
+      <p class="text-stone-300 text-sm mb-5">최종 점수: <strong id="finalScoreText" class="text-yellow-300">0</strong></p>
+      <button id="restartBtn" class="w-full bg-amber-600 hover:bg-amber-500 text-white font-extrabold py-3 rounded-xl border border-amber-400 transition">
+        정비실에서 다시 시작
+      </button>
+    </div>
+  </div>
+
+  <!-- 손가락 모드 스탯창 가상 마우스 포인터 -->
+  <div id="handPointer" class="hidden fixed w-7 h-7 -ml-3.5 -mt-3.5 rounded-full bg-yellow-400/90 border-4 border-white shadow-[0_0_16px_rgba(250,204,21,0.95)] pointer-events-none z-[100] transition-transform duration-75"></div>
+
+  <script>
+    // =========================================================
+    // 1. HTML 요소 가져오기
+    // =========================================================
+    const gameContainer = document.getElementById('gameContainer');
+    const zoneText = document.getElementById('zoneText');
+    const hpText = document.getElementById('hpText');
+    const scoreText = document.getElementById('scoreText');
+    const hudKillText = document.getElementById('hudKillText');
+    const swingStatus = document.getElementById('swingStatus');
+    const returnHubBtn = document.getElementById('returnHubBtn');
+    const promptBox = document.getElementById('promptBox');
+    const elevatorFade = document.getElementById('elevatorFade');
+    const webcamBox = document.getElementById('webcamBox');
+    const videoEl = document.getElementById('video');
+    const handCanvas = document.getElementById('handCanvas');
+    const handCtx = handCanvas.getContext('2d');
+    const gestureBadge = document.getElementById('gestureBadge');
+    const cameraError = document.getElementById('cameraError');
+    const startOverlay = document.getElementById('startOverlay');
+    const statOverlay = document.getElementById('statOverlay');
+    const gameOverOverlay = document.getElementById('gameOverOverlay');
+    const handPointer = document.getElementById('handPointer');
+
+    const killCountText = document.getElementById('killCountText');
+    const statPointsText = document.getElementById('statPointsText');
+    const statTotalText = document.getElementById('statTotalText');
+    const strLvText = document.getElementById('strLvText');
+    const spdLvText = document.getElementById('spdLvText');
+    const defLvText = document.getElementById('defLvText');
+    const finalScoreText = document.getElementById('finalScoreText');
+
+    // =========================================================
+    // 2. 게임 상태 변수
+    // =========================================================
+    let gameStarted = false;
+    let isGameOver = false;
+    let isStatOpen = false;
+    let controlMode = 'keyboard'; // 'keyboard' 또는 'hand'
+    let currentZone = 'hub'; // 'hub' (정비실) 또는 'ruins' (고대 유적)
+    let isTransitioning = false; // 엘리베이터 이동 중 여부
+    let elevatorExitTimer = 0; // 엘리베이터에서 걸어 나오는 시간
+
+    let score = 0;
+    let kills = 0;
+    let statPoints = 0;
+    const stats = { str: 0, spd: 0, def: 0 };
+    let playerHp = 2;
+    let playerMaxHp = 2;
+
+    // 카메라 180도 회전 변수
+    const MAX_YAW = Math.PI / 2; // 좌우 최대 90도씩 = 총 180도
+    let camYaw = 0;
+    let camPitch = 0.55;
+    let lastMouseX = null;
+    let lastMouseY = null;
+
+    // 공격 모션 변수
+    let swingCooldown = 0;
+    const swingDuration = 18;
+    let currentAttackType = 'horizontal';
+
+    // 키보드 입력 저장
+    const keys = {};
+
+    // 손가락 추적 변수
+    let handTrackingStarted = false;
+    let useHandControl = false;
+    let normX = 0.5;
+    let normY = 0.5;
+    let prevNormX = 0.5;
+    let prevNormY = 0.5;
+    let useLookHand = false;
+    let prevLookX = 0.5;
+    let prevLookY = 0.5;
+    let wasTwoFingers = false;
+    let wasFingerBent = false;
+    let wasLookFingerBent = false;
+    let interactCooldown = 0;
+    let pointerClickCooldown = 0;
+
+    // 3D 객체 배열
+    const enemies = [];
+    const particles = [];
+    let spawnTimer = 60;
+
+    // =========================================================
+    // 3. Three.js 3D 씬, 카메라, 조명 설정
+    // =========================================================
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x1c1917);
+    scene.fog = new THREE.Fog(0x1c1917, 25, 110);
+
+    const camera = new THREE.PerspectiveCamera(65, window.innerWidth / window.innerHeight, 0.1, 450);
+    const renderer = new THREE.WebGLRenderer({ antialias: true });
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    gameContainer.appendChild(renderer.domElement);
+
+    // 입체감을 주는 반구형 조명 + 태양광
+    const hemiLight = new THREE.HemisphereLight(0xfef3c7, 0x44403c, 0.9);
+    scene.add(hemiLight);
+
+    const dirLight = new THREE.DirectionalLight(0xfffbeb, 1.0);
+    dirLight.position.set(35, 60, 25);
+    dirLight.castShadow = true;
+    dirLight.shadow.mapSize.width = 1024;
+    dirLight.shadow.mapSize.height = 1024;
+    dirLight.shadow.camera.near = 5;
+    dirLight.shadow.camera.far = 180;
+    dirLight.shadow.camera.left = -80;
+    dirLight.shadow.camera.right = 80;
+    dirLight.shadow.camera.top = 80;
+    dirLight.shadow.camera.bottom = -80;
+    scene.add(dirLight);
+
+    // =========================================================
+    // 4. 고퀄리티 복셀 로봇 만들기 함수
+    // =========================================================
+    function createVoxelRobot(bodyColor, glowColor, isPlayer) {
+      const group = new THREE.Group();
+      const dir = isPlayer ? -1 : 1;
+
+      const armorMat = new THREE.MeshStandardMaterial({
+        color: bodyColor,
+        roughness: 0.35,
+        metalness: 0.55
+      });
+      const darkMat = new THREE.MeshStandardMaterial({
+        color: 0x1e293b,
+        roughness: 0.5,
+        metalness: 0.7
+      });
+      const glowMat = new THREE.MeshBasicMaterial({ color: glowColor });
+
+      // 몸통 & 가슴 코어
+      const torso = new THREE.Mesh(new THREE.BoxGeometry(1.15, 1.35, 0.72), armorMat);
+      torso.position.y = 1.9;
+      torso.castShadow = true;
+      group.add(torso);
+
+      const core = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.42, 0.12), glowMat);
+      core.position.set(0, 2.0, dir * 0.36);
+      group.add(core);
+
+      // 머리 & 바이저
+      const head = new THREE.Mesh(new THREE.BoxGeometry(0.75, 0.72, 0.72), armorMat);
+      head.position.y = 2.98;
+      head.castShadow = true;
+      group.add(head);
+
+      const visor = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.18, 0.12), glowMat);
+      visor.position.set(0, 3.0, dir * 0.34);
+      group.add(visor);
+
+      // 어깨 갑옷 & 팔
+      const leftShoulder = new THREE.Mesh(new THREE.BoxGeometry(0.48, 0.42, 0.52), darkMat);
+      leftShoulder.position.set(-0.82, 2.38, 0);
+      group.add(leftShoulder);
+
+      const rightShoulder = new THREE.Mesh(new THREE.BoxGeometry(0.48, 0.42, 0.52), darkMat);
+      rightShoulder.position.set(0.82, 2.38, 0);
+      group.add(rightShoulder);
+
+      const leftArm = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.98, 0.32), armorMat);
+      leftArm.position.set(-0.82, 1.82, 0);
+      leftArm.castShadow = true;
+      group.add(leftArm);
+
+      // 다리
+      const leftLeg = new THREE.Mesh(new THREE.BoxGeometry(0.4, 1.15, 0.44), darkMat);
+      leftLeg.position.set(-0.34, 0.62, 0);
+      leftLeg.castShadow = true;
+      group.add(leftLeg);
+
+      const rightLeg = new THREE.Mesh(new THREE.BoxGeometry(0.4, 1.15, 0.44), darkMat);
+      rightLeg.position.set(0.34, 0.62, 0);
+      rightLeg.castShadow = true;
+      group.add(rightLeg);
+
+      // 검 피벗 (손잡이 + 이중 발광 에너지 블레이드)
+      const swordPivot = new THREE.Group();
+      swordPivot.position.set(1.0, 1.85, 0);
+      group.add(swordPivot);
+
+      const handle = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.16, 0.72), darkMat);
+      handle.position.set(0, 0, dir * 0.32);
+      swordPivot.add(handle);
+
+      const guard = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.14, 0.14), darkMat);
+      guard.position.set(0, 0, dir * 0.66);
+      swordPivot.add(guard);
+
+      const bladeOuter = new THREE.Mesh(
+        new THREE.BoxGeometry(0.24, 0.14, 2.7),
+        new THREE.MeshBasicMaterial({ color: glowColor, transparent: true, opacity: 0.8 })
+      );
+      bladeOuter.position.set(0, 0, dir * 1.98);
+      swordPivot.add(bladeOuter);
+
+      const bladeInner = new THREE.Mesh(
+        new THREE.BoxGeometry(0.11, 0.08, 2.65),
+        new THREE.MeshBasicMaterial({ color: 0xffffff })
+      );
+      bladeInner.position.set(0, 0, dir * 1.98);
+      swordPivot.add(bladeInner);
+
+      // 발밑 에너지 링
+      const footRing = new THREE.Mesh(
+        new THREE.RingGeometry(1.1, 1.35, 28),
+        new THREE.MeshBasicMaterial({ color: glowColor, side: THREE.DoubleSide, transparent: true, opacity: 0.55 })
+      );
+      footRing.rotation.x = -Math.PI / 2;
+      footRing.position.y = 0.05;
+      group.add(footRing);
+
+      // 베기 이펙트 (슬래시 아크)
+      const slashArc = new THREE.Mesh(
+        new THREE.RingGeometry(1.6, 2.9, 18, 1, 0, Math.PI * 0.8),
+        new THREE.MeshBasicMaterial({ color: glowColor, side: THREE.DoubleSide, transparent: true, opacity: 0 })
+      );
+      slashArc.position.set(0, 1.85, dir * 1.2);
+      slashArc.rotation.x = Math.PI / 2;
+      group.add(slashArc);
+
+      // 적 체력바 (적 로봇 전용)
+      let hpBarFill = null;
+      if (!isPlayer) {
+        const hpBg = new THREE.Mesh(
+          new THREE.PlaneGeometry(2.1, 0.24),
+          new THREE.MeshBasicMaterial({ color: 0x0f172a, side: THREE.DoubleSide })
+        );
+        hpBg.position.set(0, 3.85, 0);
+        group.add(hpBg);
+
+        hpBarFill = new THREE.Mesh(
+          new THREE.PlaneGeometry(1.96, 0.14),
+          new THREE.MeshBasicMaterial({ color: 0xef4444, side: THREE.DoubleSide })
+        );
+        hpBarFill.position.set(0, 3.85, 0.02);
+        group.add(hpBarFill);
+      }
+
+      // 앞뒤양옆 이동 모션과 적 공격 준비 모션을 위해 팔다리, 몸통, 칼날 등도 함께 반환
+      return {
+        group,
+        torso,
+        core,
+        head,
+        visor,
+        leftArm,
+        leftLeg,
+        rightLeg,
+        swordPivot,
+        slashArc,
+        bladeOuter,
+        footRing,
+        hpBarFill
+      };
+    }
+
+    // 플레이어 로봇 생성
+    const player = createVoxelRobot(0x2563eb, 0x38bdf8, true);
+    player.group.position.set(0, 0, 12);
+    scene.add(player.group);
+
+    // =========================================================
+    // 5. 정비실(사무실) 52 x 52 만들기
+    // =========================================================
+    const hubGroup = new THREE.Group();
+    scene.add(hubGroup);
+
+    const hubFloor = new THREE.Mesh(
+      new THREE.PlaneGeometry(52, 52),
+      new THREE.MeshStandardMaterial({ color: 0x292524, roughness: 0.7, metalness: 0.2 })
+    );
+    hubFloor.rotation.x = -Math.PI / 2;
+    hubFloor.receiveShadow = true;
+    hubGroup.add(hubFloor);
+
+    // 정비실 벽면
+    const wallMat = new THREE.MeshStandardMaterial({ color: 0x44403c, roughness: 0.8 });
+    const backWall = new THREE.Mesh(new THREE.BoxGeometry(52, 12, 1), wallMat);
+    backWall.position.set(0, 6, -26);
+    hubGroup.add(backWall);
+
+    const leftWall = new THREE.Mesh(new THREE.BoxGeometry(1, 12, 52), wallMat);
+    leftWall.position.set(-26, 6, 0);
+    hubGroup.add(leftWall);
+
+    const rightWall = new THREE.Mesh(new THREE.BoxGeometry(1, 12, 52), wallMat);
+    rightWall.position.set(26, 6, 0);
+    hubGroup.add(rightWall);
+
+    // 아이언맨 덤-이 스타일의 팔 하나 달린 정비 로봇 (스탯 NPC)
+    const npcGroup = new THREE.Group();
+    npcGroup.position.set(-10, 0, -4);
+    hubGroup.add(npcGroup);
+
+    const npcBase = new THREE.Mesh(
+      new THREE.CylinderGeometry(1.4, 1.6, 0.7, 16),
+      new THREE.MeshStandardMaterial({ color: 0xf59e0b, metalness: 0.5, roughness: 0.4 })
+    );
+    npcBase.position.y = 0.35;
+    npcBase.castShadow = true;
+    npcGroup.add(npcBase);
+
+    const armGroup = new THREE.Group();
+    armGroup.position.y = 0.7;
+    npcGroup.add(armGroup);
+
+    const armLower = new THREE.Mesh(
+      new THREE.BoxGeometry(0.4, 2.2, 0.4),
+      new THREE.MeshStandardMaterial({ color: 0x57534e, metalness: 0.7, roughness: 0.3 })
+    );
+    armLower.position.set(0, 1.1, 0);
+    armLower.rotation.z = -0.2;
+    armGroup.add(armLower);
+
+    const armJoint = new THREE.Mesh(
+      new THREE.SphereGeometry(0.45, 16, 16),
+      new THREE.MeshStandardMaterial({ color: 0xf59e0b, metalness: 0.6 })
+    );
+    armJoint.position.set(0.25, 2.1, 0);
+    armGroup.add(armJoint);
+
+    const armUpper = new THREE.Mesh(
+      new THREE.BoxGeometry(0.32, 1.9, 0.32),
+      new THREE.MeshStandardMaterial({ color: 0xd6d3d1, metalness: 0.8, roughness: 0.25 })
+    );
+    armUpper.position.set(0.95, 2.55, 0);
+    armUpper.rotation.z = -1.0;
+    armGroup.add(armUpper);
+
+    const clawGlow = new THREE.Mesh(
+      new THREE.BoxGeometry(0.55, 0.55, 0.55),
+      new THREE.MeshBasicMaterial({ color: 0x38bdf8 })
+    );
+    clawGlow.position.set(1.75, 3.0, 0);
+    armGroup.add(clawGlow);
+
+    // 정비 로봇 위 홀로그램 화면
+    const holoScreen = new THREE.Mesh(
+      new THREE.PlaneGeometry(2.6, 1.4),
+      new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.6, side: THREE.DoubleSide })
+    );
+    holoScreen.position.set(0, 4.0, 0);
+    npcGroup.add(holoScreen);
+
+    // 정비실 엘리베이터 (고대 유적으로 이동하는 게이트)
+    const hubElevator = new THREE.Group();
+    hubElevator.position.set(10, 0, -23.5);
+    hubGroup.add(hubElevator);
+
+    const elevFrame = new THREE.Mesh(
+      new THREE.BoxGeometry(7, 8.5, 3.5),
+      new THREE.MeshStandardMaterial({ color: 0x334155, metalness: 0.6, roughness: 0.4 })
+    );
+    elevFrame.position.y = 4.25;
+    hubElevator.add(elevFrame);
+
+    const elevDoorLeft = new THREE.Mesh(
+      new THREE.BoxGeometry(2.6, 6.8, 0.4),
+      new THREE.MeshStandardMaterial({ color: 0x94a3b8, metalness: 0.8, roughness: 0.2 })
+    );
+    elevDoorLeft.position.set(-1.35, 3.4, 1.8);
+    hubElevator.add(elevDoorLeft);
+
+    const elevDoorRight = new THREE.Mesh(
+      new THREE.BoxGeometry(2.6, 6.8, 0.4),
+      new THREE.MeshStandardMaterial({ color: 0x94a3b8, metalness: 0.8, roughness: 0.2 })
+    );
+    elevDoorRight.position.set(1.35, 3.4, 1.8);
+    hubElevator.add(elevDoorRight);
+
+    const elevSign = new THREE.Mesh(
+      new THREE.BoxGeometry(4.2, 0.7, 0.4),
+      new THREE.MeshBasicMaterial({ color: 0x22c55e })
+    );
+    elevSign.position.set(0, 7.6, 1.85);
+    hubElevator.add(elevSign);
+
+    // =========================================================
+    // 6. 고대 유적 300 x 300 만들기 (건축물, 이끼, 큰 나무, 산 지형)
+    // =========================================================
+    const ruinsGroup = new THREE.Group();
+    ruinsGroup.visible = false;
+    scene.add(ruinsGroup);
+
+    const ruinsFloor = new THREE.Mesh(
+      new THREE.PlaneGeometry(300, 300),
+      new THREE.MeshStandardMaterial({ color: 0xc2b280, roughness: 0.95 })
+    );
+    ruinsFloor.rotation.x = -Math.PI / 2;
+    ruinsFloor.receiveShadow = true;
+    ruinsGroup.add(ruinsFloor);
+
+    // 고대 유적 쪽 엘리베이터 출구
+    const ruinsElevator = new THREE.Group();
+    ruinsElevator.position.set(0, 0, 12);
+    ruinsGroup.add(ruinsElevator);
+
+    const rElevFrame = new THREE.Mesh(
+      new THREE.BoxGeometry(7, 8.5, 3.5),
+      new THREE.MeshStandardMaterial({ color: 0x57534e, roughness: 0.85 })
+    );
+    rElevFrame.position.y = 4.25;
+    ruinsElevator.add(rElevFrame);
+
+    const rDoorLeft = new THREE.Mesh(
+      new THREE.BoxGeometry(2.6, 6.8, 0.4),
+      new THREE.MeshStandardMaterial({ color: 0x78716c, metalness: 0.5 })
+    );
+    rDoorLeft.position.set(-1.35, 3.4, -1.8);
+    ruinsElevator.add(rDoorLeft);
+
+    const rDoorRight = new THREE.Mesh(
+      new THREE.BoxGeometry(2.6, 6.8, 0.4),
+      new THREE.MeshStandardMaterial({ color: 0x78716c, metalness: 0.5 })
+    );
+    rDoorRight.position.set(1.35, 3.4, -1.8);
+    ruinsElevator.add(rDoorRight);
+
+    // 석조 기둥, 아치, 이끼, 큰 나무 배치
+    const stoneMat = new THREE.MeshStandardMaterial({ color: 0xa8a29e, roughness: 0.9 });
+    const mossMat = new THREE.MeshStandardMaterial({ color: 0x4d7c0f, roughness: 1.0 });
+    const trunkMat = new THREE.MeshStandardMaterial({ color: 0x78350f, roughness: 0.95 });
+
+    for (let i = 0; i < 24; i++) {
+      const angle = (i / 24) * Math.PI * 2;
+      const dist = 42 + (i % 3) * 32;
+      const px = Math.cos(angle) * dist;
+      const pz = Math.sin(angle) * dist;
+
+      // 거대 석조 기둥
+      const h = 10 + (i % 4) * 4;
+      const pillar = new THREE.Mesh(new THREE.BoxGeometry(3.2, h, 3.2), stoneMat);
+      pillar.position.set(px, h / 2, pz);
+      pillar.castShadow = true;
+      pillar.receiveShadow = true;
+      ruinsGroup.add(pillar);
+
+      // 기둥 위 이끼
+      const moss = new THREE.Mesh(new THREE.BoxGeometry(3.4, 0.6, 3.4), mossMat);
+      moss.position.set(px, h + 0.2, pz);
+      ruinsGroup.add(moss);
+    }
+
+    // 큰 나무들
+    for (let i = 0; i < 18; i++) {
+      const angle = (i / 18) * Math.PI * 2 + 0.2;
+      const dist = 55 + (i % 2) * 38;
+      const tx = Math.cos(angle) * dist;
+      const tz = Math.sin(angle) * dist;
+
+      const trunk = new THREE.Mesh(new THREE.CylinderGeometry(1.1, 1.8, 12, 8), trunkMat);
+      trunk.position.set(tx, 6, tz);
+      trunk.castShadow = true;
+      ruinsGroup.add(trunk);
+
+      const leaf1 = new THREE.Mesh(new THREE.ConeGeometry(8, 10, 7), mossMat);
+      leaf1.position.set(tx, 14, tz);
+      leaf1.castShadow = true;
+      ruinsGroup.add(leaf1);
+
+      const leaf2 = new THREE.Mesh(new THREE.ConeGeometry(6, 8, 7), new THREE.MeshStandardMaterial({ color: 0x3f6212 }));
+      leaf2.position.set(tx, 19, tz);
+      leaf2.castShadow = true;
+      ruinsGroup.add(leaf2);
+    }
+
+    // 멀리 보이는 산 지형
+    for (let i = 0; i < 16; i++) {
+      const angle = (i / 16) * Math.PI * 2;
+      const dist = 135;
+      const mx = Math.cos(angle) * dist;
+      const mz = Math.sin(angle) * dist;
+      const mHeight = 35 + (i % 3) * 18;
+      const mountain = new THREE.Mesh(
+        new THREE.ConeGeometry(34, mHeight, 6),
+        new THREE.MeshStandardMaterial({ color: 0x78716c, roughness: 1.0 })
+      );
+      mountain.position.set(mx, mHeight / 2, mz);
+      ruinsGroup.add(mountain);
+    }
+
+    // 공중에 떠다니는 유적 먼지 입자
+    const dustCount = 240;
+    const dustGeo = new THREE.BufferGeometry();
+    const dustPos = new Float32Array(dustCount * 3);
+    for (let i = 0; i < dustCount; i++) {
+      dustPos[i * 3] = (Math.random() - 0.5) * 200;
+      dustPos[i * 3 + 1] = 1 + Math.random() * 20;
+      dustPos[i * 3 + 2] = (Math.random() - 0.5) * 200;
+    }
+    dustGeo.setAttribute('position', new THREE.BufferAttribute(dustPos, 3));
+    const dustPoints = new THREE.Points(
+      dustGeo,
+      new THREE.PointsMaterial({ color: 0xfef08a, size: 0.45, transparent: true, opacity: 0.65 })
+    );
+    ruinsGroup.add(dustPoints);
+
+    // =========================================================
+    // 7. 적 스폰 & 파편 폭발 함수
+    // =========================================================
+    function spawnExplosion3D(pos, color) {
+      for (let i = 0; i < 10; i++) {
+        const mesh = new THREE.Mesh(
+          new THREE.BoxGeometry(0.35, 0.35, 0.35),
+          new THREE.MeshBasicMaterial({ color })
+        );
+        mesh.position.copy(pos);
+        scene.add(mesh);
+        particles.push({
+          mesh,
+          vel: new THREE.Vector3(
+            (Math.random() - 0.5) * 0.6,
+            0.15 + Math.random() * 0.45,
+            (Math.random() - 0.5) * 0.6
+          ),
+          life: 25
+        });
+      }
+    }
+
+    function spawnEnemy() {
+      const bot = createVoxelRobot(0xdc2626, 0xfb7185, false);
+      const angle = Math.random() * Math.PI * 2;
+      const dist = 30 + Math.random() * 22;
+      bot.group.position.set(
+        player.group.position.x + Math.cos(angle) * dist,
+        0,
+        player.group.position.z + Math.sin(angle) * dist
+      );
+      scene.add(bot.group);
+      enemies.push({
+        group: bot.group,
+        leftLeg: bot.leftLeg,
+        rightLeg: bot.rightLeg,
+        leftArm: bot.leftArm,
+        swordPivot: bot.swordPivot,
+        bladeOuter: bot.bladeOuter,
+        footRing: bot.footRing,
+        hpBarFill: bot.hpBarFill,
+        maxHp: 6,
+        hp: 6,
+        speed: 0.11,
+        attackDamage: 2,
+        attackCooldown: 45,
+        attackState: 'idle', // 'idle' 또는 'windup' (공격 준비)
+        windupStart: 0,      // 공격 준비를 시작한 시간(ms)
+        walkPhase: Math.random() * Math.PI * 2
+      });
+    }
+
+    function clearEnemies() {
+      while (enemies.length > 0) {
+        const e = enemies.pop();
+        scene.remove(e.group);
+      }
+    }
+
+    // =========================================================
+    // 8. UI, 스탯, 엘리베이터 이동, 공격 함수
+    // =========================================================
+    function updateUI() {
+      zoneText.textContent = currentZone === 'hub' ? '정비실' : '고대 유적';
+      hpText.textContent = `${Math.max(0, playerHp)} / ${playerMaxHp}`;
+      scoreText.textContent = score;
+      hudKillText.textContent = kills;
+      killCountText.textContent = kills;
+      statPointsText.textContent = statPoints;
+      const total = stats.str + stats.spd + stats.def;
+      statTotalText.textContent = total;
+      strLvText.textContent = stats.str;
+      spdLvText.textContent = stats.spd;
+      defLvText.textContent = stats.def;
+
+      document.querySelectorAll('.stat-up-btn').forEach((btn) => {
+        const key = btn.dataset.stat;
+        btn.disabled = statPoints <= 0 || stats[key] >= 10 || total >= 30;
+      });
+    }
+
+    function openStatWindow() {
+      isStatOpen = true;
+      updateUI();
+      statOverlay.classList.remove('hidden');
+    }
+
+    function closeStatWindow() {
+      isStatOpen = false;
+      statOverlay.classList.add('hidden');
+      handPointer.classList.add('hidden');
+      wasFingerBent = false;
+    }
+
+    function travelToZone(targetZone) {
+      if (isTransitioning) return;
+      isTransitioning = true;
+      closeStatWindow();
+      elevatorFade.classList.remove('opacity-0');
+      elevatorFade.classList.add('opacity-100');
+
+      setTimeout(() => {
+        currentZone = targetZone;
+        clearEnemies();
+
+        if (targetZone === 'hub') {
+          hubGroup.visible = true;
+          ruinsGroup.visible = false;
+          scene.background = new THREE.Color(0x1c1917);
+          scene.fog = new THREE.Fog(0x1c1917, 25, 110);
+          player.group.position.set(0, 0, 12);
+          playerHp = playerMaxHp;
+          returnHubBtn.classList.add('hidden');
+          elevatorExitTimer = 0;
+        } else {
+          hubGroup.visible = false;
+          ruinsGroup.visible = true;
+          scene.background = new THREE.Color(0xd6c7a1);
+          scene.fog = new THREE.Fog(0xd6c7a1, 45, 175);
+          player.group.position.set(0, 0, 10);
+          playerHp = playerMaxHp;
+          returnHubBtn.classList.remove('hidden');
+          // 엘리베이터에서 문 열리며 걸어 나오는 모션 시작
+          elevatorExitTimer = 75;
+          rDoorLeft.position.x = -1.35;
+          rDoorRight.position.x = 1.35;
+        }
+
+        camYaw = 0;
+        updateUI();
+        elevatorFade.classList.remove('opacity-100');
+        elevatorFade.classList.add('opacity-0');
+        isTransitioning = false;
+      }, 550);
+    }
+
+    function triggerAttack() {
+      if (swingCooldown > 0 || currentZone !== 'ruins' || elevatorExitTimer > 0) return;
+      currentAttackType = Math.random() < 0.5 ? 'horizontal' : 'vertical';
+      swingCooldown = swingDuration;
+    }
+
+    function triggerInteract() {
+      if (interactCooldown > 0 || isTransitioning) return;
+      interactCooldown = 25;
+
+      if (isStatOpen) {
+        closeStatWindow();
+        return;
+      }
+
+      if (currentZone === 'hub') {
+        const distNpc = player.group.position.distanceTo(npcGroup.position);
+        const distElev = player.group.position.distanceTo(hubElevator.position);
+        if (distNpc < 7) {
+          openStatWindow();
+        } else if (distElev < 8) {
+          travelToZone('ruins');
+        }
+      }
+    }
+
+    // 버튼 이벤트 연결
+    document.getElementById('btnKeyboardMode').addEventListener('click', () => {
+      controlMode = 'keyboard';
+      gameStarted = true;
+      startOverlay.classList.add('hidden');
+      updateUI();
+    });
+
+    document.getElementById('btnHandMode').addEventListener('click', () => {
+      controlMode = 'hand';
+      gameStarted = true;
+      startOverlay.classList.add('hidden');
+      webcamBox.classList.remove('hidden');
+      initHandTracking();
+      updateUI();
+    });
+
+    document.getElementById('closeStatBtn').addEventListener('click', closeStatWindow);
+    returnHubBtn.addEventListener('click', () => travelToZone('hub'));
+
+    document.getElementById('restartBtn').addEventListener('click', () => {
+      isGameOver = false;
+      gameOverOverlay.classList.add('hidden');
+      playerHp = playerMaxHp;
+      travelToZone('hub');
+    });
+
+    document.querySelectorAll('.stat-up-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const key = btn.dataset.stat;
+        const total = stats.str + stats.spd + stats.def;
+        if (statPoints > 0 && stats[key] < 10 && total < 30) {
+          stats[key]++;
+          statPoints--;
+          playerMaxHp = 2 + stats.def * 2;
+          playerHp = playerMaxHp;
+          updateUI();
+        }
+      });
+    });
+
+    // =========================================================
+    // 9. 키보드 / 마우스 입력 이벤트
+    // =========================================================
+    window.addEventListener('keydown', (e) => {
+      const k = e.key.toLowerCase();
+      keys[k] = true;
+      if (!gameStarted || isGameOver) return;
+      if (k === 'e') triggerInteract();
+      if (k === 'escape' && isStatOpen) closeStatWindow();
+    });
+
+    window.addEventListener('keyup', (e) => {
+      keys[e.key.toLowerCase()] = false;
+    });
+
+    window.addEventListener('contextmenu', (e) => e.preventDefault());
+
+    // 마우스 좌클릭 / 화면 터치: 가로베기·세로베기 랜덤 공격
+    window.addEventListener('mousedown', (e) => {
+      if (e.target.closest('button') || !gameStarted || isGameOver || isStatOpen) return;
+      if (e.button === 0) triggerAttack();
+    });
+
+    window.addEventListener('touchstart', (e) => {
+      if (e.target.closest('button') || !gameStarted || isGameOver || isStatOpen) return;
+      triggerAttack();
+    }, { passive: true });
+
+    // 마우스 이동만으로 좌우 180도 화면 전환
+    window.addEventListener('mousemove', (e) => {
+      if (!gameStarted || isGameOver || isStatOpen) {
+        lastMouseX = null;
+        lastMouseY = null;
+        return;
+      }
+      if (lastMouseX !== null && lastMouseY !== null) {
+        const dx = e.clientX - lastMouseX;
+        const dy = e.clientY - lastMouseY;
+        camYaw = Math.max(-MAX_YAW, Math.min(MAX_YAW, camYaw - dx * 0.0065));
+        camPitch = Math.max(0.15, Math.min(1.35, camPitch + dy * 0.0045));
+      }
+      lastMouseX = e.clientX;
+      lastMouseY = e.clientY;
+    });
+
+    window.addEventListener('resize', () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+
+    // =========================================================
+    // 10. MediaPipe 양손 추적 초기화
+    // =========================================================
+    function initHandTracking() {
+      if (handTrackingStarted) return;
+      handTrackingStarted = true;
+
+      try {
+        const hands = new Hands({
+          locateFile: (file) => `https://cdn.jsdelivr.net/npm/@mediapipe/hands@0.4.1675469240/${file}`
+        });
+
+        hands.setOptions({
+          maxNumHands: 2,
+          modelComplexity: 0,
+          minDetectionConfidence: 0.5,
+          minTrackingConfidence: 0.5
+        });
+
+        hands.onResults((results) => {
+          // 캔버스 좌우반전으로 웹캠 영상 그리기
+          handCtx.save();
+          handCtx.clearRect(0, 0, handCanvas.width, handCanvas.height);
+          handCtx.translate(handCanvas.width, 0);
+          handCtx.scale(-1, 1);
+          handCtx.drawImage(results.image, 0, 0, handCanvas.width, handCanvas.height);
+          handCtx.restore();
+
+          if (results.multiHandLandmarks && results.multiHandLandmarks.length > 0) {
+            const handsList = results.multiHandLandmarks.map((lm) => {
+              const tip = lm[8]; // 검지 손가락 끝 8번 랜드마크
+              return { lm, x: 1 - tip.x, y: tip.y }; // 좌우반전 반영 (1 - x)
+            });
+
+            // 화면 왼쪽 손부터 정렬
+            handsList.sort((a, b) => a.x - b.x);
+
+            // 노란 점 / 하늘색 점 표시
+            handsList.forEach(({ x, y }, idx) => {
+              handCtx.beginPath();
+              handCtx.arc(x * handCanvas.width, y * handCanvas.height, 14, 0, Math.PI * 2);
+              handCtx.fillStyle = idx === 0 ? '#facc15' : '#38bdf8';
+              handCtx.fill();
+              handCtx.lineWidth = 4;
+              handCtx.strokeStyle = '#ffffff';
+              handCtx.stroke();
+            });
+
+            let anyTwoFingers = false;
+            handsList.forEach(({ lm, x, y }, idx) => {
+              const indexUp = lm[8].y < lm[6].y;
+              const middleUp = lm[12].y < lm[10].y;
+              const ringDown = lm[16].y > lm[14].y;
+              const pinkyDown = lm[20].y > lm[18].y;
+              if (indexUp && middleUp && ringDown && pinkyDown) {
+                anyTwoFingers = true;
+              }
+
+              // 스탯창이 열려 있으면 검지를 가상 마우스 포인터로 사용, 굽히면 클릭
+              if (isStatOpen && idx === 0) {
+                const screenX = x * window.innerWidth;
+                const screenY = y * window.innerHeight;
+                handPointer.classList.remove('hidden');
+                handPointer.style.left = `${screenX}px`;
+                handPointer.style.top = `${screenY}px`;
+
+                const isIndexBent = lm[8].y > lm[6].y + 0.025;
+                if (isIndexBent) {
+                  handPointer.style.transform = 'scale(0.65)';
+                  if (!wasFingerBent && pointerClickCooldown <= 0) {
+                    const targetEl = document.elementFromPoint(screenX, screenY);
+                    if (targetEl) {
+                      const clickable = targetEl.closest('button');
+                      if (clickable && !clickable.disabled) clickable.click();
+                    }
+                    pointerClickCooldown = 28;
+                  }
+                } else {
+                  handPointer.style.transform = 'scale(1)';
+                }
+                wasFingerBent = isIndexBent;
+              } else if (idx === 0) {
+                // 첫 번째(왼쪽) 손: 이동
+                prevNormX = x;
+                prevNormY = y;
+                normX = x;
+                normY = y;
+                useHandControl = true;
+              } else {
+                // 두 번째(오른쪽) 손: 180도 화면 전환
+                if (useLookHand) {
+                  const dx = x - prevLookX;
+                  const dy = y - prevLookY;
+                  camYaw = Math.max(-MAX_YAW, Math.min(MAX_YAW, camYaw - dx * 5.0));
+                  camPitch = Math.max(0.15, Math.min(1.35, camPitch + dy * 2.5));
+                }
+                prevLookX = x;
+                prevLookY = y;
+                useLookHand = true;
+
+                // 화면 전환 손(오른손)의 검지를 접으면 공격
+                const isLookFingerBent = lm[8].y > lm[6].y + 0.025;
+                if (isLookFingerBent && !wasLookFingerBent && !isStatOpen) {
+                  triggerAttack();
+                }
+                wasLookFingerBent = isLookFingerBent;
+              }
+            });
+
+            if (anyTwoFingers) {
+              gestureBadge.classList.remove('hidden');
+            } else {
+              gestureBadge.classList.add('hidden');
+            }
+
+            if (anyTwoFingers && !wasTwoFingers) {
+              triggerInteract();
+            }
+            wasTwoFingers = anyTwoFingers;
+          } else {
+            useHandControl = false;
+            useLookHand = false;
+            wasTwoFingers = false;
+            wasFingerBent = false;
+            wasLookFingerBent = false;
+            gestureBadge.classList.add('hidden');
+            handPointer.classList.add('hidden');
+          }
+        });
+
+        const mpCamera = new Camera(videoEl, {
+          onFrame: async () => {
+            await hands.send({ image: videoEl });
+          },
+          width: 640,
+          height: 480
+        });
+
+        mpCamera.start().catch(() => {
+          cameraError.classList.remove('hidden');
+        });
+      } catch (err) {
+        cameraError.classList.remove('hidden');
+      }
+    }
+
+    // =========================================================
+    // 11. 메인 게임 루프 (애니메이션)
+    // =========================================================
+    let walkAnimTime = 0; // 플레이어 이동 모션용 타이머
+
+    function animate() {
+      requestAnimationFrame(animate);
+      const now = performance.now();
+
+      // 정비 로봇 팔, 홀로그램, 유적 먼지 움직임
+      holoScreen.position.y = 4.0 + Math.sin(Date.now() * 0.003) * 0.14;
+      armGroup.rotation.y = Math.sin(Date.now() * 0.0018) * 0.45;
+      armGroup.rotation.x = Math.sin(Date.now() * 0.0025) * 0.1;
+      dustPoints.rotation.y += 0.0005;
+      if (interactCooldown > 0) interactCooldown--;
+      if (pointerClickCooldown > 0) pointerClickCooldown--;
+
+      // 엘리베이터 하차 모션 (문이 열리며 걸어 나옴)
+      if (currentZone === 'ruins' && elevatorExitTimer > 0) {
+        elevatorExitTimer--;
+        rDoorLeft.position.x -= 0.03;
+        rDoorRight.position.x += 0.03;
+        player.group.position.z -= 0.16;
+        // 걸어 나오는 동안 간단한 전진 다리 모션
+        walkAnimTime += 0.25;
+        player.leftLeg.rotation.x = Math.sin(walkAnimTime) * 0.55;
+        player.rightLeg.rotation.x = -Math.sin(walkAnimTime) * 0.55;
+        player.leftArm.rotation.x = -Math.sin(walkAnimTime) * 0.4;
+      } else if (gameStarted && !isGameOver && !isStatOpen && !isTransitioning) {
+        // 이동 계산 (로봇 기본 이동 속도를 더 빠르게 상향)
+        const moveSpeed = 0.48 + stats.spd * 0.045;
+        let moveX = 0;
+        let moveZ = 0;
+
+        if (keys['arrowup'] || keys['w']) moveZ -= 1;
+        if (keys['arrowdown'] || keys['s']) moveZ += 1;
+        if (keys['arrowleft'] || keys['a']) moveX -= 1;
+        if (keys['arrowright'] || keys['d']) moveX += 1;
+
+        if (useHandControl && moveX === 0 && moveZ === 0) {
+          const deadZone = 0.09;
+          const dx = normX - 0.5;
+          const dy = normY - 0.5;
+          if (Math.abs(dx) > deadZone) moveX = dx * 2;
+          if (Math.abs(dy) > deadZone) moveZ = dy * 2;
+        }
+
+        if (moveX !== 0 || moveZ !== 0) {
+          const sinY = Math.sin(camYaw);
+          const cosY = Math.cos(camYaw);
+          const worldX = moveX * cosY + moveZ * sinY;
+          const worldZ = -moveX * sinY + moveZ * cosY;
+          player.group.position.x += worldX * moveSpeed;
+          player.group.position.z += worldZ * moveSpeed;
+        }
+
+        // 앞·뒤·왼쪽·오른쪽 방향별 로봇 이동 모션
+        const isMoving = Math.abs(moveX) > 0.05 || Math.abs(moveZ) > 0.05;
+        let targetLeftLegX = 0, targetRightLegX = 0;
+        let targetLeftLegZ = 0, targetRightLegZ = 0;
+        let targetLeftArmX = 0, targetLeftArmZ = 0;
+        let targetTorsoX = 0, targetTorsoZ = 0;
+        let targetHeadZ = 0;
+        let targetBobY = 0;
+
+        if (isMoving) {
+          walkAnimTime += 0.28 + stats.spd * 0.015;
+          const s = Math.sin(walkAnimTime);
+          const c = Math.abs(Math.cos(walkAnimTime));
+
+          if (moveZ < -0.05) {
+            // 앞(전진): 상체를 앞으로 숙이고 크게 발을 내딛는 달리기 모션
+            targetTorsoX = -0.22;
+            targetLeftLegX = s * 0.85;
+            targetRightLegX = -s * 0.85;
+            targetLeftArmX = -s * 0.7;
+            targetBobY = c * 0.18;
+          } else if (moveZ > 0.05) {
+            // 뒤(후진): 상체를 뒤로 젖히며 조심스럽게 뒷걸음질치는 모션
+            targetTorsoX = 0.16;
+            targetLeftLegX = -s * 0.52;
+            targetRightLegX = s * 0.52;
+            targetLeftArmX = s * 0.35;
+            targetBobY = c * 0.1;
+          }
+
+          if (moveX < -0.05) {
+            // 왼쪽 이동: 왼쪽으로 몸을 기울이며 옆걸음질(사이드 스텝)
+            targetTorsoZ = 0.2;
+            targetHeadZ = 0.12;
+            targetLeftLegZ = Math.max(0, s) * 0.55;
+            targetRightLegZ = -Math.max(0, -s) * 0.45;
+            targetLeftArmZ = 0.35;
+            targetBobY = Math.max(targetBobY, c * 0.14);
+          } else if (moveX > 0.05) {
+            // 오른쪽 이동: 오른쪽으로 몸을 기울이며 옆걸음질(사이드 스텝)
+            targetTorsoZ = -0.2;
+            targetHeadZ = -0.12;
+            targetLeftLegZ = Math.max(0, -s) * 0.45;
+            targetRightLegZ = -Math.max(0, s) * 0.55;
+            targetLeftArmZ = -0.2;
+            targetBobY = Math.max(targetBobY, c * 0.14);
+          }
+        }
+
+        // 관절 각도를 부드럽게(lerp) 목표 모션으로 전환
+        const lerp = 0.22;
+        player.leftLeg.rotation.x += (targetLeftLegX - player.leftLeg.rotation.x) * lerp;
+        player.rightLeg.rotation.x += (targetRightLegX - player.rightLeg.rotation.x) * lerp;
+        player.leftLeg.rotation.z += (targetLeftLegZ - player.leftLeg.rotation.z) * lerp;
+        player.rightLeg.rotation.z += (targetRightLegZ - player.rightLeg.rotation.z) * lerp;
+        player.leftArm.rotation.x += (targetLeftArmX - player.leftArm.rotation.x) * lerp;
+        player.leftArm.rotation.z += (targetLeftArmZ - player.leftArm.rotation.z) * lerp;
+        player.torso.rotation.x += (targetTorsoX - player.torso.rotation.x) * lerp;
+        player.torso.rotation.z += (targetTorsoZ - player.torso.rotation.z) * lerp;
+        player.head.rotation.z += (targetHeadZ - player.head.rotation.z) * lerp;
+        player.torso.position.y += (1.9 + targetBobY - player.torso.position.y) * lerp;
+        player.core.position.y = player.torso.position.y + 0.1;
+        player.head.position.y += (2.98 + targetBobY - player.head.position.y) * lerp;
+        player.visor.position.y = player.head.position.y + 0.02;
+
+        // 맵 경계 제한
+        const limit = currentZone === 'hub' ? 23 : 120;
+        player.group.position.x = Math.max(-limit, Math.min(limit, player.group.position.x));
+        player.group.position.z = Math.max(-limit, Math.min(limit, player.group.position.z));
+        player.group.rotation.y = camYaw;
+
+        // 정비실 상호작용 안내
+        if (currentZone === 'hub') {
+          const distNpc = player.group.position.distanceTo(npcGroup.position);
+          const distElev = player.group.position.distanceTo(hubElevator.position);
+          if (distNpc < 7) {
+            promptBox.textContent = '[E] / ✌️ 스탯 강화 로봇 열기';
+            promptBox.classList.remove('hidden');
+          } else if (distElev < 8) {
+            promptBox.textContent = '[E] / ✌️ 엘리베이터 타고 고대 유적 출격';
+            promptBox.classList.remove('hidden');
+          } else {
+            promptBox.classList.add('hidden');
+          }
+        } else {
+          promptBox.classList.add('hidden');
+        }
+
+        // 칼 휘두르기 애니메이션 (가로베기 / 세로베기 + 슬래시 궤적)
+        if (swingCooldown > 0) {
+          swingCooldown--;
+          const progress = (swingDuration - swingCooldown) / swingDuration;
+          const arcAlpha = Math.sin(progress * Math.PI) * 0.75;
+          if (currentAttackType === 'horizontal') {
+            player.swordPivot.rotation.set(0, Math.sin(progress * Math.PI) * 2.1, 0);
+            player.slashArc.rotation.set(Math.PI / 2, 0, -progress * 1.4);
+            player.slashArc.material.opacity = arcAlpha;
+            swingStatus.textContent = '가로베기!';
+          } else {
+            player.swordPivot.rotation.set(Math.sin(progress * Math.PI) * 1.9, 0, 0);
+            player.slashArc.rotation.set(0, Math.PI / 2, -progress * 1.4);
+            player.slashArc.material.opacity = arcAlpha;
+            swingStatus.textContent = '세로베기!';
+          }
+        } else {
+          player.swordPivot.rotation.x *= 0.8;
+          player.swordPivot.rotation.y *= 0.8;
+          player.slashArc.material.opacity = 0;
+          swingStatus.textContent = '대기';
+        }
+
+        // 고대 유적 전투 로직
+        if (currentZone === 'ruins') {
+          spawnTimer--;
+          if (spawnTimer <= 0 && enemies.length < 5) {
+            spawnEnemy();
+            spawnTimer = 90;
+          }
+
+          for (let i = enemies.length - 1; i >= 0; i--) {
+            const bot = enemies[i];
+            const toPlayer = new THREE.Vector3().subVectors(player.group.position, bot.group.position);
+            const dist = toPlayer.length();
+
+            if (dist > 0.1) {
+              bot.group.lookAt(player.group.position.x, 0, player.group.position.z);
+              // 공격 준비(windup) 중에는 멈춰서 피할 틈을 줌
+              if (dist > 2.6 && bot.attackState === 'idle') {
+                toPlayer.normalize();
+                bot.group.position.addScaledVector(toPlayer, bot.speed);
+                bot.walkPhase += 0.2;
+                bot.leftLeg.rotation.x = Math.sin(bot.walkPhase) * 0.55;
+                bot.rightLeg.rotation.x = -Math.sin(bot.walkPhase) * 0.55;
+                bot.leftArm.rotation.x = -Math.sin(bot.walkPhase) * 0.4;
+              } else {
+                bot.leftLeg.rotation.x *= 0.85;
+                bot.rightLeg.rotation.x *= 0.85;
+                bot.leftArm.rotation.x *= 0.85;
+              }
+            }
+
+            // 플레이어 공격 적중
+            if (swingCooldown > 6 && dist < 4.0) {
+              bot.hp -= 1 + stats.str * 0.5;
+              if (bot.hpBarFill) {
+                bot.hpBarFill.scale.x = Math.max(0.01, bot.hp / bot.maxHp);
+              }
+              spawnExplosion3D(bot.group.position.clone().add(new THREE.Vector3(0, 1.8, 0)), 0xef4444);
+              bot.group.position.addScaledVector(toPlayer.normalize(), -2.0);
+              swingCooldown = 5;
+
+              if (bot.hp <= 0) {
+                score += 50;
+                kills++;
+                if (kills % 5 === 0 && stats.str + stats.spd + stats.def + statPoints < 30) {
+                  statPoints++;
+                }
+                updateUI();
+                scene.remove(bot.group);
+                enemies.splice(i, 1);
+                continue;
+              }
+            }
+
+            // 적 공격 (1.5초 준비 동작 후 공격)
+            if (bot.attackCooldown > 0) bot.attackCooldown--;
+
+            if (bot.attackState === 'idle') {
+              // 기본 칼 자세 & 색상 복구
+              bot.swordPivot.rotation.x *= 0.85;
+              bot.bladeOuter.material.color.setHex(0xfb7185);
+              bot.footRing.material.color.setHex(0xfb7185);
+
+              // 공격 거리에 들어오고 쿨타임이 끝났으면 1.5초 공격 준비 시작
+              if (dist < 3.4 && bot.attackCooldown <= 0) {
+                bot.attackState = 'windup';
+                bot.windupStart = now;
+              }
+            } else if (bot.attackState === 'windup') {
+              const elapsed = now - bot.windupStart;
+              const chargeRatio = Math.min(1, elapsed / 1500);
+
+              // 칼을 머리 위로 높이 치켜들며 경고색(주황→노랑)으로 깜빡임
+              bot.swordPivot.rotation.x = -1.65 * chargeRatio;
+              const isFlash = Math.floor(elapsed / 120) % 2 === 0;
+              const warnColor = isFlash ? 0xfacc15 : 0xf97316;
+              bot.bladeOuter.material.color.setHex(warnColor);
+              bot.footRing.material.color.setHex(warnColor);
+
+              // 1.5초(1500ms)가 지나면 실제로 공격!
+              if (elapsed >= 1500) {
+                bot.swordPivot.rotation.x = 1.2; // 내려치기 동작
+                if (dist < 3.6) {
+                  playerHp -= bot.attackDamage;
+                  spawnExplosion3D(player.group.position.clone().add(new THREE.Vector3(0, 1.8, 0)), 0x38bdf8);
+                  updateUI();
+                  if (playerHp <= 0) {
+                    isGameOver = true;
+                    finalScoreText.textContent = score;
+                    gameOverOverlay.classList.remove('hidden');
+                  }
+                }
+                bot.attackState = 'idle';
+                bot.attackCooldown = 65;
+              }
+            }
+          }
+        }
+      }
+
+      // 파편 업데이트
+      for (let i = particles.length - 1; i >= 0; i--) {
+        const p = particles[i];
+        p.mesh.position.add(p.vel);
+        p.vel.y -= 0.025;
+        p.life--;
+        if (p.life <= 0) {
+          scene.remove(p.mesh);
+          particles.splice(i, 1);
+        }
+      }
+
+      // 3인칭 카메라 추적 (좌우 180도 회전)
+      const camDist = 11.5;
+      const offsetX = Math.sin(camYaw) * Math.cos(camPitch) * camDist;
+      const offsetY = Math.sin(camPitch) * camDist + 3.2;
+      const offsetZ = Math.cos(camYaw) * Math.cos(camPitch) * camDist;
+      camera.position.set(
+        player.group.position.x + offsetX,
+        player.group.position.y + offsetY,
+        player.group.position.z + offsetZ
+      );
+      camera.lookAt(player.group.position.x, player.group.position.y + 2.2, player.group.position.z);
+
+      renderer.render(scene, camera);
+    }
+
+    window.onload = function () {
+      updateUI();
+      animate();
+    };
+  </script>
+</body>
+</html>
