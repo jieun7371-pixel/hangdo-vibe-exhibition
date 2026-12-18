@@ -1,0 +1,1833 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>3D 복셀 로봇 칼싸움 게임</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Three.js -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <!-- MediaPipe Hands -->
+  <script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils@0.3.1675466862/camera_utils.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands@0.4.1675469240/hands.js"></script>
+  <style>
+    body {
+      margin: 0;
+      overflow: hidden;
+      background-color: #1c1917;
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      user-select: none;
+    }
+    #gameContainer canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
+  </style>
+</head>
+<body class="text-white w-screen h-screen relative overflow-hidden">
+
+  <!-- 3D 게임 캔버스 컨테이너 -->
+  <div id="gameContainer" class="absolute inset-0 w-full h-full"></div>
+
+  <!-- 상단 HUD -->
+  <div class="absolute top-3 left-3 right-3 flex flex-wrap justify-between items-start gap-2 pointer-events-none z-20">
+    <div class="bg-stone-900/80 border border-stone-700 px-3 py-2 rounded-xl backdrop-blur-sm text-xs sm:text-sm space-y-1 shadow-lg">
+      <div class="flex items-center gap-3">
+        <span>장소: <strong id="zoneText" class="text-amber-400">연구실</strong></span>
+        <span>체력: <strong id="hpText" class="text-emerald-400">2 / 2</strong></span>
+      </div>
+      <div class="flex items-center gap-3">
+        <span>점수: <strong id="scoreText" class="text-yellow-300">0</strong></span>
+        <span>처치: <strong id="hudKillText" class="text-rose-400">0</strong></span>
+        <span>동작: <strong id="swingStatus" class="text-sky-300">대기</strong></span>
+      </div>
+    </div>
+
+    <div class="flex gap-2 pointer-events-auto">
+      <button id="returnHubBtn" class="hidden bg-amber-600 hover:bg-amber-500 active:scale-95 text-white font-bold px-3 py-2 rounded-xl text-xs sm:text-sm shadow-lg border border-amber-400/50 transition">
+        연구실로
+      </button>
+    </div>
+  </div>
+
+  <!-- 상호작용 안내 -->
+  <div id="promptBox" class="hidden absolute bottom-24 left-1/2 -translate-x-1/2 bg-stone-900/90 border-2 border-amber-400 text-amber-300 font-bold px-5 py-2.5 rounded-2xl shadow-xl text-sm sm:text-base z-25 pointer-events-none animate-bounce">
+    [E] 또는 ✌️ 두 손가락으로 상호작용
+  </div>
+
+  <!-- 엘리베이터 이동 암전 -->
+  <div id="elevatorFade" class="hidden fixed inset-0 bg-black/95 flex items-center justify-center z-50 transition-opacity duration-300">
+    <div class="text-center space-y-2">
+      <div class="text-4xl animate-pulse">🛗</div>
+      <div class="text-lg font-bold text-amber-300">엘리베이터 이동 중...</div>
+    </div>
+  </div>
+
+  <!-- 웹캠 미니창 (손가락 모드) -->
+  <div id="webcamBox" class="hidden absolute bottom-24 right-3 w-44 sm:w-52 bg-stone-900/90 border-2 border-amber-400/80 rounded-2xl overflow-hidden shadow-2xl z-30">
+    <div class="relative w-full aspect-[4/3] bg-black">
+      <video id="video" class="hidden" playsinline></video>
+      <canvas id="handCanvas" width="640" height="480" class="w-full h-full object-cover"></canvas>
+      <div id="gestureBadge" class="hidden absolute top-1.5 left-1.5 bg-amber-400 text-stone-950 font-extrabold text-[10px] px-2 py-0.5 rounded-full shadow">
+        ✌️ E / ESC
+      </div>
+    </div>
+    <div id="cameraError" class="hidden p-2 bg-rose-900/90 text-rose-100 text-[10px] font-bold text-center leading-tight">
+      카메라를 켤 수 없어요. 주소창 자물쇠에서 카메라를 허용해 주세요
+    </div>
+  </div>
+
+  <!-- 시작 화면 -->
+  <div id="startOverlay" class="absolute inset-0 bg-stone-950/80 backdrop-blur-sm flex items-center justify-center p-4 z-50">
+    <div class="bg-stone-900 border-2 border-sky-400/70 rounded-3xl p-6 sm:p-8 max-w-md w-full text-center shadow-2xl space-y-5">
+      <h1 class="text-2xl sm:text-3xl font-extrabold text-sky-400">3D 복셀 로봇 칼싸움</h1>
+      <p class="text-stone-300 text-xs sm:text-sm">어떤 방식으로 조종할지 선택해 주세요!</p>
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <button id="btnKeyboardMode" class="bg-sky-600 hover:bg-sky-500 active:scale-95 text-white font-bold py-4 px-4 rounded-2xl border border-sky-300/60 shadow-lg transition">
+          ⌨️ 키보드로 하기
+          <div class="text-[11px] font-normal text-sky-100 mt-1">WASD / 방향키 + 마우스</div>
+        </button>
+        <button id="btnHandMode" class="bg-amber-600 hover:bg-amber-500 active:scale-95 text-white font-bold py-4 px-4 rounded-2xl border border-amber-300/60 shadow-lg transition">
+          ✋ 손가락으로 하기
+          <div class="text-[11px] font-normal text-amber-100 mt-1">양손 웹캠 + ✌️ 상호작용</div>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 스탯 강화 창 (1번 방) -->
+  <div id="statOverlay" class="hidden absolute inset-0 bg-stone-950/75 backdrop-blur-sm flex items-center justify-center p-4 z-40">
+    <div class="bg-stone-900 border-2 border-amber-400 rounded-3xl p-6 max-w-sm w-full shadow-2xl space-y-4">
+      <div class="flex justify-between items-center">
+        <h2 class="text-xl font-extrabold text-amber-400">🛠️ 로봇 스탯 강화</h2>
+        <button id="closeStatBtn" class="bg-stone-700 hover:bg-stone-600 text-white font-bold px-3 py-1 rounded-xl text-sm">닫기</button>
+      </div>
+      <div class="bg-stone-800/80 rounded-2xl p-3 text-xs sm:text-sm flex justify-between">
+        <span>처치: <strong id="killCountText" class="text-rose-400">0</strong></span>
+        <span>남은 포인트: <strong id="statPointsText" class="text-yellow-300">0</strong></span>
+        <span>총합: <strong id="statTotalText" class="text-sky-300">0</strong>/30</span>
+      </div>
+      <div class="space-y-2.5 text-sm">
+        <div class="flex items-center justify-between bg-stone-800 p-3 rounded-xl">
+          <span>⚔️ 힘 (공격력) — Lv.<strong id="strLvText" class="text-rose-400">0</strong>/10</span>
+          <button data-stat="str" class="stat-up-btn bg-rose-600 hover:bg-rose-500 text-white font-bold px-3 py-1.5 rounded-lg text-xs">+</button>
+        </div>
+        <div class="flex items-center justify-between bg-stone-800 p-3 rounded-xl">
+          <span>💨 속도 (이동속도) — Lv.<strong id="spdLvText" class="text-sky-400">0</strong>/10</span>
+          <button data-stat="spd" class="stat-up-btn bg-sky-600 hover:bg-sky-500 text-white font-bold px-3 py-1.5 rounded-lg text-xs">+</button>
+        </div>
+        <div class="flex items-center justify-between bg-stone-800 p-3 rounded-xl">
+          <span>🛡️ 방어 (최대체력) — Lv.<strong id="defLvText" class="text-emerald-400">0</strong>/10</span>
+          <button data-stat="def" class="stat-up-btn bg-emerald-600 hover:bg-emerald-500 text-white font-bold px-3 py-1.5 rounded-lg text-xs">+</button>
+        </div>
+      </div>
+      <p class="text-[11px] text-stone-400 text-center">로봇 5마리를 처치할 때마다 스탯 포인트 +1</p>
+    </div>
+  </div>
+
+  <!-- 스킬 해제 창 (2번 방) -->
+  <div id="skillOverlay" class="hidden absolute inset-0 bg-stone-950/75 backdrop-blur-sm flex items-center justify-center p-4 z-40">
+    <div class="bg-stone-900 border-2 border-sky-400 rounded-3xl p-6 max-w-md w-full shadow-2xl space-y-4">
+      <div class="flex justify-between items-center">
+        <h2 class="text-xl font-extrabold text-sky-400">⚡ 스킬 해제 터미널</h2>
+        <button id="closeSkillBtn" class="bg-stone-700 hover:bg-stone-600 text-white font-bold px-3 py-1 rounded-xl text-sm">닫기</button>
+      </div>
+      <div class="bg-stone-800/80 rounded-2xl p-3 text-xs sm:text-sm flex justify-between">
+        <span>처치: <strong id="skillKillCountText" class="text-rose-400">0</strong></span>
+        <span>스킬 포인트: <strong id="skillPointsText" class="text-yellow-300">0</strong></span>
+        <span>해제: <strong id="skillUnlockedCountText" class="text-sky-300">0</strong>/6</span>
+      </div>
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
+        <button data-unlock="dash" class="skill-unlock-btn flex items-center justify-between bg-stone-800 hover:bg-stone-700 p-3 rounded-xl border border-sky-400/50">
+          <span>💨 1. 돌진</span><span class="unlock-state font-bold text-amber-300">해제(1P)</span>
+        </button>
+        <button data-unlock="berserk" class="skill-unlock-btn flex items-center justify-between bg-stone-800 hover:bg-stone-700 p-3 rounded-xl border border-rose-400/50">
+          <span>🔥 2. 광폭화</span><span class="unlock-state font-bold text-amber-300">해제(1P)</span>
+        </button>
+        <button data-unlock="heal" class="skill-unlock-btn flex items-center justify-between bg-stone-800 hover:bg-stone-700 p-3 rounded-xl border border-emerald-400/50">
+          <span>💚 3. 힐</span><span class="unlock-state font-bold text-amber-300">해제(1P)</span>
+        </button>
+        <button data-unlock="giant" class="skill-unlock-btn flex items-center justify-between bg-stone-800 hover:bg-stone-700 p-3 rounded-xl border border-amber-400/50">
+          <span>⚔️ 4. 거대화</span><span class="unlock-state font-bold text-amber-300">해제(1P)</span>
+        </button>
+        <button data-unlock="fly" class="skill-unlock-btn flex items-center justify-between bg-stone-800 hover:bg-stone-700 p-3 rounded-xl border border-indigo-400/50">
+          <span>🪽 5. 비행</span><span class="unlock-state font-bold text-amber-300">해제(1P)</span>
+        </button>
+        <button data-unlock="shockwave" class="skill-unlock-btn flex items-center justify-between bg-stone-800 hover:bg-stone-700 p-3 rounded-xl border border-cyan-400/50">
+          <span>💥 6. 진공파</span><span class="unlock-state font-bold text-amber-300">해제(1P)</span>
+        </button>
+      </div>
+      <p class="text-[11px] text-stone-400 text-center">적 로봇 20마리를 처치할 때마다 스킬 포인트 +1</p>
+    </div>
+  </div>
+
+  <!-- 하단 스킬 바 & 실시간 쿨타임 게이지 -->
+  <div id="skillBar" class="hidden absolute bottom-3 left-1/2 -translate-x-1/2 flex flex-col items-center gap-1.5 z-25 pointer-events-auto">
+    <div id="buffStatus" class="hidden flex gap-2 text-[11px] font-bold"></div>
+    <div class="flex gap-1.5 sm:gap-2 bg-stone-900/80 border border-stone-700 p-1.5 rounded-2xl backdrop-blur-sm shadow-2xl">
+      <button data-skill="dash" class="skill-btn relative overflow-hidden w-12 h-14 sm:w-14 sm:h-16 rounded-xl bg-stone-800 border-2 border-sky-400/70 hover:border-sky-300 active:scale-95 transition flex flex-col items-center justify-center">
+        <span class="text-[10px] font-extrabold text-sky-300 absolute top-0.5 left-1">1</span>
+        <span class="text-lg">💨</span>
+        <span class="text-[9px] font-bold text-stone-200 mt-0.5">돌진</span>
+        <div class="cd-overlay hidden absolute inset-0 bg-stone-950/75 flex items-center justify-center">
+          <div class="cd-fill absolute bottom-0 left-0 right-0 bg-sky-500/35"></div>
+          <span class="cd-text relative text-xs font-extrabold text-white drop-shadow"></span>
+        </div>
+      </button>
+
+      <button data-skill="berserk" class="skill-btn relative overflow-hidden w-12 h-14 sm:w-14 sm:h-16 rounded-xl bg-stone-800 border-2 border-rose-500/70 hover:border-rose-400 active:scale-95 transition flex flex-col items-center justify-center">
+        <span class="text-[10px] font-extrabold text-rose-300 absolute top-0.5 left-1">2</span>
+        <span class="text-lg">🔥</span>
+        <span class="text-[9px] font-bold text-stone-200 mt-0.5">광폭화</span>
+        <div class="cd-overlay hidden absolute inset-0 bg-stone-950/75 flex items-center justify-center">
+          <div class="cd-fill absolute bottom-0 left-0 right-0 bg-rose-500/35"></div>
+          <span class="cd-text relative text-xs font-extrabold text-white drop-shadow"></span>
+        </div>
+      </button>
+
+      <button data-skill="heal" class="skill-btn relative overflow-hidden w-12 h-14 sm:w-14 sm:h-16 rounded-xl bg-stone-800 border-2 border-emerald-400/70 hover:border-emerald-300 active:scale-95 transition flex flex-col items-center justify-center">
+        <span class="text-[10px] font-extrabold text-emerald-300 absolute top-0.5 left-1">3</span>
+        <span class="text-lg">💚</span>
+        <span class="text-[9px] font-bold text-stone-200 mt-0.5">힐</span>
+        <div class="cd-overlay hidden absolute inset-0 bg-stone-950/75 flex items-center justify-center">
+          <div class="cd-fill absolute bottom-0 left-0 right-0 bg-emerald-500/35"></div>
+          <span class="cd-text relative text-xs font-extrabold text-white drop-shadow"></span>
+        </div>
+      </button>
+
+      <button data-skill="giant" class="skill-btn relative overflow-hidden w-12 h-14 sm:w-14 sm:h-16 rounded-xl bg-stone-800 border-2 border-amber-400/70 hover:border-amber-300 active:scale-95 transition flex flex-col items-center justify-center">
+        <span class="text-[10px] font-extrabold text-amber-300 absolute top-0.5 left-1">4</span>
+        <span class="text-lg">⚔️</span>
+        <span class="text-[9px] font-bold text-stone-200 mt-0.5">거대화</span>
+        <div class="cd-overlay hidden absolute inset-0 bg-stone-950/75 flex items-center justify-center">
+          <div class="cd-fill absolute bottom-0 left-0 right-0 bg-amber-500/35"></div>
+          <span class="cd-text relative text-xs font-extrabold text-white drop-shadow"></span>
+        </div>
+      </button>
+
+      <button data-skill="fly" class="skill-btn relative overflow-hidden w-12 h-14 sm:w-14 sm:h-16 rounded-xl bg-stone-800 border-2 border-indigo-400/70 hover:border-indigo-300 active:scale-95 transition flex flex-col items-center justify-center">
+        <span class="text-[10px] font-extrabold text-indigo-300 absolute top-0.5 left-1">5</span>
+        <span class="text-lg">🪽</span>
+        <span class="text-[9px] font-bold text-stone-200 mt-0.5">비행</span>
+        <div class="cd-overlay hidden absolute inset-0 bg-stone-950/75 flex items-center justify-center">
+          <div class="cd-fill absolute bottom-0 left-0 right-0 bg-indigo-500/35"></div>
+          <span class="cd-text relative text-xs font-extrabold text-white drop-shadow"></span>
+        </div>
+      </button>
+
+      <button data-skill="shockwave" class="skill-btn relative overflow-hidden w-12 h-14 sm:w-14 sm:h-16 rounded-xl bg-stone-800 border-2 border-cyan-400/70 hover:border-cyan-300 active:scale-95 transition flex flex-col items-center justify-center">
+        <span class="text-[10px] font-extrabold text-cyan-300 absolute top-0.5 left-1">6</span>
+        <span class="text-lg">💥</span>
+        <span class="text-[9px] font-bold text-stone-200 mt-0.5">진공파</span>
+        <div class="cd-overlay hidden absolute inset-0 bg-stone-950/75 flex items-center justify-center">
+          <div class="cd-fill absolute bottom-0 left-0 right-0 bg-cyan-500/35"></div>
+          <span class="cd-text relative text-xs font-extrabold text-white drop-shadow"></span>
+        </div>
+      </button>
+    </div>
+  </div>
+
+  <!-- 게임 오버 창 -->
+  <div id="gameOverOverlay" class="hidden absolute inset-0 bg-stone-950/85 flex items-center justify-center p-4 z-40">
+    <div class="bg-stone-900 border-4 border-rose-500 rounded-2xl p-6 max-w-sm w-full text-center shadow-2xl">
+      <h2 class="text-3xl font-extrabold text-rose-500 mb-2">💥 파괴됨!</h2>
+      <p class="text-stone-300 text-sm mb-5">최종 점수: <strong id="finalScoreText" class="text-yellow-300">0</strong></p>
+      <button id="restartBtn" class="w-full bg-amber-600 hover:bg-amber-500 text-white font-extrabold py-3 rounded-xl border border-amber-400 transition">
+        연구실에서 다시 시작
+      </button>
+    </div>
+  </div>
+
+  <!-- 손가락 모드 가상 마우스 포인터 -->
+  <div id="handPointer" class="hidden fixed w-7 h-7 -ml-3.5 -mt-3.5 rounded-full bg-yellow-400/90 border-4 border-white shadow-[0_0_16px_rgba(250,204,21,0.95)] pointer-events-none z-[100] transition-transform duration-75"></div>
+
+  <script>
+    // =========================================================
+    // 1. DOM 요소 & 기본 상태
+    // =========================================================
+    const container = document.getElementById('gameContainer');
+    const zoneText = document.getElementById('zoneText');
+    const hpText = document.getElementById('hpText');
+    const scoreText = document.getElementById('scoreText');
+    const hudKillText = document.getElementById('hudKillText');
+    const swingStatus = document.getElementById('swingStatus');
+    const returnHubBtn = document.getElementById('returnHubBtn');
+    const promptBox = document.getElementById('promptBox');
+    const elevatorFade = document.getElementById('elevatorFade');
+    const webcamBox = document.getElementById('webcamBox');
+    const videoEl = document.getElementById('video');
+    const handCanvas = document.getElementById('handCanvas');
+    const handCtx = handCanvas.getContext('2d');
+    const gestureBadge = document.getElementById('gestureBadge');
+    const cameraError = document.getElementById('cameraError');
+    const startOverlay = document.getElementById('startOverlay');
+    const statOverlay = document.getElementById('statOverlay');
+    const skillOverlay = document.getElementById('skillOverlay');
+    const skillBar = document.getElementById('skillBar');
+    const buffStatus = document.getElementById('buffStatus');
+    const gameOverOverlay = document.getElementById('gameOverOverlay');
+    const finalScoreText = document.getElementById('finalScoreText');
+    const handPointer = document.getElementById('handPointer');
+
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0xf1f5f9);
+    scene.fog = new THREE.Fog(0xf1f5f9, 30, 140);
+
+    const camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.1, 400);
+    camera.position.set(0, 6, 12);
+
+    const renderer = new THREE.WebGLRenderer({ antialias: true });
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.shadowMap.enabled = true;
+    container.appendChild(renderer.domElement);
+
+    // 조명
+    const hemiLight = new THREE.HemisphereLight(0xffffff, 0x94a3b8, 0.9);
+    scene.add(hemiLight);
+
+    const dirLight = new THREE.DirectionalLight(0xffffff, 1.0);
+    dirLight.position.set(30, 60, 40);
+    dirLight.castShadow = true;
+    scene.add(dirLight);
+
+    window.addEventListener('resize', () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+
+    // 게임 상태 변수
+    let controlMode = 'keyboard';
+    let gameStarted = false;
+    let isGameOver = false;
+    let isStatOpen = false;
+    let isSkillOpen = false;
+    let currentZone = 'hub';
+    let score = 0;
+    let kills = 0;
+    let stats = { str: 0, spd: 0, def: 0 };
+    let statPoints = 0;
+    let skillPoints = 0;
+    let maxPlayerHp = 2;
+    let playerHp = 2;
+
+    let camYaw = 0;
+    let camPitch = 0.42;
+    let lastMouseX = null;
+    let lastMouseY = null;
+
+    let swingCooldown = 0;
+    let currentSwingType = 'horizontal';
+    let interactCooldown = 0;
+    let pointerClickCooldown = 0;
+    let spawnTimer = 0;
+    let isElevatorExiting = false;
+
+    // 스킬 상태
+    const unlockedSkills = {
+      dash: false,
+      berserk: false,
+      heal: false,
+      giant: false,
+      fly: false,
+      shockwave: false
+    };
+    const skillMaxCooldowns = {
+      dash: 2.5,
+      berserk: 20,
+      heal: 15,
+      giant: 20,
+      fly: 25,
+      shockwave: 6
+    };
+    const skillCooldowns = {
+      dash: 0,
+      berserk: 0,
+      heal: 0,
+      giant: 0,
+      fly: 0,
+      shockwave: 0
+    };
+    let dashTimer = 0;
+    let berserkTimer = 0;
+    let giantTimer = 0;
+    let flyTimer = 0;
+
+    // 3D 배열
+    const enemies = [];
+    const dummies = [];
+    const explosions = [];
+    const skillRings = [];
+    const brazierFlames = [];
+    const severedParts = [];
+
+    // 입력 상태
+    const keys = {};
+    let handMoveX = 0;
+    let handMoveZ = 0;
+    let handCamDeltaX = 0;
+    let handCamDeltaY = 0;
+    let prevPeaceSign = false;
+    let prevRightIndexFolded = false;
+
+    // =========================================================
+    // 2. 고퀄리티 복셀 로봇 & 스타워즈 광선검 생성 함수
+    // =========================================================
+    function createVoxelRobot(bodyColor, bladeColor, isPlayer) {
+      const group = new THREE.Group();
+      const bodyMat = new THREE.MeshStandardMaterial({ color: bodyColor, metalness: 0.55, roughness: 0.3 });
+      const darkMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, metalness: 0.75, roughness: 0.25 });
+      const jointMat = new THREE.MeshStandardMaterial({ color: 0x475569, metalness: 0.85, roughness: 0.2 });
+
+      // 발밑 에너지 링
+      const footRing = new THREE.Mesh(
+        new THREE.RingGeometry(1.1, 1.35, 28),
+        new THREE.MeshBasicMaterial({ color: bladeColor, side: THREE.DoubleSide, transparent: true, opacity: 0.7 })
+      );
+      footRing.rotation.x = -Math.PI / 2;
+      footRing.position.y = 0.08;
+      group.add(footRing);
+
+      // 다리 그룹
+      const leftLeg = new THREE.Group();
+      leftLeg.position.set(-0.42, 1.15, 0);
+      const llMesh = new THREE.Mesh(new THREE.BoxGeometry(0.42, 1.05, 0.48), darkMat);
+      llMesh.position.y = -0.52;
+      llMesh.castShadow = true;
+      leftLeg.add(llMesh);
+      const llGuard = new THREE.Mesh(new THREE.BoxGeometry(0.48, 0.38, 0.52), bodyMat);
+      llGuard.position.set(0, -0.68, 0.05);
+      leftLeg.add(llGuard);
+      group.add(leftLeg);
+
+      const rightLeg = new THREE.Group();
+      rightLeg.position.set(0.42, 1.15, 0);
+      const rlMesh = new THREE.Mesh(new THREE.BoxGeometry(0.42, 1.05, 0.48), darkMat);
+      rlMesh.position.y = -0.52;
+      rlMesh.castShadow = true;
+      rightLeg.add(rlMesh);
+      const rlGuard = new THREE.Mesh(new THREE.BoxGeometry(0.48, 0.38, 0.52), bodyMat);
+      rlGuard.position.set(0, -0.68, 0.05);
+      rightLeg.add(rlGuard);
+      group.add(rightLeg);
+
+      // 몸통
+      const torso = new THREE.Group();
+      torso.position.y = 1.95;
+      group.add(torso);
+
+      const chestCore = new THREE.Mesh(new THREE.BoxGeometry(1.3, 1.45, 0.85), bodyMat);
+      chestCore.castShadow = true;
+      torso.add(chestCore);
+
+      const chestPlate = new THREE.Mesh(new THREE.BoxGeometry(1.05, 0.72, 0.2), darkMat);
+      chestPlate.position.set(0, 0.22, 0.45);
+      torso.add(chestPlate);
+
+      const reactorRing = new THREE.Mesh(
+        new THREE.TorusGeometry(0.2, 0.045, 10, 20),
+        new THREE.MeshBasicMaterial({ color: bladeColor })
+      );
+      reactorRing.position.set(0, 0.22, 0.57);
+      torso.add(reactorRing);
+
+      // 등 제트팩
+      const jetpack = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.95, 0.42), darkMat);
+      jetpack.position.set(0, 0.12, -0.58);
+      torso.add(jetpack);
+      for (const tx of [-0.26, 0.26]) {
+        const thruster = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.11, 0.16, 0.28, 10),
+          new THREE.MeshBasicMaterial({ color: bladeColor })
+        );
+        thruster.position.set(tx, -0.45, -0.58);
+        torso.add(thruster);
+      }
+
+      // 이중 어깨 갑옷(폴드론)
+      const leftPauldron = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.52, 0.78), bodyMat);
+      leftPauldron.position.set(-0.92, 0.58, 0);
+      leftPauldron.rotation.z = 0.22;
+      torso.add(leftPauldron);
+
+      const rightPauldron = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.52, 0.78), bodyMat);
+      rightPauldron.position.set(0.92, 0.58, 0);
+      rightPauldron.rotation.z = -0.22;
+      torso.add(rightPauldron);
+
+      // 머리 & 바이저 & 안테나
+      const head = new THREE.Mesh(new THREE.BoxGeometry(0.88, 0.8, 0.84), bodyMat);
+      head.position.set(0, 1.18, 0);
+      head.castShadow = true;
+      torso.add(head);
+
+      const visor = new THREE.Mesh(
+        new THREE.BoxGeometry(0.72, 0.22, 0.1),
+        new THREE.MeshBasicMaterial({ color: bladeColor })
+      );
+      visor.position.set(0, 1.22, 0.42);
+      torso.add(visor);
+
+      const antenna = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.04, 0.6, 8), darkMat);
+      antenna.position.set(0.32, 1.8, -0.1);
+      torso.add(antenna);
+
+      // 왼팔
+      const leftArm = new THREE.Group();
+      leftArm.position.set(-0.95, 0.35, 0);
+      const lShoulder = new THREE.Mesh(new THREE.SphereGeometry(0.22, 10, 10), jointMat);
+      leftArm.add(lShoulder);
+      const lArmMesh = new THREE.Mesh(new THREE.BoxGeometry(0.36, 1.05, 0.38), darkMat);
+      lArmMesh.position.y = -0.5;
+      leftArm.add(lArmMesh);
+      torso.add(leftArm);
+
+      // 오른팔 + 스타워즈 광선검
+      const rightArm = new THREE.Group();
+      rightArm.position.set(0.95, 0.35, 0);
+      const rShoulder = new THREE.Mesh(new THREE.SphereGeometry(0.22, 10, 10), jointMat);
+      rightArm.add(rShoulder);
+      const rArmMesh = new THREE.Mesh(new THREE.BoxGeometry(0.36, 1.05, 0.38), darkMat);
+      rArmMesh.position.y = -0.5;
+      rightArm.add(rArmMesh);
+      torso.add(rightArm);
+
+      const swordPivot = new THREE.Group();
+      swordPivot.position.set(0, -0.95, 0.22);
+      rightArm.add(swordPivot);
+
+      // 광선검 손잡이(금속 원통 + 검은 그립 링)
+      const hilt = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.075, 0.085, 0.72, 14),
+        new THREE.MeshStandardMaterial({ color: 0xcbd5e1, metalness: 0.9, roughness: 0.2 })
+      );
+      hilt.position.set(0, 0.1, 0);
+      swordPivot.add(hilt);
+
+      for (let g = -0.12; g <= 0.24; g += 0.12) {
+        const ring = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.09, 0.04, 14), darkMat);
+        ring.position.set(0, g, 0);
+        swordPivot.add(ring);
+      }
+
+      // 광선검 플라즈마 블레이드(바깥 발광층 + 안쪽 흰색 코어)
+      const bladeOuter = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.068, 0.08, 2.75, 16),
+        new THREE.MeshBasicMaterial({ color: bladeColor, transparent: true, opacity: 0.78 })
+      );
+      bladeOuter.position.set(0, 1.82, 0);
+      swordPivot.add(bladeOuter);
+
+      const bladeCore = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.032, 0.038, 2.72, 12),
+        new THREE.MeshBasicMaterial({ color: 0xffffff })
+      );
+      bladeCore.position.set(0, 1.82, 0);
+      swordPivot.add(bladeCore);
+
+      // 적 체력바
+      let hpBarFill = null;
+      if (!isPlayer) {
+        const barBg = new THREE.Mesh(
+          new THREE.PlaneGeometry(1.7, 0.22),
+          new THREE.MeshBasicMaterial({ color: 0x0f172a, side: THREE.DoubleSide })
+        );
+        barBg.position.set(0, 4.1, 0);
+        group.add(barBg);
+
+        hpBarFill = new THREE.Mesh(
+          new THREE.PlaneGeometry(1.62, 0.15),
+          new THREE.MeshBasicMaterial({ color: 0xf43f5e, side: THREE.DoubleSide })
+        );
+        hpBarFill.position.set(0, 4.1, 0.02);
+        group.add(hpBarFill);
+      }
+
+      return {
+        group,
+        torso,
+        leftLeg,
+        rightLeg,
+        leftArm,
+        rightArm,
+        swordPivot,
+        bladeOuter,
+        footRing,
+        antenna,
+        leftPauldron,
+        rightPauldron,
+        chestPlate,
+        hpBarFill,
+        sliceStage: 0
+      };
+    }
+
+    const player = createVoxelRobot(0x0284c7, 0x38bdf8, true);
+    player.group.position.set(0, 0, 38);
+    scene.add(player.group);
+
+    // 아이언맨 덤-이 스타일 팔 하나 달린 정비 로봇 (1번 방)
+    function createMechanicArmRobot() {
+      const g = new THREE.Group();
+      const base = new THREE.Mesh(
+        new THREE.CylinderGeometry(1.1, 1.35, 0.55, 16),
+        new THREE.MeshStandardMaterial({ color: 0x334155, metalness: 0.7, roughness: 0.3 })
+      );
+      base.position.y = 0.28;
+      g.add(base);
+
+      const lowerArm = new THREE.Mesh(
+        new THREE.BoxGeometry(0.45, 2.3, 0.45),
+        new THREE.MeshStandardMaterial({ color: 0xf59e0b, metalness: 0.4, roughness: 0.4 })
+      );
+      lowerArm.position.set(0, 1.5, 0);
+      lowerArm.rotation.z = -0.2;
+      g.add(lowerArm);
+
+      const joint = new THREE.Mesh(
+        new THREE.SphereGeometry(0.38, 12, 12),
+        new THREE.MeshStandardMaterial({ color: 0x94a3b8, metalness: 0.85, roughness: 0.2 })
+      );
+      joint.position.set(0.24, 2.6, 0);
+      g.add(joint);
+
+      const upperArm = new THREE.Mesh(
+        new THREE.BoxGeometry(0.36, 1.9, 0.36),
+        new THREE.MeshStandardMaterial({ color: 0xe2e8f0, metalness: 0.65, roughness: 0.25 })
+      );
+      upperArm.position.set(0.85, 3.2, 0.2);
+      upperArm.rotation.z = -0.75;
+      g.add(upperArm);
+
+      const claw = new THREE.Mesh(
+        new THREE.TorusGeometry(0.3, 0.08, 10, 16, Math.PI * 1.4),
+        new THREE.MeshBasicMaterial({ color: 0x38bdf8 })
+      );
+      claw.position.set(1.55, 3.7, 0.35);
+      g.add(claw);
+
+      return g;
+    }
+
+    // =========================================================
+    // 3. 흰색 연구실 (긴 복도 + 3개의 방 + 복도 끝 엘리베이터)
+    // =========================================================
+    const hubGroup = new THREE.Group();
+    scene.add(hubGroup);
+
+    const labFloorMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.35, metalness: 0.1 });
+    const labWallMat = new THREE.MeshStandardMaterial({ color: 0xcbd5e1, roughness: 0.55 });
+    const archMat = new THREE.MeshStandardMaterial({ color: 0x94a3b8, metalness: 0.45, roughness: 0.35 });
+    const darkMetalMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, metalness: 0.7, roughness: 0.35 });
+    const glassMat = new THREE.MeshStandardMaterial({ color: 0x7dd3fc, transparent: true, opacity: 0.28, roughness: 0.1 });
+
+    // 메인 복도 바닥
+    const corridorFloor = new THREE.Mesh(new THREE.BoxGeometry(22, 0.5, 120), labFloorMat);
+    corridorFloor.position.set(0, -0.25, 0);
+    corridorFloor.receiveShadow = true;
+    hubGroup.add(corridorFloor);
+
+    const labGrid = new THREE.GridHelper(120, 60, 0x94a3b8, 0xcbd5e1);
+    labGrid.position.y = 0.02;
+    hubGroup.add(labGrid);
+
+    // 1번 방 바닥 (왼쪽 앞: 스탯 분배)
+    const room1Floor = new THREE.Mesh(new THREE.BoxGeometry(28, 0.5, 24), labFloorMat);
+    room1Floor.position.set(-25, -0.25, 18);
+    room1Floor.receiveShadow = true;
+    hubGroup.add(room1Floor);
+
+    // 2번 방 바닥 (오른쪽: 스킬 해제)
+    const room2Floor = new THREE.Mesh(new THREE.BoxGeometry(28, 0.5, 28), labFloorMat);
+    room2Floor.position.set(25, -0.25, 0);
+    room2Floor.receiveShadow = true;
+    hubGroup.add(room2Floor);
+
+    // 3번 방 바닥 (왼쪽 뒤: 지푸라기 인형 연습실)
+    const room3Floor = new THREE.Mesh(new THREE.BoxGeometry(28, 0.5, 26), labFloorMat);
+    room3Floor.position.set(-25, -0.25, -24);
+    room3Floor.receiveShadow = true;
+    hubGroup.add(room3Floor);
+
+    // 연구실 벽 생성 & 충돌 박스 저장
+    const hubWalls = [];
+    const wallTopTrimMat = new THREE.MeshStandardMaterial({ color: 0x64748b, metalness: 0.45, roughness: 0.4 });
+    function addLabWall(x, z, w, d, h = 10) {
+      const wall = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), labWallMat);
+      wall.position.set(x, h / 2, z);
+      wall.castShadow = true;
+      wall.receiveShadow = true;
+      hubGroup.add(wall);
+
+      // 하단/상단 몰딩 라인
+      const trim = new THREE.Mesh(new THREE.BoxGeometry(w + 0.08, 0.45, d + 0.08), wallTopTrimMat);
+      trim.position.set(x, 0.22, z);
+      hubGroup.add(trim);
+
+      const topTrim = new THREE.Mesh(new THREE.BoxGeometry(w + 0.1, 0.4, d + 0.1), wallTopTrimMat);
+      topTrim.position.set(x, h - 0.2, z);
+      hubGroup.add(topTrim);
+
+      hubWalls.push({ minX: x - w / 2, maxX: x + w / 2, minZ: z - d / 2, maxZ: z + d / 2 });
+    }
+
+    // 각 방 출입구 문틀 및 위쪽 벽(상인방) 추가
+    function addDoorFrame(x, z, width, accentColor) {
+      const headerH = 3.2;
+      const doorH = 6.8;
+      const header = new THREE.Mesh(new THREE.BoxGeometry(0.95, headerH, width), labWallMat);
+      header.position.set(x, doorH + headerH / 2, z);
+      header.castShadow = true;
+      header.receiveShadow = true;
+      hubGroup.add(header);
+
+      const topBar = new THREE.Mesh(new THREE.BoxGeometry(1.15, 0.45, width + 0.9), darkMetalMat);
+      topBar.position.set(x, doorH, z);
+      hubGroup.add(topBar);
+
+      for (const side of [-1, 1]) {
+        const post = new THREE.Mesh(new THREE.BoxGeometry(1.15, doorH, 0.55), darkMetalMat);
+        post.position.set(x, doorH / 2, z + side * (width / 2));
+        hubGroup.add(post);
+      }
+
+      const neon = new THREE.Mesh(new THREE.BoxGeometry(1.22, 0.22, width - 0.4), new THREE.MeshBasicMaterial({ color: accentColor }));
+      neon.position.set(x, doorH + 0.4, z);
+      hubGroup.add(neon);
+    }
+
+    const wallT = 0.8;
+    // 복도 남/북 끝 벽
+    addLabWall(0, 60, 22.8, wallT);
+    addLabWall(0, -60, 22.8, wallT);
+
+    // 복도 왼쪽 벽 (x = -11): 1번 방(z: 14~22), 3번 방(z: -28~-20) 출입구 개방
+    addLabWall(-11, 41, wallT, 38);       // z: 22 ~ 60
+    addLabWall(-11, -3, wallT, 34);       // z: -20 ~ 14
+    addLabWall(-11, -44, wallT, 32);      // z: -60 ~ -28
+    addDoorFrame(-11, 18, 8, 0xf59e0b);   // 1번 방 (스탯 분배) 문틀
+    addDoorFrame(-11, -24, 8, 0x22c55e);  // 3번 방 (연습실) 문틀
+
+    // 복도 오른쪽 벽 (x = 11): 2번 방(z: -4~4) 출입구 개방
+    addLabWall(11, 32, wallT, 56);        // z: 4 ~ 60
+    addLabWall(11, -32, wallT, 56);       // z: -60 ~ -4
+    addDoorFrame(11, 0, 8, 0x38bdf8);     // 2번 방 (스킬 해제) 문틀
+
+    // 1번 방 외벽 (x: -39~-11, z: 6~30)
+    addLabWall(-39, 18, wallT, 24.8);
+    addLabWall(-25, 30, 28.8, wallT);
+    addLabWall(-25, 6, 28.8, wallT);
+
+    // 2번 방 외벽 (x: 11~39, z: -14~14)
+    addLabWall(39, 0, wallT, 28.8);
+    addLabWall(25, 14, 28.8, wallT);
+    addLabWall(25, -14, 28.8, wallT);
+
+    // 3번 방 외벽 (x: -39~-11, z: -37~-11)
+    addLabWall(-39, -24, wallT, 26.8);
+    addLabWall(-25, -11, 28.8, wallT);
+    addLabWall(-25, -37, 28.8, wallT);
+
+    // 1번 방과 3번 방 사이 공간(z: -11 ~ 6)을 막는 구분 격벽
+    addLabWall(-25, -2.5, 28.8, wallT, 6.5);
+
+    // 1번 방: 팔 하나 달린 정비 로봇 (스탯 분배 NPC)
+    const statNpc = createMechanicArmRobot();
+    statNpc.position.set(-25, 0, 18);
+    hubGroup.add(statNpc);
+
+    // 2번 방: 스킬 해제 터미널
+    const skillTerminal = new THREE.Group();
+    skillTerminal.position.set(25, 0, 0);
+    const termBase = new THREE.Mesh(
+      new THREE.BoxGeometry(2.6, 1.4, 2.0),
+      new THREE.MeshStandardMaterial({ color: 0x1e293b, metalness: 0.7, roughness: 0.3 })
+    );
+    termBase.position.y = 0.7;
+    skillTerminal.add(termBase);
+    const termScreen = new THREE.Mesh(
+      new THREE.BoxGeometry(2.2, 1.5, 0.2),
+      new THREE.MeshBasicMaterial({ color: 0x38bdf8 })
+    );
+    termScreen.position.set(0, 2.3, 0);
+    termScreen.rotation.x = -0.25;
+    skillTerminal.add(termScreen);
+    hubGroup.add(skillTerminal);
+
+    // 3번 방: 지푸라기 인형 연습실 (3개)
+    const dummyPositions = [
+      { x: -20, z: -24 },
+      { x: -25, z: -28 },
+      { x: -30, z: -24 }
+    ];
+    for (const dp of dummyPositions) {
+      const dummy = new THREE.Group();
+      dummy.position.set(dp.x, 0, dp.z);
+      const pole = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.15, 0.2, 3.4, 8),
+        new THREE.MeshStandardMaterial({ color: 0x78350f, roughness: 0.95 })
+      );
+      pole.position.y = 1.7;
+      dummy.add(pole);
+      const crossArm = new THREE.Mesh(
+        new THREE.BoxGeometry(2.6, 0.25, 0.25),
+        new THREE.MeshStandardMaterial({ color: 0x78350f, roughness: 0.95 })
+      );
+      crossArm.position.y = 2.4;
+      dummy.add(crossArm);
+      const straw = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.65, 0.85, 1.8, 10),
+        new THREE.MeshStandardMaterial({ color: 0xd97706, roughness: 1.0 })
+      );
+      straw.position.y = 2.1;
+      dummy.add(straw);
+      const head = new THREE.Mesh(new THREE.SphereGeometry(0.55, 10, 10), new THREE.MeshStandardMaterial({ color: 0xf59e0b, roughness: 1.0 }));
+      head.position.y = 3.55;
+      dummy.add(head);
+      hubGroup.add(dummy);
+      dummies.push({ group: dummy, hitFlash: 0 });
+    }
+
+    // 복도 천장 아치형 LED 조명 프레임
+    for (let az = -45; az <= 45; az += 18) {
+      const pillarL = new THREE.Mesh(new THREE.BoxGeometry(0.9, 10.5, 0.9), archMat);
+      pillarL.position.set(-10.4, 5.25, az);
+      hubGroup.add(pillarL);
+      const pillarR = new THREE.Mesh(new THREE.BoxGeometry(0.9, 10.5, 0.9), archMat);
+      pillarR.position.set(10.4, 5.25, az);
+      hubGroup.add(pillarR);
+      const beam = new THREE.Mesh(new THREE.BoxGeometry(21.6, 0.7, 0.9), archMat);
+      beam.position.set(0, 10.6, az);
+      hubGroup.add(beam);
+      const strip = new THREE.Mesh(new THREE.BoxGeometry(16, 0.16, 0.4), new THREE.MeshBasicMaterial({ color: 0xe0f2fe }));
+      strip.position.set(0, 10.22, az);
+      hubGroup.add(strip);
+    }
+
+    // 화분, 실험 책상, 서버 랙, 유리 캡슐
+    function addLabPlant(x, z) {
+      const pot = new THREE.Mesh(new THREE.CylinderGeometry(0.65, 0.5, 1.0, 12), new THREE.MeshStandardMaterial({ color: 0xf1f5f9 }));
+      pot.position.set(x, 0.5, z);
+      hubGroup.add(pot);
+      const plant = new THREE.Mesh(new THREE.DodecahedronGeometry(0.75, 0), new THREE.MeshStandardMaterial({ color: 0x22c55e, roughness: 0.8 }));
+      plant.position.set(x, 1.45, z);
+      hubGroup.add(plant);
+    }
+    addLabPlant(-8.5, 42);
+    addLabPlant(8.5, 42);
+    addLabPlant(-8.5, -46);
+    addLabPlant(8.5, -46);
+
+    const desk = new THREE.Mesh(new THREE.BoxGeometry(5.5, 1.5, 2.2), archMat);
+    desk.position.set(-32, 0.75, 12);
+    hubGroup.add(desk);
+    const deskScreen = new THREE.Mesh(new THREE.BoxGeometry(3.2, 1.6, 0.15), new THREE.MeshBasicMaterial({ color: 0xf59e0b }));
+    deskScreen.position.set(-32, 2.5, 11.4);
+    hubGroup.add(deskScreen);
+
+    for (let s = 0; s < 3; s++) {
+      const rack = new THREE.Mesh(new THREE.BoxGeometry(1.8, 5.2, 1.6), darkMetalMat);
+      rack.position.set(34, 2.6, -6 + s * 6);
+      hubGroup.add(rack);
+      const rackLight = new THREE.Mesh(new THREE.BoxGeometry(0.18, 4.2, 0.2), new THREE.MeshBasicMaterial({ color: 0x38bdf8 }));
+      rackLight.position.set(33.05, 2.6, -6 + s * 6);
+      hubGroup.add(rackLight);
+    }
+
+    const capsuleBase = new THREE.Mesh(new THREE.CylinderGeometry(1.6, 1.8, 0.6, 20), darkMetalMat);
+    capsuleBase.position.set(22, 0.3, -8);
+    hubGroup.add(capsuleBase);
+    const capsuleGlass = new THREE.Mesh(new THREE.CylinderGeometry(1.35, 1.35, 5.5, 20), glassMat);
+    capsuleGlass.position.set(22, 3.3, -8);
+    hubGroup.add(capsuleGlass);
+
+    const cautionStrip = new THREE.Mesh(new THREE.BoxGeometry(18, 0.06, 0.6), new THREE.MeshBasicMaterial({ color: 0x22c55e }));
+    cautionStrip.position.set(-24, 0.04, -15.5);
+    hubGroup.add(cautionStrip);
+
+    // 복도 끝 엘리베이터
+    const hubElevator = new THREE.Group();
+    hubElevator.position.set(0, 0, -56);
+    const elevFrameMat = new THREE.MeshStandardMaterial({ color: 0x334155, metalness: 0.7, roughness: 0.3 });
+    const elevDoorMat = new THREE.MeshStandardMaterial({ color: 0x94a3b8, metalness: 0.8, roughness: 0.25 });
+
+    const elevBack = new THREE.Mesh(new THREE.BoxGeometry(5.6, 7.4, 0.4), elevFrameMat);
+    elevBack.position.set(0, 3.7, -1.6);
+    hubElevator.add(elevBack);
+    const elevLeftWall = new THREE.Mesh(new THREE.BoxGeometry(0.5, 7.4, 3.6), elevFrameMat);
+    elevLeftWall.position.set(-2.6, 3.7, 0);
+    hubElevator.add(elevLeftWall);
+    const elevRightWall = new THREE.Mesh(new THREE.BoxGeometry(0.5, 7.4, 3.6), elevFrameMat);
+    elevRightWall.position.set(2.6, 3.7, 0);
+    hubElevator.add(elevRightWall);
+    const elevTop = new THREE.Mesh(new THREE.BoxGeometry(5.8, 0.6, 3.8), elevFrameMat);
+    elevTop.position.set(0, 7.4, 0);
+    hubElevator.add(elevTop);
+
+    const elevDoorL = new THREE.Mesh(new THREE.BoxGeometry(2.2, 6.8, 0.2), elevDoorMat);
+    elevDoorL.position.set(-1.12, 3.4, 1.7);
+    hubElevator.add(elevDoorL);
+    const elevDoorR = new THREE.Mesh(new THREE.BoxGeometry(2.2, 6.8, 0.2), elevDoorMat);
+    elevDoorR.position.set(1.12, 3.4, 1.7);
+    hubElevator.add(elevDoorR);
+
+    const elevSign = new THREE.Mesh(new THREE.BoxGeometry(4.2, 0.7, 0.4), new THREE.MeshBasicMaterial({ color: 0x22c55e }));
+    elevSign.position.set(0, 7.6, 1.85);
+    hubElevator.add(elevSign);
+    hubGroup.add(hubElevator);
+
+    // =========================================================
+    // 4. 고대 유적 (300 x 300)
+    // =========================================================
+    const ruinsGroup = new THREE.Group();
+    ruinsGroup.visible = false;
+    scene.add(ruinsGroup);
+
+    const ruinsFloor = new THREE.Mesh(
+      new THREE.PlaneGeometry(300, 300),
+      new THREE.MeshStandardMaterial({ color: 0xc2b280, roughness: 1.0 })
+    );
+    ruinsFloor.rotation.x = -Math.PI / 2;
+    ruinsFloor.receiveShadow = true;
+    ruinsGroup.add(ruinsFloor);
+
+    const stoneMat = new THREE.MeshStandardMaterial({ color: 0xa8a29e, roughness: 0.9 });
+    const darkStoneMat = new THREE.MeshStandardMaterial({ color: 0x57534e, roughness: 0.95 });
+    const mossMat = new THREE.MeshStandardMaterial({ color: 0x4d7c0f, roughness: 1.0 });
+    const trunkMat = new THREE.MeshStandardMaterial({ color: 0x78350f, roughness: 0.95 });
+    const leafMat = new THREE.MeshStandardMaterial({ color: 0x3f6212, roughness: 0.9 });
+
+    // 중앙 고대 석판
+    for (let tx = -3; tx <= 3; tx++) {
+      for (let tz = -3; tz <= 3; tz++) {
+        if ((tx + tz) % 2 === 0) {
+          const tile = new THREE.Mesh(
+            new THREE.BoxGeometry(10.5, 0.16, 10.5),
+            (Math.abs(tx) + Math.abs(tz)) % 3 === 0 ? mossMat : stoneMat
+          );
+          tile.position.set(tx * 12, 0.04, tz * 12 - 12);
+          tile.receiveShadow = true;
+          ruinsGroup.add(tile);
+        }
+      }
+    }
+
+    // 불타는 청동 화로
+    for (let i = 0; i < 8; i++) {
+      const ang = (i / 8) * Math.PI * 2;
+      const bx = Math.cos(ang) * 28;
+      const bz = Math.sin(ang) * 28 - 10;
+      const pedestal = new THREE.Mesh(new THREE.CylinderGeometry(0.9, 1.3, 3.2, 8), darkStoneMat);
+      pedestal.position.set(bx, 1.6, bz);
+      ruinsGroup.add(pedestal);
+      const bowl = new THREE.Mesh(new THREE.CylinderGeometry(1.5, 0.85, 0.9, 10), new THREE.MeshStandardMaterial({ color: 0x92400e, metalness: 0.7, roughness: 0.4 }));
+      bowl.position.set(bx, 3.45, bz);
+      ruinsGroup.add(bowl);
+      const flame = new THREE.Mesh(new THREE.ConeGeometry(0.85, 2.2, 8), new THREE.MeshBasicMaterial({ color: 0xf97316 }));
+      flame.position.set(bx, 4.7, bz);
+      ruinsGroup.add(flame);
+      brazierFlames.push({ mesh: flame, phase: i * 1.1 });
+    }
+
+    // 무너진 거대 아치 4기
+    for (let a = 0; a < 4; a++) {
+      const ang = (a / 4) * Math.PI * 2 + Math.PI / 4;
+      const ax = Math.cos(ang) * 58;
+      const az = Math.sin(ang) * 58;
+      const archGroup = new THREE.Group();
+      archGroup.position.set(ax, 0, az);
+      archGroup.rotation.y = -ang + Math.PI / 2;
+
+      const leftP = new THREE.Mesh(new THREE.BoxGeometry(3.8, 18, 3.8), stoneMat);
+      leftP.position.set(-6.5, 9, 0);
+      archGroup.add(leftP);
+      const rightP = new THREE.Mesh(new THREE.BoxGeometry(3.8, 18, 3.8), stoneMat);
+      rightP.position.set(6.5, 9, 0);
+      archGroup.add(rightP);
+      const lintel = new THREE.Mesh(new THREE.BoxGeometry(18.5, 3.4, 4.2), stoneMat);
+      lintel.position.set(0, 19.2, 0);
+      archGroup.add(lintel);
+      const archMoss = new THREE.Mesh(new THREE.BoxGeometry(16, 0.8, 4.3), mossMat);
+      archMoss.position.set(0, 21.1, 0);
+      archGroup.add(archMoss);
+      ruinsGroup.add(archGroup);
+    }
+
+    // 거대 석조 기둥
+    for (let i = 0; i < 24; i++) {
+      const angle = (i / 24) * Math.PI * 2;
+      const dist = 42 + (i % 3) * 32;
+      const px = Math.cos(angle) * dist;
+      const pz = Math.sin(angle) * dist;
+      const h = 10 + (i % 4) * 4;
+      const base = new THREE.Mesh(new THREE.BoxGeometry(4.4, 1.4, 4.4), darkStoneMat);
+      base.position.set(px, 0.7, pz);
+      ruinsGroup.add(base);
+      const pillar = new THREE.Mesh(new THREE.BoxGeometry(3.2, h, 3.2), stoneMat);
+      pillar.position.set(px, h / 2, pz);
+      pillar.castShadow = true;
+      ruinsGroup.add(pillar);
+      const moss = new THREE.Mesh(new THREE.BoxGeometry(3.6, 0.7, 3.6), mossMat);
+      moss.position.set(px, h + 0.25, pz);
+      ruinsGroup.add(moss);
+    }
+
+    // 큰 바위 잔해
+    for (let r = 0; r < 22; r++) {
+      const ang = Math.random() * Math.PI * 2;
+      const dist = 26 + Math.random() * 88;
+      const rock = new THREE.Mesh(new THREE.DodecahedronGeometry(1.8 + Math.random() * 2.4, 0), darkStoneMat);
+      rock.position.set(Math.cos(ang) * dist, 1.1, Math.sin(ang) * dist);
+      rock.rotation.set(Math.random(), Math.random(), Math.random());
+      ruinsGroup.add(rock);
+    }
+
+    // 큰 나무들
+    for (let t = 0; t < 18; t++) {
+      const ang = (t / 18) * Math.PI * 2 + 0.15;
+      const dist = 62 + (t % 3) * 24;
+      const tx = Math.cos(ang) * dist;
+      const tz = Math.sin(ang) * dist;
+      const trunk = new THREE.Mesh(new THREE.CylinderGeometry(1.1, 1.8, 12, 8), trunkMat);
+      trunk.position.set(tx, 6, tz);
+      ruinsGroup.add(trunk);
+      const crown1 = new THREE.Mesh(new THREE.ConeGeometry(6.8, 9, 7), leafMat);
+      crown1.position.set(tx, 14, tz);
+      ruinsGroup.add(crown1);
+      const crown2 = new THREE.Mesh(new THREE.ConeGeometry(5.0, 7, 7), mossMat);
+      crown2.position.set(tx, 19, tz);
+      ruinsGroup.add(crown2);
+    }
+
+    // 피라미드 신전 실루엣
+    for (let step = 0; step < 5; step++) {
+      const size = 56 - step * 9;
+      const py = new THREE.Mesh(new THREE.BoxGeometry(size, 7.5, size), stoneMat);
+      py.position.set(0, step * 7.2 + 3.75, -122);
+      ruinsGroup.add(py);
+    }
+
+    // 공중 먼지 입자
+    const dustGeo = new THREE.BufferGeometry();
+    const dustCount = 280;
+    const dustPositions = new Float32Array(dustCount * 3);
+    for (let i = 0; i < dustCount; i++) {
+      dustPositions[i * 3] = (Math.random() - 0.5) * 220;
+      dustPositions[i * 3 + 1] = Math.random() * 25;
+      dustPositions[i * 3 + 2] = (Math.random() - 0.5) * 220;
+    }
+    dustGeo.setAttribute('position', new THREE.BufferAttribute(dustPositions, 3));
+    const dustPoints = new THREE.Points(
+      dustGeo,
+      new THREE.PointsMaterial({ color: 0xfde68a, size: 0.35, transparent: true, opacity: 0.5 })
+    );
+    scene.add(dustPoints);
+
+    // =========================================================
+    // 5. 이펙트 & 적 생성 / 스킬 함수
+    // =========================================================
+    function spawnExplosion3D(pos, color) {
+      for (let i = 0; i < 8; i++) {
+        const p = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.32, 0.32), new THREE.MeshBasicMaterial({ color }));
+        p.position.copy(pos);
+        scene.add(p);
+        explosions.push({
+          mesh: p,
+          vel: new THREE.Vector3((Math.random() - 0.5) * 0.6, Math.random() * 0.5 + 0.1, (Math.random() - 0.5) * 0.6),
+          life: 24
+        });
+      }
+    }
+
+    function spawnSkillRing(pos, color, maxScale) {
+      const ring = new THREE.Mesh(
+        new THREE.RingGeometry(0.8, 1.3, 32),
+        new THREE.MeshBasicMaterial({ color, side: THREE.DoubleSide, transparent: true, opacity: 0.9 })
+      );
+      ring.rotation.x = -Math.PI / 2;
+      ring.position.set(pos.x, pos.y + 0.2, pos.z);
+      scene.add(ring);
+      skillRings.push({ mesh: ring, scale: 1, maxScale, life: 28 });
+    }
+
+    function clearEnemies() {
+      for (const e of enemies) scene.remove(e.group);
+      enemies.length = 0;
+    }
+
+    function spawnEnemy() {
+      const bot = createVoxelRobot(0xe11d48, 0xfb7185, false);
+      const angle = Math.random() * Math.PI * 2;
+      const dist = 28 + Math.random() * 20;
+      const ex = Math.max(-110, Math.min(110, player.group.position.x + Math.cos(angle) * dist));
+      const ez = Math.max(-110, Math.min(110, player.group.position.z + Math.sin(angle) * dist));
+      bot.group.position.set(ex, 0, ez);
+      scene.add(bot.group);
+
+      const waveScale = 1 + Math.floor(kills / 5) * 0.15;
+      const maxHp = Math.round(5 * waveScale);
+      enemies.push({
+        ...bot,
+        hp: maxHp,
+        maxHp,
+        speed: 0.14 + Math.random() * 0.05,
+        attackDamage: 1 + Math.floor(kills / 10),
+        attackCooldown: 40,
+        attackState: 'idle',
+        windupStart: 0
+      });
+    }
+
+    function sliceOffEnemyPart(bot) {
+      const hitPos = bot.group.position.clone().add(new THREE.Vector3(0, 2.0, 0));
+      let partToDetach = null;
+
+      if (bot.sliceStage === 0 && bot.antenna) partToDetach = bot.antenna;
+      else if (bot.sliceStage === 1 && bot.leftPauldron) partToDetach = bot.leftPauldron;
+      else if (bot.sliceStage === 2 && bot.leftArm) partToDetach = bot.leftArm;
+      else if (bot.sliceStage === 3 && bot.chestPlate) partToDetach = bot.chestPlate;
+      else if (bot.sliceStage === 4 && bot.rightPauldron) partToDetach = bot.rightPauldron;
+      bot.sliceStage++;
+
+      if (partToDetach && partToDetach.parent) {
+        const worldPos = new THREE.Vector3();
+        partToDetach.getWorldPosition(worldPos);
+        const clone = partToDetach.clone();
+        clone.position.copy(worldPos);
+        scene.add(clone);
+        partToDetach.visible = false;
+
+        severedParts.push({
+          mesh: clone,
+          vel: new THREE.Vector3((Math.random() - 0.5) * 0.45, 0.22 + Math.random() * 0.25, (Math.random() - 0.5) * 0.45),
+          rotVel: new THREE.Vector3((Math.random() - 0.5) * 0.25, (Math.random() - 0.5) * 0.25, (Math.random() - 0.5) * 0.25),
+          life: 65
+        });
+      }
+      spawnExplosion3D(hitPos, 0xfb7185);
+    }
+
+    function isAnySkillActive() {
+      return dashTimer > 0 || berserkTimer > 0 || giantTimer > 0 || flyTimer > 0;
+    }
+
+    function useSkill(name) {
+      if (!gameStarted || isGameOver || isStatOpen || isSkillOpen) return;
+      if (!unlockedSkills[name]) return;
+      if (skillCooldowns[name] > 0) return;
+      if (isAnySkillActive()) return;
+
+      skillCooldowns[name] = skillMaxCooldowns[name];
+
+      if (name === 'dash') {
+        dashTimer = 0.4;
+        spawnSkillRing(player.group.position, 0x38bdf8, 4.5);
+        swingStatus.textContent = '💨 돌진!';
+      } else if (name === 'berserk') {
+        berserkTimer = 60;
+        spawnSkillRing(player.group.position, 0xf43f5e, 6.0);
+        swingStatus.textContent = '🔥 광폭화!';
+      } else if (name === 'heal') {
+        playerHp = maxPlayerHp;
+        spawnSkillRing(player.group.position, 0x22c55e, 5.0);
+        spawnExplosion3D(player.group.position.clone().add(new THREE.Vector3(0, 2, 0)), 0x22c55e);
+        swingStatus.textContent = '💚 체력 회복!';
+        updateUI();
+      } else if (name === 'giant') {
+        giantTimer = 15;
+        player.swordPivot.scale.set(3, 3, 3);
+        spawnSkillRing(player.group.position, 0xf59e0b, 6.5);
+        swingStatus.textContent = '⚔️ 거대화!';
+      } else if (name === 'fly') {
+        flyTimer = 30;
+        spawnSkillRing(player.group.position, 0x818cf8, 5.0);
+        swingStatus.textContent = '🪽 비행 (Space 상승)';
+      } else if (name === 'shockwave') {
+        spawnSkillRing(player.group.position, 0x22d3ee, 10.5);
+        const radius = 10.5;
+        for (const bot of enemies) {
+          const diff = new THREE.Vector3().subVectors(bot.group.position, player.group.position);
+          diff.y = 0;
+          if (diff.length() < radius && diff.length() > 0.01) {
+            bot.group.position.addScaledVector(diff.normalize(), 12);
+            sliceOffEnemyPart(bot);
+          }
+        }
+        swingStatus.textContent = '💥 진공파!';
+      }
+      updateSkillUI();
+    }
+
+    function updateSkillUI() {
+      const anyActive = isAnySkillActive();
+      document.querySelectorAll('.skill-btn').forEach((btn) => {
+        const s = btn.dataset.skill;
+        const overlay = btn.querySelector('.cd-overlay');
+        const fill = btn.querySelector('.cd-fill');
+        const text = btn.querySelector('.cd-text');
+        const cd = skillCooldowns[s];
+        const maxCd = skillMaxCooldowns[s];
+
+        btn.style.opacity = !unlockedSkills[s] ? '0.32' : (anyActive && cd <= 0 ? '0.55' : '1');
+        if (cd > 0) {
+          overlay.classList.remove('hidden');
+          fill.style.height = `${Math.min(100, (cd / maxCd) * 100)}%`;
+          text.textContent = `${Math.ceil(cd)}s`;
+        } else {
+          overlay.classList.add('hidden');
+        }
+      });
+
+      const buffs = [];
+      if (berserkTimer > 0) buffs.push(`<span class="bg-rose-600/90 px-2 py-0.5 rounded-full">🔥 광폭화 ${Math.ceil(berserkTimer)}s</span>`);
+      if (giantTimer > 0) buffs.push(`<span class="bg-amber-600/90 px-2 py-0.5 rounded-full">⚔️ 거대화 ${Math.ceil(giantTimer)}s</span>`);
+      if (flyTimer > 0) buffs.push(`<span class="bg-indigo-600/90 px-2 py-0.5 rounded-full">🪽 비행 ${Math.ceil(flyTimer)}s</span>`);
+
+      if (buffs.length > 0) {
+        buffStatus.innerHTML = buffs.join('');
+        buffStatus.classList.remove('hidden');
+      } else {
+        buffStatus.classList.add('hidden');
+      }
+
+      document.getElementById('skillKillCountText').textContent = kills;
+      document.getElementById('skillPointsText').textContent = skillPoints;
+      const unlockedCount = Object.values(unlockedSkills).filter(Boolean).length;
+      document.getElementById('skillUnlockedCountText').textContent = unlockedCount;
+
+      document.querySelectorAll('.skill-unlock-btn').forEach((btn) => {
+        const s = btn.dataset.unlock;
+        const st = btn.querySelector('.unlock-state');
+        if (unlockedSkills[s]) {
+          st.textContent = '해제됨';
+          st.className = 'unlock-state font-bold text-emerald-400';
+        } else {
+          st.textContent = '해제(1P)';
+          st.className = 'unlock-state font-bold text-amber-300';
+        }
+      });
+    }
+
+    function updateUI() {
+      zoneText.textContent = currentZone === 'hub' ? '연구실' : '고대 유적';
+      hpText.textContent = `${Math.max(0, playerHp)} / ${maxPlayerHp}`;
+      scoreText.textContent = score;
+      hudKillText.textContent = kills;
+      document.getElementById('killCountText').textContent = kills;
+      document.getElementById('statPointsText').textContent = statPoints;
+      document.getElementById('statTotalText').textContent = stats.str + stats.spd + stats.def;
+      document.getElementById('strLvText').textContent = stats.str;
+      document.getElementById('spdLvText').textContent = stats.spd;
+      document.getElementById('defLvText').textContent = stats.def;
+      updateSkillUI();
+    }
+
+    function travelToZone(zone) {
+      elevatorFade.classList.remove('hidden');
+      setTimeout(() => {
+        currentZone = zone;
+        clearEnemies();
+        if (zone === 'ruins') {
+          hubGroup.visible = false;
+          ruinsGroup.visible = true;
+          scene.background.setHex(0xd6b98c);
+          scene.fog.color.setHex(0xd6b98c);
+          scene.fog.near = 40;
+          scene.fog.far = 220;
+          player.group.position.set(0, 0, 12);
+          returnHubBtn.classList.remove('hidden');
+          isElevatorExiting = true;
+          for (let i = 0; i < 3; i++) spawnEnemy();
+        } else {
+          hubGroup.visible = true;
+          ruinsGroup.visible = false;
+          scene.background.setHex(0xf1f5f9);
+          scene.fog.color.setHex(0xf1f5f9);
+          scene.fog.near = 30;
+          scene.fog.far = 140;
+          player.group.position.set(0, 0, 38);
+          returnHubBtn.classList.add('hidden');
+          playerHp = maxPlayerHp;
+        }
+        updateUI();
+        setTimeout(() => {
+          elevatorFade.classList.add('hidden');
+          isElevatorExiting = false;
+        }, 450);
+      }, 350);
+    }
+
+    function triggerAttack() {
+      if (!gameStarted || isGameOver || isStatOpen || isSkillOpen) return;
+      if (swingCooldown > 0) return;
+      swingCooldown = 16;
+      currentSwingType = Math.random() < 0.5 ? 'horizontal' : 'vertical';
+      swingStatus.textContent = currentSwingType === 'horizontal' ? '가로베기!' : '세로베기!';
+
+      // 3번 방 지푸라기 인형 타격
+      if (currentZone === 'hub') {
+        for (const d of dummies) {
+          if (player.group.position.distanceTo(d.group.position) < (giantTimer > 0 ? 7.5 : 4.2)) {
+            d.hitFlash = 10;
+            spawnExplosion3D(d.group.position.clone().add(new THREE.Vector3(0, 2.2, 0)), 0xf59e0b);
+          }
+        }
+      }
+    }
+
+    function triggerInteract() {
+      if (interactCooldown > 0) return;
+      interactCooldown = 20;
+
+      if (isStatOpen) {
+        isStatOpen = false;
+        statOverlay.classList.add('hidden');
+        return;
+      }
+      if (isSkillOpen) {
+        isSkillOpen = false;
+        skillOverlay.classList.add('hidden');
+        return;
+      }
+
+      if (currentZone === 'hub') {
+        if (player.group.position.distanceTo(statNpc.position) < 6.5) {
+          isStatOpen = true;
+          statOverlay.classList.remove('hidden');
+          updateUI();
+        } else if (player.group.position.distanceTo(skillTerminal.position) < 6.5) {
+          isSkillOpen = true;
+          skillOverlay.classList.remove('hidden');
+          updateSkillUI();
+        } else if (player.group.position.distanceTo(hubElevator.position) < 7.5) {
+          travelToZone('ruins');
+        }
+      }
+    }
+
+    // =========================================================
+    // 6. UI 이벤트 & 키보드 / 마우스 입력
+    // =========================================================
+    document.getElementById('btnKeyboardMode').addEventListener('click', () => {
+      controlMode = 'keyboard';
+      gameStarted = true;
+      startOverlay.classList.add('hidden');
+      skillBar.classList.remove('hidden');
+      updateUI();
+    });
+
+    document.getElementById('btnHandMode').addEventListener('click', () => {
+      controlMode = 'hand';
+      gameStarted = true;
+      startOverlay.classList.add('hidden');
+      skillBar.classList.remove('hidden');
+      webcamBox.classList.remove('hidden');
+      initHandTracking();
+      updateUI();
+    });
+
+    document.getElementById('closeStatBtn').addEventListener('click', () => {
+      isStatOpen = false;
+      statOverlay.classList.add('hidden');
+    });
+
+    document.getElementById('closeSkillBtn').addEventListener('click', () => {
+      isSkillOpen = false;
+      skillOverlay.classList.add('hidden');
+    });
+
+    document.querySelectorAll('.stat-up-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const s = btn.dataset.stat;
+        if (statPoints <= 0 || stats[s] >= 10 || stats.str + stats.spd + stats.def >= 30) return;
+        stats[s]++;
+        statPoints--;
+        if (s === 'def') {
+          maxPlayerHp = 2 + stats.def * 2;
+          playerHp = Math.min(maxPlayerHp, playerHp + 2);
+        }
+        updateUI();
+      });
+    });
+
+    document.querySelectorAll('.skill-unlock-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const s = btn.dataset.unlock;
+        if (unlockedSkills[s] || skillPoints <= 0) return;
+        unlockedSkills[s] = true;
+        skillPoints--;
+        updateSkillUI();
+      });
+    });
+
+    document.querySelectorAll('.skill-btn').forEach((btn) => {
+      btn.addEventListener('click', () => useSkill(btn.dataset.skill));
+    });
+
+    returnHubBtn.addEventListener('click', () => travelToZone('hub'));
+
+    document.getElementById('restartBtn').addEventListener('click', () => {
+      isGameOver = false;
+      gameOverOverlay.classList.add('hidden');
+      playerHp = maxPlayerHp;
+      travelToZone('hub');
+    });
+
+    window.addEventListener('keydown', (e) => {
+      const k = e.key.toLowerCase();
+      keys[k] = true;
+      if (k === 'e' || k === 'escape') triggerInteract();
+      if (k === '1') useSkill('dash');
+      if (k === '2') useSkill('berserk');
+      if (k === '3') useSkill('heal');
+      if (k === '4') useSkill('giant');
+      if (k === '5') useSkill('fly');
+      if (k === '6') useSkill('shockwave');
+    });
+
+    window.addEventListener('keyup', (e) => {
+      keys[e.key.toLowerCase()] = false;
+    });
+
+    window.addEventListener('mousemove', (e) => {
+      if (!gameStarted || isGameOver || isStatOpen || isSkillOpen) {
+        lastMouseX = null;
+        lastMouseY = null;
+        return;
+      }
+      if (lastMouseX !== null && lastMouseY !== null) {
+        const dx = e.clientX - lastMouseX;
+        const dy = e.clientY - lastMouseY;
+        camYaw -= dx * 0.0068;
+        camPitch = Math.max(0.15, Math.min(1.35, camPitch + dy * 0.0046));
+      }
+      lastMouseX = e.clientX;
+      lastMouseY = e.clientY;
+    });
+
+    window.addEventListener('mousedown', (e) => {
+      if (e.button !== 0) return;
+      if (e.target.closest('button')) return;
+      triggerAttack();
+    });
+
+    window.addEventListener('touchstart', (e) => {
+      if (e.target.closest('button')) return;
+      triggerAttack();
+    });
+
+    // =========================================================
+    // 7. 양손 웹캠 손가락 인식 (MediaPipe)
+    // =========================================================
+    function initHandTracking() {
+      try {
+        if (typeof Hands === 'undefined' || typeof Camera === 'undefined') {
+          cameraError.classList.remove('hidden');
+          return;
+        }
+        const hands = new Hands({
+          locateFile: (file) => `https://cdn.jsdelivr.net/npm/@mediapipe/hands@0.4.1675469240/${file}`
+        });
+        hands.setOptions({
+          maxNumHands: 2,
+          modelComplexity: 1,
+          minDetectionConfidence: 0.65,
+          minTrackingConfidence: 0.65
+        });
+
+        hands.onResults((results) => {
+          handCtx.clearRect(0, 0, handCanvas.width, handCanvas.height);
+          handCtx.drawImage(results.image, 0, 0, handCanvas.width, handCanvas.height);
+
+          handMoveX = 0;
+          handMoveZ = 0;
+          handCamDeltaX = 0;
+          handCamDeltaY = 0;
+
+          const handsList = results.multiHandLandmarks || [];
+          let peaceDetected = false;
+
+          handsList.forEach((lm) => {
+            const wrist = lm[0];
+            const indexTip = lm[8];
+            const indexPip = lm[6];
+            const middleTip = lm[12];
+            const middlePip = lm[10];
+            const ringTip = lm[16];
+            const ringPip = lm[14];
+
+            const indexUp = indexTip.y < indexPip.y;
+            const middleUp = middleTip.y < middlePip.y;
+            const ringUp = ringTip.y < ringPip.y;
+
+            if (indexUp && middleUp && !ringUp) peaceDetected = true;
+
+            if (isStatOpen || isSkillOpen) {
+              const px = (1 - indexTip.x) * window.innerWidth;
+              const py = indexTip.y * window.innerHeight;
+              handPointer.classList.remove('hidden');
+              handPointer.style.left = `${px}px`;
+              handPointer.style.top = `${py}px`;
+              if (!indexUp && pointerClickCooldown <= 0) {
+                const el = document.elementFromPoint(px, py);
+                if (el && el.click) el.click();
+                pointerClickCooldown = 25;
+              }
+            } else {
+              handPointer.classList.add('hidden');
+              // 왼쪽 손: 이동 / 오른쪽 손: 화면 전환 & 검지 접어 공격
+              if (wrist.x < 0.5) {
+                handMoveX = (0.25 - indexTip.x) * 3.0;
+                handMoveZ = (indexTip.y - 0.5) * 3.0;
+              } else {
+                handCamDeltaX = (indexTip.x - 0.75) * 0.08;
+                handCamDeltaY = (indexTip.y - 0.5) * 0.05;
+                const folded = !indexUp;
+                if (folded && !prevRightIndexFolded) triggerAttack();
+                prevRightIndexFolded = folded;
+              }
+            }
+          });
+
+          if (peaceDetected && !prevPeaceSign) {
+            gestureBadge.classList.remove('hidden');
+            triggerInteract();
+          } else if (!peaceDetected) {
+            gestureBadge.classList.add('hidden');
+          }
+          prevPeaceSign = peaceDetected;
+        });
+
+        const cam = new Camera(videoEl, {
+          onFrame: async () => { await hands.send({ image: videoEl }); },
+          width: 640,
+          height: 480
+        });
+        cam.start().catch(() => cameraError.classList.remove('hidden'));
+      } catch (err) {
+        cameraError.classList.remove('hidden');
+      }
+    }
+
+    // =========================================================
+    // 8. 메인 애니메이션 루프
+    // =========================================================
+    let lastTime = performance.now();
+
+    function animate() {
+      requestAnimationFrame(animate);
+      const now = performance.now();
+      const dt = Math.min(0.05, (now - lastTime) / 1000);
+      lastTime = now;
+
+      // 스킬 쿨타임 & 버프 감소
+      let uiDirty = false;
+      for (const s of Object.keys(skillCooldowns)) {
+        if (skillCooldowns[s] > 0) {
+          skillCooldowns[s] = Math.max(0, skillCooldowns[s] - dt);
+          uiDirty = true;
+        }
+      }
+      if (dashTimer > 0) dashTimer = Math.max(0, dashTimer - dt);
+      if (berserkTimer > 0) {
+        berserkTimer = Math.max(0, berserkTimer - dt);
+        uiDirty = true;
+        if (berserkTimer === 0 && !isGameOver) {
+          playerHp = 0;
+          isGameOver = true;
+          finalScoreText.textContent = score;
+          gameOverOverlay.classList.remove('hidden');
+        }
+      }
+      if (giantTimer > 0) {
+        giantTimer = Math.max(0, giantTimer - dt);
+        uiDirty = true;
+        if (giantTimer === 0) player.swordPivot.scale.set(1, 1, 1);
+      }
+      if (flyTimer > 0) {
+        flyTimer = Math.max(0, flyTimer - dt);
+        uiDirty = true;
+      }
+      if (uiDirty) updateSkillUI();
+
+      // 이동 입력
+      let moveX = 0;
+      let moveZ = 0;
+      if (gameStarted && !isGameOver && !isStatOpen && !isSkillOpen) {
+        if (keys['w'] || keys['arrowup']) moveZ -= 1;
+        if (keys['s'] || keys['arrowdown']) moveZ += 1;
+        if (keys['a'] || keys['arrowleft']) moveX -= 1;
+        if (keys['d'] || keys['arrowright']) moveX += 1;
+        if (controlMode === 'hand') {
+          moveX += handMoveX;
+          moveZ += handMoveZ;
+          camYaw -= handCamDeltaX;
+          camPitch = Math.max(0.15, Math.min(1.35, camPitch + handCamDeltaY));
+        }
+
+        const speed = (0.46 + stats.spd * 0.04) * (berserkTimer > 0 ? 1.8 : 1) * (dashTimer > 0 ? 2.8 : 1);
+        const forward = new THREE.Vector3(-Math.sin(camYaw), 0, -Math.cos(camYaw));
+        const right = new THREE.Vector3(Math.cos(camYaw), 0, -Math.sin(camYaw));
+        const moveVec = new THREE.Vector3();
+        moveVec.addScaledVector(forward, -moveZ);
+        moveVec.addScaledVector(right, moveX);
+
+        if (moveVec.length() > 0.01 || dashTimer > 0) {
+          const dir = dashTimer > 0 && moveVec.length() < 0.01 ? forward : moveVec.normalize();
+          player.group.position.addScaledVector(dir, speed);
+          player.group.rotation.y = Math.atan2(dir.x, dir.z);
+
+          // 앞·뒤·양옆 전용 이동 모션
+          const t = now * 0.015;
+          player.leftLeg.rotation.x = Math.sin(t) * 0.65;
+          player.rightLeg.rotation.x = -Math.sin(t) * 0.65;
+          player.torso.rotation.x = moveZ < 0 ? 0.22 : (moveZ > 0 ? -0.18 : 0.05);
+          player.torso.rotation.z = -moveX * 0.14;
+        } else {
+          player.leftLeg.rotation.x *= 0.85;
+          player.rightLeg.rotation.x *= 0.85;
+          player.torso.rotation.x *= 0.85;
+          player.torso.rotation.z *= 0.85;
+        }
+
+        // 비행 상승/하강
+        if (flyTimer > 0 && keys[' ']) {
+          player.group.position.y = Math.min(12, player.group.position.y + 0.3);
+        } else if (player.group.position.y > 0) {
+          player.group.position.y = Math.max(0, player.group.position.y - (flyTimer > 0 ? 0.04 : 0.25));
+        }
+
+        // 구역 경계 제한
+        if (currentZone === 'hub') {
+          player.group.position.x = Math.max(-37.5, Math.min(37.5, player.group.position.x));
+          player.group.position.z = Math.max(-58.5, Math.min(58.5, player.group.position.z));
+
+          // 연구실 벽 충돌 처리
+          const pRadius = 1.05;
+          for (const w of hubWalls) {
+            const closestX = Math.max(w.minX, Math.min(player.group.position.x, w.maxX));
+            const closestZ = Math.max(w.minZ, Math.min(player.group.position.z, w.maxZ));
+            const dx = player.group.position.x - closestX;
+            const dz = player.group.position.z - closestZ;
+            const distSq = dx * dx + dz * dz;
+            if (distSq < pRadius * pRadius) {
+              const dist = Math.sqrt(distSq);
+              if (dist > 0.0001) {
+                const push = pRadius - dist;
+                player.group.position.x += (dx / dist) * push;
+                player.group.position.z += (dz / dist) * push;
+              }
+            }
+          }
+        } else {
+          player.group.position.x = Math.max(-140, Math.min(140, player.group.position.x));
+          player.group.position.z = Math.max(-140, Math.min(140, player.group.position.z));
+        }
+      }
+
+      // 공격 모션
+      if (swingCooldown > 0) {
+        swingCooldown--;
+        if (currentSwingType === 'horizontal') {
+          player.swordPivot.rotation.set(0.4, (swingCooldown - 8) * 0.25, 1.3);
+        } else {
+          player.swordPivot.rotation.set(1.4 - swingCooldown * 0.18, 0, 0);
+        }
+        if (swingCooldown === 0) swingStatus.textContent = '대기';
+      } else {
+        player.swordPivot.rotation.x *= 0.8;
+        player.swordPivot.rotation.y *= 0.8;
+        player.swordPivot.rotation.z *= 0.8;
+      }
+
+      // 지푸라기 인형 흔들림
+      for (const d of dummies) {
+        if (d.hitFlash > 0) {
+          d.hitFlash--;
+          d.group.rotation.z = Math.sin(d.hitFlash * 1.4) * 0.25;
+        } else {
+          d.group.rotation.z *= 0.85;
+        }
+      }
+
+      // 상호작용 안내 표시
+      if (currentZone === 'hub' && gameStarted && !isStatOpen && !isSkillOpen) {
+        const nearStat = player.group.position.distanceTo(statNpc.position) < 6.5;
+        const nearSkill = player.group.position.distanceTo(skillTerminal.position) < 6.5;
+        const nearElev = player.group.position.distanceTo(hubElevator.position) < 7.5;
+        if (nearStat || nearSkill || nearElev) {
+          promptBox.textContent = nearStat
+            ? '[E] 또는 ✌️ 스탯 강화 (1번 방)'
+            : nearSkill
+              ? '[E] 또는 ✌️ 스킬 해제 (2번 방)'
+              : '[E] 또는 ✌️ 엘리베이터 탑승';
+          promptBox.classList.remove('hidden');
+        } else {
+          promptBox.classList.add('hidden');
+        }
+      } else {
+        promptBox.classList.add('hidden');
+      }
+
+      // 적 리스폰 & AI (0.8초 예고 공격 + 부위 절단)
+      if (currentZone === 'ruins' && !isGameOver) {
+        spawnTimer++;
+        if (spawnTimer > 160 && enemies.length < 6) {
+          spawnEnemy();
+          spawnTimer = 0;
+        }
+
+        for (let i = enemies.length - 1; i >= 0; i--) {
+          const bot = enemies[i];
+          const toPlayer = new THREE.Vector3().subVectors(player.group.position, bot.group.position);
+          toPlayer.y = 0;
+          const dist = toPlayer.length();
+
+          if (dist > 0.1) {
+            bot.group.lookAt(player.group.position.x, bot.group.position.y, player.group.position.z);
+            if (dist > 2.8 && bot.attackState === 'idle') {
+              bot.group.position.addScaledVector(toPlayer.clone().normalize(), bot.speed);
+            }
+          }
+
+          // 플레이어 공격/돌진 적중
+          const attackRange = giantTimer > 0 ? 7.8 : 4.0;
+          const hitBySwing = swingCooldown > 6 && dist < attackRange;
+          const hitByDash = dashTimer > 0 && dist < 4.5;
+          if (hitBySwing || hitByDash) {
+            const baseDmg = (1 + stats.str * 0.4) * (berserkTimer > 0 ? 2 : 1);
+            bot.hp -= hitByDash ? baseDmg * 3 : baseDmg;
+            if (bot.hpBarFill) bot.hpBarFill.scale.x = Math.max(0.01, bot.hp / bot.maxHp);
+            sliceOffEnemyPart(bot);
+            if (dist > 0.01) bot.group.position.addScaledVector(toPlayer.normalize(), -2.0);
+            if (hitBySwing) swingCooldown = 5;
+
+            if (bot.hp <= 0) {
+              score += 50;
+              kills++;
+              if (kills % 5 === 0 && stats.str + stats.spd + stats.def + statPoints < 30) statPoints++;
+              if (kills % 20 === 0) skillPoints++;
+              updateUI();
+              scene.remove(bot.group);
+              enemies.splice(i, 1);
+            }
+          }
+
+          // 적 공격 (0.8초 준비 동작)
+          if (bot.hp > 0) {
+            if (bot.attackCooldown > 0) bot.attackCooldown--;
+            if (bot.attackState === 'idle') {
+              bot.swordPivot.rotation.x *= 0.85;
+              bot.bladeOuter.material.color.setHex(0xfb7185);
+              bot.footRing.material.color.setHex(0xfb7185);
+              if (dist < 3.8 && bot.attackCooldown <= 0 && player.group.position.y < 1.5) {
+                bot.attackState = 'windup';
+                bot.windupStart = Date.now();
+              }
+            } else if (bot.attackState === 'windup') {
+              const elapsed = Date.now() - bot.windupStart;
+              const blink = Math.floor(elapsed / 100) % 2 === 0;
+              bot.swordPivot.rotation.x = -1.35;
+              bot.bladeOuter.material.color.setHex(blink ? 0xfacc15 : 0xf97316);
+              bot.footRing.material.color.setHex(blink ? 0xfacc15 : 0xf97316);
+              if (elapsed >= 800) {
+                bot.swordPivot.rotation.x = 1.2;
+                if (dist < 3.6 && player.group.position.y < 1.2) {
+                  const takenDmg = berserkTimer > 0 ? Math.max(1, Math.ceil(bot.attackDamage / 2)) : bot.attackDamage;
+                  playerHp -= takenDmg;
+                  spawnExplosion3D(player.group.position.clone().add(new THREE.Vector3(0, 1.8, 0)), 0x38bdf8);
+                  updateUI();
+                  if (playerHp <= 0) {
+                    isGameOver = true;
+                    finalScoreText.textContent = score;
+                    gameOverOverlay.classList.remove('hidden');
+                  }
+                }
+                bot.attackState = 'idle';
+                bot.attackCooldown = 65;
+              }
+            }
+          }
+        }
+      }
+
+      // 화로 & 먼지
+      dustPoints.rotation.y += 0.0005;
+      brazierFlames.forEach((f) => {
+        const flick = 0.85 + Math.sin(now * 0.015 + f.phase) * 0.22;
+        f.mesh.scale.set(flick, 0.9 + Math.cos(now * 0.012 + f.phase) * 0.25, flick);
+      });
+
+      // 잘려 나간 파츠 물리 업데이트
+      for (let i = severedParts.length - 1; i >= 0; i--) {
+        const sp = severedParts[i];
+        sp.mesh.position.add(sp.vel);
+        sp.mesh.rotation.x += sp.rotVel.x;
+        sp.mesh.rotation.y += sp.rotVel.y;
+        sp.mesh.rotation.z += sp.rotVel.z;
+        sp.vel.y -= 0.022;
+        if (sp.mesh.position.y < 0.25) {
+          sp.mesh.position.y = 0.25;
+          sp.vel.y *= -0.35;
+          sp.vel.x *= 0.8;
+          sp.vel.z *= 0.8;
+        }
+        sp.life--;
+        if (sp.life <= 0) {
+          scene.remove(sp.mesh);
+          severedParts.splice(i, 1);
+        }
+      }
+
+      // 폭발 입자 업데이트
+      for (let i = explosions.length - 1; i >= 0; i--) {
+        const ex = explosions[i];
+        ex.mesh.position.add(ex.vel);
+        ex.vel.y -= 0.025;
+        ex.life--;
+        if (ex.life <= 0) {
+          scene.remove(ex.mesh);
+          explosions.splice(i, 1);
+        }
+      }
+
+      // 스킬 파동(링) 업데이트
+      for (let i = skillRings.length - 1; i >= 0; i--) {
+        const sr = skillRings[i];
+        sr.scale += (sr.maxScale - sr.scale) * 0.16;
+        sr.mesh.scale.set(sr.scale, sr.scale, 1);
+        sr.mesh.material.opacity = sr.life / 28;
+        sr.life--;
+        if (sr.life <= 0) {
+          scene.remove(sr.mesh);
+          skillRings.splice(i, 1);
+        }
+      }
+
+      if (interactCooldown > 0) interactCooldown--;
+      if (pointerClickCooldown > 0) pointerClickCooldown--;
+
+      // 360도 카메라 추적
+      const camDist = 13.5;
+      const targetPos = player.group.position.clone().add(new THREE.Vector3(0, 2.2, 0));
+      const camOffset = new THREE.Vector3(
+        Math.sin(camYaw) * Math.cos(camPitch) * camDist,
+        Math.sin(camPitch) * camDist,
+        Math.cos(camYaw) * Math.cos(camPitch) * camDist
+      );
+      camera.position.copy(targetPos).add(camOffset);
+      camera.lookAt(targetPos);
+
+      renderer.render(scene, camera);
+    }
+
+    window.onload = () => {
+      updateUI();
+      animate();
+    };
+  </script>
+</body>
+</html>

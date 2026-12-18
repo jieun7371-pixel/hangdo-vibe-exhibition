@@ -1,0 +1,1445 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>공과 발판 모험 게임</title>
+    <!-- Tailwind CSS CDN -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@500;700;900&display=swap" rel="stylesheet">
+    <style>
+        * {
+            box-sizing: border-box;
+            -webkit-tap-highlight-color: transparent;
+            user-select: none;
+        }
+
+        body {
+            margin: 0;
+            padding: 12px;
+            min-height: 100vh;
+            background: linear-gradient(180deg, #bae6fd 0%, #e0f2fe 55%, #f0f9ff 100%);
+            color: #1e293b;
+            font-family: 'Noto Sans KR', sans-serif;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            overflow-x: hidden;
+        }
+
+        /* 메인 게임 컨테이너 */
+        .game-wrapper {
+            width: 100%;
+            max-width: 900px;
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+        }
+
+        /* 상단 HUD 패널 (깔끔한 밝은 스타일) */
+        .hud-bar {
+            background: rgba(255, 255, 255, 0.88);
+            border: 1px solid #cbd5e1;
+            border-radius: 14px;
+            padding: 10px 14px;
+            box-shadow: 0 4px 12px rgba(15, 23, 42, 0.08);
+        }
+
+        /* 캔버스 영역 */
+        .canvas-container {
+            position: relative;
+            width: 100%;
+            aspect-ratio: 16 / 10;
+            min-height: 300px;
+            max-height: 62vh;
+            border-radius: 14px;
+            overflow: hidden;
+            border: 2px solid #93c5fd;
+            box-shadow: 0 8px 24px rgba(14, 116, 144, 0.14);
+            background: #87ceeb;
+            touch-action: none;
+        }
+
+        canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+            background: transparent;
+        }
+
+        /* 심플 버튼 */
+        .game-btn {
+            position: relative;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 6px;
+            padding: 9px 14px;
+            border-radius: 10px;
+            font-weight: 700;
+            font-size: 0.88rem;
+            color: #fff;
+            border: none;
+            cursor: pointer;
+            transition: transform 0.1s ease, filter 0.15s ease;
+            box-shadow: 0 3px 0 rgba(0, 0, 0, 0.2);
+        }
+
+        .game-btn:hover {
+            filter: brightness(1.06);
+        }
+
+        .game-btn:active,
+        .game-btn.pressed {
+            transform: translateY(2px);
+            box-shadow: 0 1px 0 rgba(0, 0, 0, 0.2);
+        }
+
+        .btn-blue { background: #2563eb; }
+        .btn-emerald { background: #10b981; }
+        .btn-rose { background: #e11d48; }
+        .btn-amber { background: #f59e0b; }
+        .btn-slate { background: #475569; }
+
+        .stage-pill {
+            padding: 5px 11px;
+            border-radius: 999px;
+            font-size: 0.82rem;
+            font-weight: 700;
+            border: 1px solid #cbd5e1;
+            background: #ffffff;
+            color: #334155;
+            cursor: pointer;
+            transition: all 0.15s ease;
+        }
+
+        .stage-pill.active {
+            background: #0284c7;
+            color: #ffffff;
+            border-color: #0284c7;
+        }
+
+        /* 오버레이 모달 */
+        .overlay-box {
+            position: absolute;
+            inset: 0;
+            background: rgba(15, 23, 42, 0.65);
+            backdrop-filter: blur(4px);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            text-align: center;
+            padding: 20px;
+            z-index: 15;
+            transition: opacity 0.2s ease;
+        }
+
+        .overlay-hidden {
+            opacity: 0;
+            pointer-events: none;
+        }
+
+        /* 모바일 터치 패드 */
+        .touch-pad {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+            padding: 8px 4px;
+        }
+
+        .touch-btn {
+            min-width: 56px;
+            min-height: 52px;
+            font-size: 1.15rem;
+            border-radius: 14px;
+        }
+    </style>
+</head>
+<body>
+    <div class="game-wrapper">
+        <!-- 상단 HUD 및 스테이지 선택 -->
+        <header class="hud-bar flex flex-col gap-2">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+                <div class="flex items-center gap-2.5">
+                    <span class="text-lg sm:text-xl font-black tracking-tight text-sky-700">⚽ 공과 발판 모험</span>
+                    <span id="stageBadge" class="px-2.5 py-0.5 rounded-full text-xs font-bold bg-sky-100 text-sky-700 border border-sky-200">
+                        STAGE 1 / 5
+                    </span>
+                </div>
+                <div class="flex items-center gap-2.5">
+                    <div id="livesDisplay" class="text-base sm:text-lg font-bold tracking-widest text-rose-500" aria-label="남은 목숨">
+                        ❤️❤️❤️❤️❤️
+                    </div>
+                    <button id="btnPause" class="game-btn btn-slate text-xs px-3 py-1.5">⏸ 일시정지</button>
+                    <button id="btnRestart" class="game-btn btn-amber text-xs px-3 py-1.5">↻ 다시하기</button>
+                </div>
+            </div>
+
+            <!-- 상태 안내 메시지 -->
+            <div class="flex flex-wrap items-center justify-between gap-2 bg-sky-50 rounded-xl px-3 py-1.5 border border-sky-100">
+                <p id="statusText" class="text-xs sm:text-sm font-bold text-slate-700 m-0">
+                    방향키 / A·D 이동, W·↑·스페이스 점프로 깃발에 도달하세요!
+                </p>
+                <div class="flex items-center gap-1.5 flex-wrap">
+                    <button class="stage-pill active" data-stage="1">1</button>
+                    <button class="stage-pill" data-stage="2">2</button>
+                    <button class="stage-pill" data-stage="3">3</button>
+                    <button class="stage-pill" data-stage="4">4</button>
+                    <button class="stage-pill" data-stage="5">5</button>
+                </div>
+            </div>
+        </header>
+
+        <!-- 게임 캔버스 영역 -->
+        <main class="canvas-container" id="canvasContainer">
+            <canvas id="gameCanvas"></canvas>
+
+            <!-- 게임 오버 / 클리어 / 일시정지 오버레이 -->
+            <div id="overlay" class="overlay-box overlay-hidden">
+                <h2 id="overlayTitle" class="text-2xl sm:text-4xl font-black text-white mb-2">일시정지</h2>
+                <p id="overlayDesc" class="text-sm sm:text-base text-slate-100 mb-6 max-w-md">
+                    잠시 쉬어가는 중입니다.
+                </p>
+                <div class="flex flex-wrap items-center justify-center gap-3">
+                    <button id="btnOverlayPrimary" class="game-btn btn-blue px-6 py-3">계속하기</button>
+                    <button id="btnOverlayRestart" class="game-btn btn-slate px-5 py-3">1스테이지부터</button>
+                </div>
+            </div>
+        </main>
+
+        <!-- 하단 컨트롤 바 (모바일 터치 & 데스크톱 안내) -->
+        <footer class="hud-bar">
+            <div class="touch-pad">
+                <div class="flex items-center gap-2">
+                    <button id="btnLeft" class="game-btn btn-slate touch-btn" aria-label="왼쪽 이동">◀</button>
+                    <button id="btnRight" class="game-btn btn-slate touch-btn" aria-label="오른쪽 이동">▶</button>
+                </div>
+                <div class="hidden sm:block text-xs text-slate-500 font-medium text-center">
+                    이동: ← → / A D &nbsp;|&nbsp; 사다리: ↑ ↓ / W S &nbsp;|&nbsp; 점프: Space / ↑ / W
+                </div>
+                <div class="flex items-center gap-2">
+                    <button id="btnUp" class="game-btn btn-emerald touch-btn" aria-label="사다리 올라가기">▲</button>
+                    <button id="btnDown" class="game-btn btn-slate touch-btn" aria-label="사다리 내려가기">▼</button>
+                    <button id="btnJump" class="game-btn btn-blue touch-btn px-5" aria-label="점프">JUMP</button>
+                </div>
+            </div>
+        </footer>
+    </div>
+
+    <script>
+        /**
+         * 공과 발판 모험 게임 (1~5 스테이지)
+         * - 1스테이지: 깜짝 벽(통과 불가 충돌 처리)과 발판 점프
+         * - 2스테이지: 3층 사다리 타워 (1층 초고속 낙하 가시, 2층 공과 동일 속도 수평 가시, 3층 공+0.2 추적 가시)
+         * - 3스테이지: 생존 아레나 (양옆 벽 + 공+0.05 낙하 가시 10초 버티기)
+         * - 4스테이지: 발판 등반 (낙하/측면/추적 가시 모두 공+0.05 속도)
+         * - 5스테이지: 보스전 5패턴 생존 (모든 가시 공+0.05 속도)
+         */
+
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        const canvasContainer = document.getElementById('canvasContainer');
+
+        const stageBadge = document.getElementById('stageBadge');
+        const livesDisplay = document.getElementById('livesDisplay');
+        const statusText = document.getElementById('statusText');
+        const overlay = document.getElementById('overlay');
+        const overlayTitle = document.getElementById('overlayTitle');
+        const overlayDesc = document.getElementById('overlayDesc');
+        const btnOverlayPrimary = document.getElementById('btnOverlayPrimary');
+        const btnOverlayRestart = document.getElementById('btnOverlayRestart');
+        const btnPause = document.getElementById('btnPause');
+        const btnRestart = document.getElementById('btnRestart');
+        const stagePills = Array.from(document.querySelectorAll('.stage-pill'));
+
+        // 안전한 효과음 생성기 (Web Audio API)
+        let audioCtx = null;
+        function playTone(freq, duration = 0.1, type = 'sine', volume = 0.08) {
+            try {
+                if (!audioCtx) {
+                    const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+                    if (!AudioContextClass) return;
+                    audioCtx = new AudioContextClass();
+                }
+                if (audioCtx.state === 'suspended') {
+                    audioCtx.resume().catch(() => {});
+                }
+                const osc = audioCtx.createOscillator();
+                const gain = audioCtx.createGain();
+                osc.type = type;
+                osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
+                gain.gain.setValueAtTime(volume, audioCtx.currentTime);
+                gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + duration);
+                osc.connect(gain);
+                gain.connect(audioCtx.destination);
+                osc.start();
+                osc.stop(audioCtx.currentTime + duration);
+            } catch (e) {
+                // 오디오 차단 환경에서는 조용히 무시
+            }
+        }
+
+        // 전역 게임 상태
+        let currentStage = 1;
+        let lives = 5;
+        let gamePaused = false;
+        let overlayMode = 'none'; // 'none' | 'pause' | 'gameover' | 'victory'
+        let stageTransitioning = false;
+        let controlsBound = false;
+        let animFrameId = null;
+        let lastTime = 0;
+
+        // 입력 상태
+        const keys = {
+            left: false,
+            right: false,
+            up: false,
+            down: false,
+            jump: false
+        };
+
+        // 플레이어 공 객체 (조작하기 편하게 낮춘 속도 유지)
+        const ball = {
+            x: 80,
+            y: 300,
+            vx: 0,
+            vy: 0,
+            radius: 13,
+            speed: 0.42,       // 수평 가속도
+            maxSpeed: 3.4,     // 최대 이동 속도
+            jumpPower: -10.8,  // 점프력
+            gravity: 0.48,
+            friction: 0.82,
+            onGround: false,
+            onLadder: false,
+            invulnTimer: 0
+        };
+
+        let startPos = { x: 80, y: 300 };
+        let platforms = [];
+        let ladders = [];
+        let goal = null;
+        let particles = [];
+        let activeTimers = [];
+        let activeIntervals = [];
+
+        // 타이머 일괄 등록 및 해제 유틸리티
+        function addTimeout(fn, ms) {
+            const id = setTimeout(() => {
+                activeTimers = activeTimers.filter(t => t !== id);
+                fn();
+            }, ms);
+            activeTimers.push(id);
+            return id;
+        }
+
+        function addInterval(fn, ms) {
+            const id = setInterval(fn, ms);
+            activeIntervals.push(id);
+            return id;
+        }
+
+        function clearAllTimers() {
+            activeTimers.forEach(id => clearTimeout(id));
+            activeIntervals.forEach(id => clearInterval(id));
+            activeTimers = [];
+            activeIntervals = [];
+        }
+
+        // 스테이지 1: 통과 불가 깜짝 벽
+        const surpriseWall = {
+            x: 0,
+            y: 0,
+            width: 22,
+            height: 92,
+            active: false,
+            triggered: false
+        };
+
+        // 스테이지 2: 3층 가시 기믹
+        let stage2FloorY = { f1: 0, f2: 0, f3: 0 };
+        let stage2DropTriggered = false;
+        let stage2DropSpikes = [];
+        const stage2Floor2ChaseSpike = {
+            x: 0, y: 0, width: 24, height: 22,
+            active: false, speed: 3.4
+        };
+        const stage2ChaseSpike = {
+            x: 0, y: 0, width: 24, height: 24,
+            active: false, visible: false, triggered: false,
+            speed: 3.6
+        };
+
+        // 스테이지 3: 생존 아레나
+        const stage3Arena = {
+            leftWallX: 0,
+            rightWallX: 0,
+            wallWidth: 20,
+            timeLeft: 10,
+            cleared: false,
+            randomSpikes: []
+        };
+
+        // 스테이지 4: 발판 등반 가시
+        const stage4DropSpike = {
+            x: 0, y: 0, width: 22, height: 24,
+            vy: 3.45, targetY: 0, active: false, triggered: false
+        };
+        const stage4SideSpike = {
+            x: 0, y: 0, width: 26, height: 18,
+            vx: -3.45, active: false, triggered: false
+        };
+        const stage4SlowChaseSpike = {
+            x: 0, y: 0, width: 22, height: 22,
+            speed: 3.45, active: false, triggered: false
+        };
+
+        // 스테이지 5: 5패턴 보스전
+        const stage5Boss = {
+            x: 0,
+            y: 52,
+            width: 84,
+            height: 44,
+            vx: 2.0,
+            pattern: 0,
+            timeLeft: 0,
+            defeated: false,
+            fallingSpikes: [],
+            chasingSpikes: [],
+            sideSpikes: []
+        };
+
+        // 파티클 생성
+        function spawnParticles(x, y, color, count = 12) {
+            for (let i = 0; i < count; i++) {
+                const angle = Math.random() * Math.PI * 2;
+                const spd = 1.2 + Math.random() * 3.5;
+                particles.push({
+                    x, y,
+                    vx: Math.cos(angle) * spd,
+                    vy: Math.sin(angle) * spd,
+                    life: 1,
+                    color,
+                    size: 2 + Math.random() * 3
+                });
+            }
+        }
+
+        // 원-사각형 충돌 판정
+        function hitCircleRect(cx, cy, cr, rx, ry, rw, rh) {
+            if (![cx, cy, cr, rx, ry, rw, rh].every(Number.isFinite)) return false;
+            const closestX = Math.max(rx, Math.min(cx, rx + rw));
+            const closestY = Math.max(ry, Math.min(cy, ry + rh));
+            const dx = cx - closestX;
+            const dy = cy - closestY;
+            return (dx * dx + dy * dy) < (cr * cr);
+        }
+
+        // HUD 갱신
+        function updateHUD() {
+            stageBadge.textContent = `STAGE ${currentStage} / 5`;
+            livesDisplay.textContent = lives > 0 ? '❤️'.repeat(lives) : '💀';
+            stagePills.forEach(btn => {
+                const st = Number(btn.dataset.stage);
+                btn.classList.toggle('active', st === currentStage);
+            });
+        }
+
+        // 오버레이 표시/숨김
+        function showOverlay(mode, title, desc, primaryLabel) {
+            overlayMode = mode;
+            gamePaused = true;
+            overlayTitle.textContent = title;
+            overlayDesc.textContent = desc;
+            btnOverlayPrimary.textContent = primaryLabel;
+            overlay.classList.remove('overlay-hidden');
+        }
+
+        function hideOverlay() {
+            overlayMode = 'none';
+            gamePaused = false;
+            overlay.classList.add('overlay-hidden');
+        }
+
+        // 캔버스 크기 맞춤
+        function resizeCanvas(rebuild = true) {
+            const rect = canvasContainer.getBoundingClientRect();
+            const w = Math.max(320, Math.floor(rect.width));
+            const h = Math.max(240, Math.floor(rect.height));
+            if (canvas.width !== w || canvas.height !== h) {
+                canvas.width = w;
+                canvas.height = h;
+                if (rebuild) {
+                    buildStage(currentStage);
+                }
+            }
+        }
+
+        // 스테이지 빌드
+        function buildStage(stageNum) {
+            clearAllTimers();
+            currentStage = Math.max(1, Math.min(5, stageNum));
+            stageTransitioning = false;
+            platforms = [];
+            ladders = [];
+            goal = null;
+            particles = [];
+            keys.left = keys.right = keys.up = keys.down = keys.jump = false;
+
+            const w = canvas.width || 800;
+            const h = canvas.height || 500;
+
+            if (currentStage === 1) {
+                // 1스테이지: 기본 바닥 + 상부 발판 2개 + 통과 불가 깜짝 벽
+                const floorY = h - 42;
+                platforms = [
+                    { x: 0, y: floorY, width: w, height: 42, type: 'floor' },
+                    { x: w * 0.26, y: floorY - 82, width: w * 0.20, height: 16, type: 'normal' },
+                    { x: w * 0.68, y: floorY - 82, width: w * 0.22, height: 16, type: 'normal' }
+                ];
+
+                surpriseWall.width = 24;
+                surpriseWall.height = 96;
+                surpriseWall.x = w * 0.60;
+                surpriseWall.y = floorY - surpriseWall.height;
+                surpriseWall.active = false;
+                surpriseWall.triggered = false;
+
+                goal = { x: w * 0.85, y: floorY - 82 - 46, width: 32, height: 46 };
+                startPos = { x: w * 0.08, y: floorY - ball.radius };
+                statusText.textContent = '1스테이지: 발판을 밟고 깃발까지 이동하세요! (깜짝 벽은 통과할 수 없으니 점프로 넘으세요)';
+
+            } else if (currentStage === 2) {
+                // 2스테이지: 3층 사다리 타워 (발판 3개)
+                const floor1Y = h - 36;
+                const floor2Y = h * 0.64;
+                const floor3Y = h * 0.34;
+                stage2FloorY = { f1: floor1Y, f2: floor2Y, f3: floor3Y };
+
+                platforms = [
+                    { x: 0, y: floor1Y, width: w, height: 36, type: 'floor' },
+                    { x: 0, y: floor2Y, width: w, height: 16, type: 'normal' },
+                    { x: 0, y: floor3Y, width: w, height: 16, type: 'normal' }
+                ];
+
+                // 1층->2층 오른쪽 사다리, 2층->3층 왼쪽 사다리
+                ladders = [
+                    { x: w * 0.86, y: floor2Y, width: 38, height: floor1Y - floor2Y },
+                    { x: w * 0.10, y: floor3Y, width: 38, height: floor2Y - floor3Y }
+                ];
+
+                // 1층 낙하 가시 5개 (초고속: ball.maxSpeed * 3.2)
+                stage2DropTriggered = false;
+                stage2DropSpikes = [];
+                for (let i = 0; i < 5; i++) {
+                    stage2DropSpikes.push({
+                        x: w * 0.42 + i * (w * 0.075),
+                        y: floor2Y + 18,
+                        width: 20,
+                        height: 22,
+                        vy: ball.maxSpeed * 3.2,
+                        falling: false,
+                        landed: false
+                    });
+                }
+
+                // 2층 수평 가시 (공과 동일 속도: ball.maxSpeed)
+                stage2Floor2ChaseSpike.x = w * 0.80;
+                stage2Floor2ChaseSpike.y = floor2Y - 22;
+                stage2Floor2ChaseSpike.active = false;
+                stage2Floor2ChaseSpike.speed = ball.maxSpeed;
+
+                // 3층 추적 가시 (공보다 조금 빠르게: ball.maxSpeed + 0.2)
+                stage2ChaseSpike.x = w * 0.14;
+                stage2ChaseSpike.y = floor3Y - 24;
+                stage2ChaseSpike.active = false;
+                stage2ChaseSpike.visible = false;
+                stage2ChaseSpike.triggered = false;
+                stage2ChaseSpike.speed = ball.maxSpeed + 0.2;
+
+                goal = { x: w * 0.88, y: floor3Y - 46, width: 32, height: 46 };
+                startPos = { x: w * 0.08, y: floor1Y - ball.radius };
+                statusText.textContent = '2스테이지: 사다리를 타고 3층 깃발까지 올라가세요! (1층 초고속 / 2층 동일 / 3층 약간 빠름)';
+
+            } else if (currentStage === 3) {
+                // 3스테이지: 생존 아레나 (바닥 + 발판 1개)
+                const floorY = h - 42;
+                platforms = [
+                    { x: 0, y: floorY, width: w, height: 42, type: 'floor' },
+                    { x: w * 0.34, y: floorY - 96, width: w * 0.32, height: 14, type: 'normal' }
+                ];
+                stage3Arena.leftWallX = w * 0.10;
+                stage3Arena.rightWallX = w * 0.90 - stage3Arena.wallWidth;
+                stage3Arena.timeLeft = 10;
+                stage3Arena.cleared = false;
+                stage3Arena.randomSpikes = [];
+
+                startPos = { x: w * 0.5, y: floorY - ball.radius };
+                statusText.textContent = '3스테이지: 10초 동안 떨어지는 가시를 피하세요!';
+                startStage3Arena();
+
+            } else if (currentStage === 4) {
+                // 4스테이지: 발판 등반 (바닥 + 계단식 발판 3개)
+                const floorY = h - 38;
+                const sp = ball.maxSpeed + 0.05;
+                platforms = [
+                    { x: 0, y: floorY, width: w, height: 38, type: 'floor' },
+                    { x: w * 0.14, y: floorY - 82, width: w * 0.24, height: 16, type: 'normal' },
+                    { x: w * 0.44, y: floorY - 160, width: w * 0.24, height: 16, type: 'normal' },
+                    { x: w * 0.70, y: floorY - 235, width: w * 0.22, height: 16, type: 'normal' }
+                ];
+
+                stage4DropSpike.x = w * 0.24;
+                stage4DropSpike.y = 10;
+                stage4DropSpike.vy = sp;
+                stage4DropSpike.targetY = floorY - 82 - 24;
+                stage4DropSpike.active = false;
+                stage4DropSpike.triggered = false;
+
+                stage4SideSpike.x = w + 10;
+                stage4SideSpike.y = floorY - 160 - 20;
+                stage4SideSpike.vx = -sp;
+                stage4SideSpike.active = false;
+                stage4SideSpike.triggered = false;
+
+                stage4SlowChaseSpike.x = w * 0.05;
+                stage4SlowChaseSpike.y = floorY - 235 - 22;
+                stage4SlowChaseSpike.speed = sp;
+                stage4SlowChaseSpike.active = false;
+                stage4SlowChaseSpike.triggered = false;
+
+                goal = { x: w * 0.80, y: floorY - 235 - 46, width: 32, height: 46 };
+                startPos = { x: w * 0.07, y: floorY - ball.radius };
+                statusText.textContent = '4스테이지: 발판을 올라 꼭대기 깃발에 도달하세요!';
+
+            } else if (currentStage === 5) {
+                // 5스테이지: 보스전 (바닥 + 좌우 발판 2개 + 중앙 상단 발판 1개)
+                const floorY = h - 42;
+                platforms = [
+                    { x: 0, y: floorY, width: w, height: 42, type: 'floor' },
+                    { x: w * 0.14, y: floorY - 88, width: w * 0.20, height: 14, type: 'normal' },
+                    { x: w * 0.66, y: floorY - 88, width: w * 0.20, height: 14, type: 'normal' },
+                    { x: w * 0.38, y: floorY - 162, width: w * 0.24, height: 14, type: 'normal' }
+                ];
+
+                stage5Boss.x = w * 0.5 - stage5Boss.width / 2;
+                stage5Boss.y = 46;
+                stage5Boss.vx = 2.2;
+                stage5Boss.pattern = 1;
+                stage5Boss.timeLeft = 6;
+                stage5Boss.defeated = false;
+                stage5Boss.fallingSpikes = [];
+                stage5Boss.chasingSpikes = [];
+                stage5Boss.sideSpikes = [];
+
+                startPos = { x: w * 0.5, y: floorY - ball.radius };
+                statusText.textContent = '5스테이지 보스전: 5가지 패턴을 모두 버텨 보스를 물리치세요!';
+                startStage5Boss();
+            }
+
+            resetBallToStart();
+            updateHUD();
+        }
+
+        // 3스테이지 아레나 타이머
+        function startStage3Arena() {
+            const sp = ball.maxSpeed + 0.05;
+            addInterval(() => {
+                if (gamePaused || currentStage !== 3 || stage3Arena.cleared) return;
+                const minX = stage3Arena.leftWallX + stage3Arena.wallWidth + 8;
+                const maxX = stage3Arena.rightWallX - 28;
+                const rx = minX + Math.random() * Math.max(20, maxX - minX);
+                stage3Arena.randomSpikes.push({
+                    x: rx, y: -24, width: 22, height: 24, vy: sp
+                });
+            }, 520);
+
+            addInterval(() => {
+                if (gamePaused || currentStage !== 3 || stage3Arena.cleared) return;
+                stage3Arena.timeLeft -= 1;
+                if (stage3Arena.timeLeft > 0) {
+                    statusText.textContent = `3스테이지: ${stage3Arena.timeLeft}초 남았습니다!`;
+                } else {
+                    stage3Arena.cleared = true;
+                    stage3Arena.randomSpikes = [];
+                    const floorY = canvas.height - 42;
+                    goal = { x: canvas.width * 0.5 - 16, y: floorY - 46, width: 32, height: 46 };
+                    statusText.textContent = '생존 성공! 중앙 깃발을 잡아 다음 스테이지로 가세요!';
+                    playTone(660, 0.2, 'triangle', 0.1);
+                }
+            }, 1000);
+        }
+
+        // 5스테이지 보스전 타이머
+        function startStage5Boss() {
+            const sp = ball.maxSpeed + 0.05;
+
+            addInterval(() => {
+                if (gamePaused || currentStage !== 5 || stage5Boss.defeated) return;
+                const w = canvas.width;
+                const h = canvas.height;
+                const p = stage5Boss.pattern;
+
+                if (p === 1) {
+                    // 패턴 1: 보스 위치에서 수직 낙하 가시
+                    stage5Boss.fallingSpikes.push({
+                        x: stage5Boss.x + stage5Boss.width / 2 - 10,
+                        y: stage5Boss.y + stage5Boss.height,
+                        width: 20, height: 24, vx: 0, vy: sp
+                    });
+                } else if (p === 2) {
+                    // 패턴 2: 양옆에서 날아오는 측면 가시
+                    const fromLeft = Math.random() < 0.5;
+                    stage5Boss.sideSpikes.push({
+                        x: fromLeft ? -26 : w + 4,
+                        y: h - 42 - 22 - (Math.random() < 0.4 ? 88 : 0),
+                        width: 24, height: 18,
+                        vx: fromLeft ? sp : -sp
+                    });
+                } else if (p === 3) {
+                    // 패턴 3: 부채꼴 3발 낙하
+                    [-1.1, 0, 1.1].forEach(dx => {
+                        stage5Boss.fallingSpikes.push({
+                            x: stage5Boss.x + stage5Boss.width / 2 - 9,
+                            y: stage5Boss.y + stage5Boss.height,
+                            width: 18, height: 22, vx: dx, vy: sp
+                        });
+                    });
+                } else if (p === 4) {
+                    // 패턴 4: 공 추적 가시 (최대 2개 유지)
+                    if (stage5Boss.chasingSpikes.length < 2) {
+                        stage5Boss.chasingSpikes.push({
+                            x: stage5Boss.x + stage5Boss.width / 2,
+                            y: stage5Boss.y + stage5Boss.height + 6,
+                            width: 20, height: 20, speed: sp, life: 240
+                        });
+                    }
+                } else if (p === 5) {
+                    // 패턴 5: 낙하 + 측면 혼합
+                    stage5Boss.fallingSpikes.push({
+                        x: 24 + Math.random() * (w - 68),
+                        y: -24, width: 20, height: 22, vx: 0, vy: sp
+                    });
+                    if (Math.random() < 0.45) {
+                        const fromLeft = Math.random() < 0.5;
+                        stage5Boss.sideSpikes.push({
+                            x: fromLeft ? -26 : w + 4,
+                            y: h - 42 - 20, width: 24, height: 18,
+                            vx: fromLeft ? sp : -sp
+                        });
+                    }
+                }
+            }, 720);
+
+            addInterval(() => {
+                if (gamePaused || currentStage !== 5 || stage5Boss.defeated) return;
+                stage5Boss.timeLeft -= 1;
+                if (stage5Boss.timeLeft > 0) {
+                    statusText.textContent = `5스테이지 보스전 - 패턴 ${stage5Boss.pattern}/5 (${stage5Boss.timeLeft}초)`;
+                } else {
+                    stage5Boss.pattern += 1;
+                    stage5Boss.chasingSpikes = [];
+                    if (stage5Boss.pattern <= 5) {
+                        stage5Boss.timeLeft = 6;
+                        statusText.textContent = `5스테이지 보스전 - 패턴 ${stage5Boss.pattern}/5 시작!`;
+                        playTone(520, 0.12, 'square', 0.06);
+                    } else {
+                        stage5Boss.defeated = true;
+                        stage5Boss.fallingSpikes = [];
+                        stage5Boss.sideSpikes = [];
+                        stage5Boss.chasingSpikes = [];
+                        spawnParticles(stage5Boss.x + stage5Boss.width / 2, stage5Boss.y + 20, '#f43f5e', 28);
+                        const floorY = canvas.height - 42;
+                        goal = { x: canvas.width * 0.5 - 16, y: floorY - 46, width: 32, height: 46 };
+                        statusText.textContent = '보스 격파! 중앙 깃발을 잡아 게임을 클리어하세요!';
+                        playTone(880, 0.28, 'triangle', 0.12);
+                    }
+                }
+            }, 1000);
+        }
+
+        // 공 위치 초기화
+        function resetBallToStart() {
+            ball.x = startPos.x;
+            ball.y = startPos.y;
+            ball.vx = 0;
+            ball.vy = 0;
+            ball.onGround = false;
+            ball.onLadder = false;
+            ball.invulnTimer = 45;
+        }
+
+        // 데미지 처리
+        function hurtPlayer(reason = '가시에 닿았습니다!') {
+            if (ball.invulnTimer > 0 || stageTransitioning || gamePaused) return;
+            lives -= 1;
+            spawnParticles(ball.x, ball.y, '#f43f5e', 16);
+            playTone(180, 0.18, 'sawtooth', 0.1);
+            updateHUD();
+
+            if (lives <= 0) {
+                showOverlay('gameover', '게임 오버 💀', `${currentStage}스테이지에서 목숨을 모두 잃었습니다.`, '현재 스테이지 재도전');
+            } else {
+                statusText.textContent = `${reason} (남은 목숨: ${lives})`;
+                resetBallToStart();
+            }
+        }
+
+        // 스테이지 전환
+        function jumpToStage(stageNum) {
+            hideOverlay();
+            buildStage(stageNum);
+        }
+
+        // 물리 및 게임 로직 업데이트
+        function update(dt) {
+            if (gamePaused || !canvas.width || !canvas.height) return;
+            const scale = Math.min(dt / 16.67, 2.0);
+            const w = canvas.width;
+            const h = canvas.height;
+
+            if (ball.invulnTimer > 0) ball.invulnTimer -= scale;
+
+            // 좌우 이동
+            if (keys.left) {
+                ball.vx -= ball.speed * scale;
+            } else if (keys.right) {
+                ball.vx += ball.speed * scale;
+            } else {
+                ball.vx *= Math.pow(ball.friction, scale);
+                if (Math.abs(ball.vx) < 0.05) ball.vx = 0;
+            }
+            ball.vx = Math.max(-ball.maxSpeed, Math.min(ball.maxSpeed, ball.vx));
+
+            // 사다리 판정
+            let touchingLadder = null;
+            for (const l of ladders) {
+                if (
+                    ball.x >= l.x - 6 &&
+                    ball.x <= l.x + l.width + 6 &&
+                    ball.y + ball.radius >= l.y &&
+                    ball.y - ball.radius <= l.y + l.height
+                ) {
+                    touchingLadder = l;
+                    break;
+                }
+            }
+
+            if (touchingLadder && (keys.up || keys.down)) {
+                ball.onLadder = true;
+            } else if (!touchingLadder) {
+                ball.onLadder = false;
+            }
+
+            if (ball.onLadder) {
+                ball.vy = 0;
+                if (keys.up) ball.vy = -3.2;
+                if (keys.down) ball.vy = 3.2;
+                if (keys.jump) {
+                    ball.onLadder = false;
+                    ball.vy = ball.jumpPower * 0.85;
+                    playTone(440, 0.08, 'sine', 0.07);
+                }
+            } else {
+                // 점프
+                if ((keys.jump || keys.up) && ball.onGround) {
+                    ball.vy = ball.jumpPower;
+                    ball.onGround = false;
+                    playTone(440, 0.08, 'sine', 0.07);
+                }
+                ball.vy += ball.gravity * scale;
+                ball.vy = Math.min(ball.vy, 14);
+            }
+
+            const prevX = ball.x;
+            const prevY = ball.y;
+
+            ball.x += ball.vx * scale;
+            ball.y += ball.vy * scale;
+
+            // 화면 경계
+            if (ball.x - ball.radius < 0) {
+                ball.x = ball.radius;
+                ball.vx = 0;
+            }
+            if (ball.x + ball.radius > w) {
+                ball.x = w - ball.radius;
+                ball.vx = 0;
+            }
+
+            // 3스테이지 아레나 양옆 벽 충돌
+            if (currentStage === 3) {
+                const leftLimit = stage3Arena.leftWallX + stage3Arena.wallWidth;
+                const rightLimit = stage3Arena.rightWallX;
+                if (ball.x - ball.radius < leftLimit) {
+                    ball.x = leftLimit + ball.radius;
+                    ball.vx = 0;
+                }
+                if (ball.x + ball.radius > rightLimit) {
+                    ball.x = rightLimit - ball.radius;
+                    ball.vx = 0;
+                }
+            }
+
+            // 발판 충돌 (위에서 착지)
+            ball.onGround = false;
+            for (const p of platforms) {
+                const withinX = ball.x + ball.radius * 0.75 > p.x && ball.x - ball.radius * 0.75 < p.x + p.width;
+                if (withinX && ball.vy >= 0 && !(ball.onLadder && keys.down)) {
+                    if (prevY + ball.radius <= p.y + 8 && ball.y + ball.radius >= p.y) {
+                        ball.y = p.y - ball.radius;
+                        ball.vy = 0;
+                        ball.onGround = true;
+                    }
+                }
+            }
+
+            // 1스테이지: 깜짝 벽 활성화 및 통과 불가 고체 충돌
+            if (currentStage === 1) {
+                if (!surpriseWall.triggered && ball.x > surpriseWall.x - 90) {
+                    surpriseWall.triggered = true;
+                    surpriseWall.active = true;
+                    playTone(260, 0.12, 'square', 0.07);
+                    statusText.textContent = '깜짝 벽 등장! 벽을 뚫을 수 없으니 발판을 밟고 넘어가세요!';
+                }
+                if (surpriseWall.active && hitCircleRect(ball.x, ball.y, ball.radius, surpriseWall.x, surpriseWall.y, surpriseWall.width, surpriseWall.height)) {
+                    // 상단 착지
+                    if (prevY + ball.radius <= surpriseWall.y + 6 && ball.vy >= 0) {
+                        ball.y = surpriseWall.y - ball.radius;
+                        ball.vy = 0;
+                        ball.onGround = true;
+                    } else if (prevX <= surpriseWall.x) {
+                        // 왼쪽에서 부딪힘
+                        ball.x = surpriseWall.x - ball.radius;
+                        ball.vx = Math.min(0, ball.vx);
+                    } else if (prevX >= surpriseWall.x + surpriseWall.width) {
+                        // 오른쪽에서 부딪힘
+                        ball.x = surpriseWall.x + surpriseWall.width + ball.radius;
+                        ball.vx = Math.max(0, ball.vx);
+                    } else {
+                        ball.y = surpriseWall.y - ball.radius;
+                        ball.vy = 0;
+                        ball.onGround = true;
+                    }
+                }
+            }
+
+            // 2스테이지 기믹 업데이트
+            if (currentStage === 2) {
+                // 1층 초고속 낙하 가시
+                if (!stage2DropTriggered && ball.x > w * 0.36 && ball.y > stage2FloorY.f2) {
+                    stage2DropTriggered = true;
+                    stage2DropSpikes.forEach((s, idx) => {
+                        addTimeout(() => { s.falling = true; }, idx * 95);
+                    });
+                }
+                for (const s of stage2DropSpikes) {
+                    if (s.falling && !s.landed) {
+                        s.y += s.vy * scale;
+                        if (s.y + s.height >= stage2FloorY.f1) {
+                            s.y = stage2FloorY.f1 - s.height;
+                            s.landed = true;
+                        }
+                    }
+                    if ((s.falling || s.landed) && hitCircleRect(ball.x, ball.y, ball.radius - 2, s.x, s.y, s.width, s.height)) {
+                        hurtPlayer('1층 초고속 가시에 맞았습니다!');
+                    }
+                }
+
+                // 2층 수평 가시 (공과 동일 속도)
+                if (!stage2Floor2ChaseSpike.active && ball.y < stage2FloorY.f2 && ball.y > stage2FloorY.f3 && ball.x < w * 0.72) {
+                    stage2Floor2ChaseSpike.active = true;
+                }
+                if (stage2Floor2ChaseSpike.active) {
+                    stage2Floor2ChaseSpike.x -= stage2Floor2ChaseSpike.speed * scale;
+                    if (stage2Floor2ChaseSpike.x < -30) {
+                        stage2Floor2ChaseSpike.x = w + 10;
+                    }
+                    if (hitCircleRect(ball.x, ball.y, ball.radius - 2, stage2Floor2ChaseSpike.x, stage2Floor2ChaseSpike.y, stage2Floor2ChaseSpike.width, stage2Floor2ChaseSpike.height)) {
+                        hurtPlayer('2층 가시에 맞았습니다!');
+                    }
+                }
+
+                // 3층 추적 가시 (공+0.2 속도)
+                if (!stage2ChaseSpike.triggered && ball.y < stage2FloorY.f3 + 5 && ball.x > w * 0.25) {
+                    stage2ChaseSpike.triggered = true;
+                    stage2ChaseSpike.visible = true;
+                    stage2ChaseSpike.active = true;
+                }
+                if (stage2ChaseSpike.active) {
+                    const dir = ball.x >= stage2ChaseSpike.x ? 1 : -1;
+                    stage2ChaseSpike.x += dir * stage2ChaseSpike.speed * scale;
+                    if (hitCircleRect(ball.x, ball.y, ball.radius - 2, stage2ChaseSpike.x, stage2ChaseSpike.y, stage2ChaseSpike.width, stage2ChaseSpike.height)) {
+                        hurtPlayer('3층 추적 가시에 잡혔습니다!');
+                    }
+                }
+            }
+
+            // 3스테이지 낙하 가시 업데이트
+            if (currentStage === 3) {
+                for (let i = stage3Arena.randomSpikes.length - 1; i >= 0; i--) {
+                    const s = stage3Arena.randomSpikes[i];
+                    s.y += s.vy * scale;
+                    if (hitCircleRect(ball.x, ball.y, ball.radius - 2, s.x, s.y, s.width, s.height)) {
+                        hurtPlayer('아레나 가시에 맞았습니다!');
+                        stage3Arena.randomSpikes.splice(i, 1);
+                        continue;
+                    }
+                    if (s.y > h) stage3Arena.randomSpikes.splice(i, 1);
+                }
+            }
+
+            // 4스테이지 가시 업데이트
+            if (currentStage === 4) {
+                if (!stage4DropSpike.triggered && ball.y < h - 100 && ball.x > w * 0.14) {
+                    stage4DropSpike.triggered = true;
+                    stage4DropSpike.active = true;
+                }
+                if (stage4DropSpike.active) {
+                    stage4DropSpike.y += stage4DropSpike.vy * scale;
+                    if (stage4DropSpike.y > h) stage4DropSpike.active = false;
+                    if (hitCircleRect(ball.x, ball.y, ball.radius - 2, stage4DropSpike.x, stage4DropSpike.y, stage4DropSpike.width, stage4DropSpike.height)) {
+                        hurtPlayer('4스테이지 낙하 가시에 맞았습니다!');
+                    }
+                }
+
+                if (!stage4SideSpike.triggered && ball.y < h - 170) {
+                    stage4SideSpike.triggered = true;
+                    stage4SideSpike.active = true;
+                }
+                if (stage4SideSpike.active) {
+                    stage4SideSpike.x += stage4SideSpike.vx * scale;
+                    if (stage4SideSpike.x < -30) stage4SideSpike.x = w + 10;
+                    if (hitCircleRect(ball.x, ball.y, ball.radius - 2, stage4SideSpike.x, stage4SideSpike.y, stage4SideSpike.width, stage4SideSpike.height)) {
+                        hurtPlayer('4스테이지 측면 가시에 맞았습니다!');
+                    }
+                }
+
+                if (!stage4SlowChaseSpike.triggered && ball.y < h - 245) {
+                    stage4SlowChaseSpike.triggered = true;
+                    stage4SlowChaseSpike.active = true;
+                }
+                if (stage4SlowChaseSpike.active) {
+                    const dx = ball.x - stage4SlowChaseSpike.x;
+                    const dy = ball.y - stage4SlowChaseSpike.y;
+                    const dist = Math.hypot(dx, dy) || 1;
+                    stage4SlowChaseSpike.x += (dx / dist) * stage4SlowChaseSpike.speed * scale;
+                    stage4SlowChaseSpike.y += (dy / dist) * stage4SlowChaseSpike.speed * scale;
+                    if (hitCircleRect(ball.x, ball.y, ball.radius - 2, stage4SlowChaseSpike.x, stage4SlowChaseSpike.y, stage4SlowChaseSpike.width, stage4SlowChaseSpike.height)) {
+                        hurtPlayer('4스테이지 추적 가시에 잡혔습니다!');
+                    }
+                }
+            }
+
+            // 5스테이지 보스전 업데이트
+            if (currentStage === 5 && !stage5Boss.defeated) {
+                stage5Boss.x += stage5Boss.vx * scale;
+                if (stage5Boss.x < 24 || stage5Boss.x + stage5Boss.width > w - 24) {
+                    stage5Boss.vx *= -1;
+                }
+
+                for (let i = stage5Boss.fallingSpikes.length - 1; i >= 0; i--) {
+                    const s = stage5Boss.fallingSpikes[i];
+                    s.x += (s.vx || 0) * scale;
+                    s.y += s.vy * scale;
+                    if (hitCircleRect(ball.x, ball.y, ball.radius - 2, s.x, s.y, s.width, s.height)) {
+                        hurtPlayer('보스의 낙하 가시에 맞았습니다!');
+                        stage5Boss.fallingSpikes.splice(i, 1);
+                        continue;
+                    }
+                    if (s.y > h) stage5Boss.fallingSpikes.splice(i, 1);
+                }
+
+                for (let i = stage5Boss.sideSpikes.length - 1; i >= 0; i--) {
+                    const s = stage5Boss.sideSpikes[i];
+                    s.x += s.vx * scale;
+                    if (hitCircleRect(ball.x, ball.y, ball.radius - 2, s.x, s.y, s.width, s.height)) {
+                        hurtPlayer('보스의 측면 가시에 맞았습니다!');
+                        stage5Boss.sideSpikes.splice(i, 1);
+                        continue;
+                    }
+                    if (s.x < -50 || s.x > w + 50) stage5Boss.sideSpikes.splice(i, 1);
+                }
+
+                for (let i = stage5Boss.chasingSpikes.length - 1; i >= 0; i--) {
+                    const s = stage5Boss.chasingSpikes[i];
+                    const dx = ball.x - s.x;
+                    const dy = ball.y - s.y;
+                    const dist = Math.hypot(dx, dy) || 1;
+                    s.x += (dx / dist) * s.speed * scale;
+                    s.y += (dy / dist) * s.speed * scale;
+                    s.life -= scale;
+                    if (hitCircleRect(ball.x, ball.y, ball.radius - 2, s.x, s.y, s.width, s.height)) {
+                        hurtPlayer('보스의 추적 가시에 잡혔습니다!');
+                        stage5Boss.chasingSpikes.splice(i, 1);
+                        continue;
+                    }
+                    if (s.life <= 0) stage5Boss.chasingSpikes.splice(i, 1);
+                }
+            }
+
+            // 낙사 판정
+            if (ball.y - ball.radius > h + 20) {
+                hurtPlayer('아래로 떨어졌습니다!');
+            }
+
+            // 깃발(골) 도달 판정
+            if (goal && !stageTransitioning && hitCircleRect(ball.x, ball.y, ball.radius, goal.x, goal.y, goal.width, goal.height)) {
+                stageTransitioning = true;
+                spawnParticles(goal.x + goal.width / 2, goal.y + 12, '#facc15', 22);
+                playTone(784, 0.22, 'triangle', 0.12);
+                if (currentStage < 5) {
+                    const nextStage = currentStage + 1;
+                    requestAnimationFrame(() => jumpToStage(nextStage));
+                } else {
+                    showOverlay('victory', '🎉 모든 스테이지 클리어!', '1~5스테이지와 보스전을 모두 정복했습니다!', '1스테이지부터 다시하기');
+                }
+            }
+
+            // 파티클 업데이트
+            for (let i = particles.length - 1; i >= 0; i--) {
+                const pt = particles[i];
+                pt.x += pt.vx * scale;
+                pt.y += pt.vy * scale;
+                pt.life -= 0.03 * scale;
+                if (pt.life <= 0) particles.splice(i, 1);
+            }
+        }
+
+        // 가시 삼각형 그리기 유틸리티
+        function drawSpikeTriangle(x, y, w, h, dir = 'up', color = '#dc2626') {
+            ctx.save();
+            ctx.fillStyle = color;
+            ctx.strokeStyle = '#7f1d1d';
+            ctx.lineWidth = 1.5;
+            ctx.beginPath();
+            if (dir === 'down') {
+                ctx.moveTo(x, y);
+                ctx.lineTo(x + w, y);
+                ctx.lineTo(x + w / 2, y + h);
+            } else if (dir === 'left') {
+                ctx.moveTo(x + w, y);
+                ctx.lineTo(x + w, y + h);
+                ctx.lineTo(x, y + h / 2);
+            } else if (dir === 'right') {
+                ctx.moveTo(x, y);
+                ctx.lineTo(x, y + h);
+                ctx.lineTo(x + w, y + h / 2);
+            } else {
+                ctx.moveTo(x + w / 2, y);
+                ctx.lineTo(x + w, y + h);
+                ctx.lineTo(x, y + h);
+            }
+            ctx.closePath();
+            ctx.fill();
+            ctx.stroke();
+            ctx.restore();
+        }
+
+        // 단순한 구름 그리기
+        function drawCloud(cx, cy, scale = 1) {
+            ctx.save();
+            ctx.fillStyle = 'rgba(255, 255, 255, 0.85)';
+            ctx.beginPath();
+            ctx.arc(cx, cy, 18 * scale, 0, Math.PI * 2);
+            ctx.arc(cx + 18 * scale, cy - 6 * scale, 22 * scale, 0, Math.PI * 2);
+            ctx.arc(cx + 38 * scale, cy, 17 * scale, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.restore();
+        }
+
+        // 전체 화면 렌더링 (밝은 하늘 배경 + 단순한 발판)
+        function draw() {
+            const w = canvas.width;
+            const h = canvas.height;
+            ctx.clearRect(0, 0, w, h);
+
+            // 밝은 하늘 배경 그라데이션
+            const skyGrad = ctx.createLinearGradient(0, 0, 0, h);
+            skyGrad.addColorStop(0, '#7dd3fc');
+            skyGrad.addColorStop(0.65, '#bae6fd');
+            skyGrad.addColorStop(1, '#e0f2fe');
+            ctx.fillStyle = skyGrad;
+            ctx.fillRect(0, 0, w, h);
+
+            // 배경 구름
+            drawCloud(w * 0.14, h * 0.18, 0.9);
+            drawCloud(w * 0.52, h * 0.13, 1.05);
+            drawCloud(w * 0.82, h * 0.22, 0.85);
+
+            // 발판 그리기 (단순하고 깔끔한 기본 발판)
+            for (const p of platforms) {
+                if (p.type === 'floor') {
+                    ctx.fillStyle = '#854d0e';
+                    ctx.fillRect(p.x, p.y, p.width, p.height);
+                    ctx.fillStyle = '#22c55e';
+                    ctx.fillRect(p.x, p.y, p.width, 8);
+                } else {
+                    ctx.fillStyle = '#a16207';
+                    ctx.fillRect(p.x, p.y, p.width, p.height);
+                    ctx.fillStyle = '#4ade80';
+                    ctx.fillRect(p.x, p.y, p.width, 5);
+                }
+            }
+
+            // 사다리 그리기
+            for (const l of ladders) {
+                ctx.strokeStyle = '#92400e';
+                ctx.lineWidth = 4;
+                ctx.beginPath();
+                ctx.moveTo(l.x + 6, l.y);
+                ctx.lineTo(l.x + 6, l.y + l.height);
+                ctx.moveTo(l.x + l.width - 6, l.y);
+                ctx.lineTo(l.x + l.width - 6, l.y + l.height);
+                ctx.stroke();
+
+                ctx.lineWidth = 2.5;
+                for (let ry = l.y + 14; ry < l.y + l.height; ry += 18) {
+                    ctx.beginPath();
+                    ctx.moveTo(l.x + 6, ry);
+                    ctx.lineTo(l.x + l.width - 6, ry);
+                    ctx.stroke();
+                }
+            }
+
+            // 1스테이지 깜짝 벽
+            if (currentStage === 1 && surpriseWall.active) {
+                ctx.fillStyle = '#ea580c';
+                ctx.fillRect(surpriseWall.x, surpriseWall.y, surpriseWall.width, surpriseWall.height);
+                ctx.strokeStyle = '#9a3412';
+                ctx.lineWidth = 2;
+                ctx.strokeRect(surpriseWall.x, surpriseWall.y, surpriseWall.width, surpriseWall.height);
+            }
+
+            // 2스테이지 가시
+            if (currentStage === 2) {
+                for (const s of stage2DropSpikes) {
+                    if (s.falling || s.landed) drawSpikeTriangle(s.x, s.y, s.width, s.height, 'down', '#dc2626');
+                }
+                if (stage2Floor2ChaseSpike.active) {
+                    drawSpikeTriangle(stage2Floor2ChaseSpike.x, stage2Floor2ChaseSpike.y, stage2Floor2ChaseSpike.width, stage2Floor2ChaseSpike.height, 'left', '#ea580c');
+                }
+                if (stage2ChaseSpike.visible) {
+                    drawSpikeTriangle(stage2ChaseSpike.x, stage2ChaseSpike.y, stage2ChaseSpike.width, stage2ChaseSpike.height, 'up', '#9333ea');
+                }
+            }
+
+            // 3스테이지 아레나 벽 & 가시
+            if (currentStage === 3) {
+                ctx.fillStyle = '#64748b';
+                ctx.fillRect(stage3Arena.leftWallX, 0, stage3Arena.wallWidth, h - 42);
+                ctx.fillRect(stage3Arena.rightWallX, 0, stage3Arena.wallWidth, h - 42);
+                for (const s of stage3Arena.randomSpikes) {
+                    drawSpikeTriangle(s.x, s.y, s.width, s.height, 'down', '#dc2626');
+                }
+            }
+
+            // 4스테이지 가시
+            if (currentStage === 4) {
+                if (stage4DropSpike.active) {
+                    drawSpikeTriangle(stage4DropSpike.x, stage4DropSpike.y, stage4DropSpike.width, stage4DropSpike.height, 'down', '#dc2626');
+                }
+                if (stage4SideSpike.active) {
+                    drawSpikeTriangle(stage4SideSpike.x, stage4SideSpike.y, stage4SideSpike.width, stage4SideSpike.height, 'left', '#ea580c');
+                }
+                if (stage4SlowChaseSpike.active) {
+                    drawSpikeTriangle(stage4SlowChaseSpike.x, stage4SlowChaseSpike.y, stage4SlowChaseSpike.width, stage4SlowChaseSpike.height, 'up', '#9333ea');
+                }
+            }
+
+            // 5스테이지 보스 & 가시
+            if (currentStage === 5 && !stage5Boss.defeated) {
+                ctx.save();
+                ctx.fillStyle = '#dc2626';
+                ctx.strokeStyle = '#7f1d1d';
+                ctx.lineWidth = 2.5;
+                ctx.beginPath();
+                ctx.roundRect(stage5Boss.x, stage5Boss.y, stage5Boss.width, stage5Boss.height, 8);
+                ctx.fill();
+                ctx.stroke();
+                // 보스 눈
+                ctx.fillStyle = '#fef08a';
+                ctx.fillRect(stage5Boss.x + 18, stage5Boss.y + 14, 14, 10);
+                ctx.fillRect(stage5Boss.x + stage5Boss.width - 32, stage5Boss.y + 14, 14, 10);
+                ctx.restore();
+
+                for (const s of stage5Boss.fallingSpikes) {
+                    drawSpikeTriangle(s.x, s.y, s.width, s.height, 'down', '#dc2626');
+                }
+                for (const s of stage5Boss.sideSpikes) {
+                    drawSpikeTriangle(s.x, s.y, s.width, s.height, s.vx > 0 ? 'right' : 'left', '#ea580c');
+                }
+                for (const s of stage5Boss.chasingSpikes) {
+                    drawSpikeTriangle(s.x, s.y, s.width, s.height, 'up', '#9333ea');
+                }
+            }
+
+            // 깃발(골) 그리기
+            if (goal) {
+                ctx.fillStyle = '#475569';
+                ctx.fillRect(goal.x + 4, goal.y, 4, goal.height);
+                ctx.fillStyle = '#ef4444';
+                ctx.beginPath();
+                ctx.moveTo(goal.x + 8, goal.y + 2);
+                ctx.lineTo(goal.x + goal.width, goal.y + 12);
+                ctx.lineTo(goal.x + 8, goal.y + 22);
+                ctx.closePath();
+                ctx.fill();
+            }
+
+            // 플레이어 공 그리기
+            if (Number.isFinite(ball.x) && Number.isFinite(ball.y)) {
+                const blink = ball.invulnTimer > 0 && Math.floor(ball.invulnTimer / 5) % 2 === 0;
+                if (!blink) {
+                    ctx.fillStyle = '#2563eb';
+                    ctx.beginPath();
+                    ctx.arc(ball.x, ball.y, ball.radius, 0, Math.PI * 2);
+                    ctx.fill();
+                    ctx.strokeStyle = '#1e3a8a';
+                    ctx.lineWidth = 2;
+                    ctx.stroke();
+                    // 작은 하이라이트
+                    ctx.fillStyle = 'rgba(255, 255, 255, 0.55)';
+                    ctx.beginPath();
+                    ctx.arc(ball.x - 4, ball.y - 4, 3.5, 0, Math.PI * 2);
+                    ctx.fill();
+                }
+            }
+
+            // 파티클 그리기
+            for (const pt of particles) {
+                ctx.globalAlpha = Math.max(0, pt.life);
+                ctx.fillStyle = pt.color;
+                ctx.beginPath();
+                ctx.arc(pt.x, pt.y, pt.size, 0, Math.PI * 2);
+                ctx.fill();
+            }
+            ctx.globalAlpha = 1;
+        }
+
+        // 메인 루프
+        function gameLoop(timestamp) {
+            if (!lastTime) lastTime = timestamp;
+            const dt = timestamp - lastTime;
+            lastTime = timestamp;
+
+            try {
+                update(dt);
+                draw();
+            } catch (err) {
+                console.error(err);
+            }
+            animFrameId = requestAnimationFrame(gameLoop);
+        }
+
+        // 입력 바인딩 (중복 방지)
+        function bindControls() {
+            if (controlsBound) return;
+            controlsBound = true;
+
+            window.addEventListener('keydown', (e) => {
+                if (['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Space'].includes(e.code)) {
+                    e.preventDefault();
+                }
+                if (e.code === 'ArrowLeft' || e.code === 'KeyA') keys.left = true;
+                if (e.code === 'ArrowRight' || e.code === 'KeyD') keys.right = true;
+                if (e.code === 'ArrowUp' || e.code === 'KeyW') keys.up = true;
+                if (e.code === 'ArrowDown' || e.code === 'KeyS') keys.down = true;
+                if (e.code === 'Space') keys.jump = true;
+                if (e.code === 'KeyP' || e.code === 'Escape') togglePause();
+            });
+
+            window.addEventListener('keyup', (e) => {
+                if (e.code === 'ArrowLeft' || e.code === 'KeyA') keys.left = false;
+                if (e.code === 'ArrowRight' || e.code === 'KeyD') keys.right = false;
+                if (e.code === 'ArrowUp' || e.code === 'KeyW') keys.up = false;
+                if (e.code === 'ArrowDown' || e.code === 'KeyS') keys.down = false;
+                if (e.code === 'Space') keys.jump = false;
+            });
+
+            // 터치 및 마우스 홀드 버튼 헬퍼
+            function bindHold(id, keyName) {
+                const el = document.getElementById(id);
+                if (!el) return;
+                const onDown = (e) => { e.preventDefault(); keys[keyName] = true; el.classList.add('pressed'); };
+                const onUp = (e) => { e.preventDefault(); keys[keyName] = false; el.classList.remove('pressed'); };
+                el.addEventListener('mousedown', onDown);
+                el.addEventListener('mouseup', onUp);
+                el.addEventListener('mouseleave', onUp);
+                el.addEventListener('touchstart', onDown, { passive: false });
+                el.addEventListener('touchend', onUp, { passive: false });
+                el.addEventListener('touchcancel', onUp, { passive: false });
+            }
+
+            bindHold('btnLeft', 'left');
+            bindHold('btnRight', 'right');
+            bindHold('btnUp', 'up');
+            bindHold('btnDown', 'down');
+            bindHold('btnJump', 'jump');
+
+            btnPause.addEventListener('click', togglePause);
+            btnRestart.addEventListener('click', () => {
+                lives = 5;
+                jumpToStage(currentStage);
+            });
+
+            btnOverlayPrimary.addEventListener('click', () => {
+                if (overlayMode === 'pause') {
+                    hideOverlay();
+                } else if (overlayMode === 'gameover') {
+                    lives = 5;
+                    jumpToStage(currentStage);
+                } else if (overlayMode === 'victory') {
+                    lives = 5;
+                    jumpToStage(1);
+                }
+            });
+
+            btnOverlayRestart.addEventListener('click', () => {
+                lives = 5;
+                jumpToStage(1);
+            });
+
+            stagePills.forEach(btn => {
+                btn.addEventListener('click', () => {
+                    const target = Number(btn.dataset.stage);
+                    if (target >= 1 && target <= 5) {
+                        lives = 5;
+                        jumpToStage(target);
+                    }
+                });
+            });
+
+            window.addEventListener('resize', () => resizeCanvas(true));
+        }
+
+        function togglePause() {
+            if (overlayMode === 'gameover' || overlayMode === 'victory') return;
+            if (gamePaused) {
+                hideOverlay();
+            } else {
+                showOverlay('pause', '일시정지', '잠시 쉬어가는 중입니다.', '계속하기');
+            }
+        }
+
+        // 게임 시작 초기화
+        function initGame() {
+            bindControls();
+            resizeCanvas(false);
+            lives = 5;
+            hideOverlay();
+            buildStage(1);
+            if (animFrameId) cancelAnimationFrame(animFrameId);
+            lastTime = 0;
+            animFrameId = requestAnimationFrame(gameLoop);
+        }
+
+        window.onload = initGame;
+    </script>
+</body>
+</html>
