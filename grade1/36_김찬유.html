@@ -1,0 +1,1034 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>나만의 포토 갤러리</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts: Inter & Gowun Dodum -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Gowun+Dodum&family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'Gowun Dodum', 'sans-serif'],
+                    }
+                }
+            }
+        }
+    </script>
+</head>
+<body class="min-h-screen bg-[#f8f7f4] dark:bg-[#121216] text-stone-800 dark:text-stone-100 transition-colors duration-200 selection:bg-amber-200 dark:selection:bg-amber-800">
+
+    <!-- Top Sticky Header -->
+    <header class="sticky top-0 z-30 backdrop-blur-md bg-[#f8f7f4]/85 dark:bg-[#121216]/85 border-b border-stone-200/80 dark:border-stone-800">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 py-3.5 flex flex-wrap items-center justify-between gap-3">
+            <!-- Brand & Sync Status -->
+            <div class="flex items-center gap-3">
+                <div class="w-10 h-10 rounded-2xl bg-stone-900 dark:bg-amber-400 text-white dark:text-stone-950 flex items-center justify-center text-lg shadow-sm">
+                    🖼️
+                </div>
+                <div>
+                    <div class="flex items-center gap-2">
+                        <h1 class="text-lg sm:text-xl font-extrabold tracking-tight">나만의 포토 갤러리</h1>
+                        <span id="syncBadge" class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-stone-200/80 dark:bg-stone-800 text-stone-600 dark:text-stone-300">
+                            <span id="syncDot" class="w-1.5 h-1.5 rounded-full bg-amber-500 animate-pulse"></span>
+                            <span id="syncText">연결 중...</span>
+                        </span>
+                    </div>
+                    <p id="photoCountText" class="text-xs text-stone-500 dark:text-stone-400">저장된 사진 0장</p>
+                </div>
+            </div>
+
+            <!-- Right Actions -->
+            <div class="flex items-center gap-2">
+                <!-- Dark Mode Toggle -->
+                <button id="btnThemeToggle" type="button" class="p-2.5 rounded-xl bg-white dark:bg-stone-900 border border-stone-200 dark:border-stone-800 hover:bg-stone-100 dark:hover:bg-stone-800 transition text-sm shadow-xs" title="테마 전환">
+                    <span id="themeIcon">🌙</span>
+                </button>
+
+                <!-- Layout Toggle -->
+                <button id="btnLayoutToggle" type="button" class="px-3 py-2.5 rounded-xl bg-white dark:bg-stone-900 border border-stone-200 dark:border-stone-800 hover:bg-stone-100 dark:hover:bg-stone-800 transition text-xs sm:text-sm font-semibold shadow-xs flex items-center gap-1.5" title="보기 방식 변경">
+                    <span id="layoutIcon">▦</span>
+                    <span id="layoutLabel" class="hidden sm:inline">격자형</span>
+                </button>
+
+                <!-- Upload Button -->
+                <button id="btnOpenUpload" type="button" class="px-4 py-2.5 rounded-xl bg-stone-900 dark:bg-amber-400 text-white dark:text-stone-950 hover:opacity-90 active:scale-[0.98] transition text-xs sm:text-sm font-bold shadow-sm flex items-center gap-1.5">
+                    <span>＋</span>
+                    <span>사진 올리기</span>
+                </button>
+                <input type="file" id="quickFileInput" accept="image/*" multiple class="hidden">
+            </div>
+        </div>
+    </header>
+
+    <!-- Main Content Container -->
+    <main class="max-w-7xl mx-auto px-4 sm:px-6 py-5 sm:py-7">
+
+        <!-- Filter, Search & Sort Toolbar -->
+        <section class="flex flex-col md:flex-row md:items-center justify-between gap-3 mb-6">
+            <!-- Album Filter Pills -->
+            <div id="albumFilterBar" class="flex items-center gap-1.5 overflow-x-auto pb-1 no-scrollbar">
+                <!-- Populated dynamically by JS -->
+            </div>
+
+            <!-- Search & Sort -->
+            <div class="flex items-center gap-2 shrink-0">
+                <div class="relative flex-1 sm:w-56">
+                    <span class="absolute left-3 top-1/2 -translate-y-1/2 text-stone-400 text-xs">🔍</span>
+                    <input id="searchInput" type="text" placeholder="제목 또는 메모 검색..." class="w-full pl-8 pr-3 py-2 rounded-xl bg-white dark:bg-stone-900 border border-stone-200 dark:border-stone-800 text-xs sm:text-sm outline-none focus:ring-2 focus:ring-stone-400 dark:focus:ring-amber-400/50 transition">
+                </div>
+                <select id="sortSelect" class="px-3 py-2 rounded-xl bg-white dark:bg-stone-900 border border-stone-200 dark:border-stone-800 text-xs sm:text-sm font-semibold outline-none cursor-pointer">
+                    <option value="newest">최신순</option>
+                    <option value="oldest">오래된순</option>
+                    <option value="title">이름순</option>
+                </select>
+            </div>
+        </section>
+
+        <!-- Quick Drop Banner (Compact when photos exist, Hero when empty) -->
+        <section id="emptyState" class="hidden my-10">
+            <div id="emptyDropArea" class="max-w-xl mx-auto rounded-3xl border-2 border-dashed border-stone-300 dark:border-stone-700 bg-white/70 dark:bg-stone-900/50 p-8 sm:p-12 text-center cursor-pointer hover:border-stone-500 dark:hover:border-amber-400 transition group">
+                <div class="w-16 h-16 mx-auto rounded-2xl bg-stone-100 dark:bg-stone-800 flex items-center justify-center text-3xl mb-4 group-hover:scale-105 transition-transform">
+                    📸
+                </div>
+                <h2 class="text-lg sm:text-xl font-bold mb-1.5">아직 저장된 사진이 없어요</h2>
+                <p class="text-xs sm:text-sm text-stone-500 dark:text-stone-400 mb-5 leading-relaxed">
+                    여기를 클릭하거나 사진을 끌어다 놓아 첫 번째 추억을 저장해 보세요.<br>
+                    클립보드에 복사한 사진은 <b class="text-stone-700 dark:text-stone-200">Ctrl + V</b>로 바로 올릴 수 있어요!
+                </p>
+                <span class="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-xl bg-stone-900 dark:bg-amber-400 text-white dark:text-stone-950 text-sm font-bold shadow-sm">
+                    <span>✨</span>
+                    <span>사진 선택하기</span>
+                </span>
+            </div>
+        </section>
+
+        <!-- Loading Skeleton -->
+        <section id="loadingState" class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-4">
+            <div class="aspect-square rounded-2xl bg-stone-200/70 dark:bg-stone-800/70 animate-pulse"></div>
+            <div class="aspect-square rounded-2xl bg-stone-200/70 dark:bg-stone-800/70 animate-pulse"></div>
+            <div class="aspect-square rounded-2xl bg-stone-200/70 dark:bg-stone-800/70 animate-pulse hidden sm:block"></div>
+            <div class="aspect-square rounded-2xl bg-stone-200/70 dark:bg-stone-800/70 animate-pulse hidden lg:block"></div>
+        </section>
+
+        <!-- Photo Gallery Grid / Masonry Container -->
+        <section id="galleryContainer" class="hidden grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3.5 sm:gap-5">
+            <!-- Photo cards injected by JS -->
+        </section>
+
+        <!-- No Search Results State -->
+        <section id="noResultsState" class="hidden py-16 text-center">
+            <div class="text-3xl mb-2">🔎</div>
+            <p class="text-sm font-bold text-stone-600 dark:text-stone-300">조건에 맞는 사진이 없어요.</p>
+            <button id="btnResetFilters" type="button" class="mt-3 px-4 py-2 rounded-xl bg-stone-200 dark:bg-stone-800 text-xs font-bold hover:opacity-80 transition">
+                필터 초기화
+            </button>
+        </section>
+    </main>
+
+    <!-- Full-Window Drag & Drop Overlay -->
+    <div id="globalDropOverlay" class="hidden fixed inset-0 z-50 bg-stone-950/75 backdrop-blur-sm flex items-center justify-center p-6 pointer-events-none">
+        <div class="w-full max-w-lg rounded-3xl border-4 border-dashed border-amber-300 p-10 text-center text-white">
+            <div class="text-5xl mb-3">📥</div>
+            <h3 class="text-xl font-extrabold mb-1">여기에 사진을 놓아주세요!</h3>
+            <p class="text-sm text-stone-300">여러 장을 한 번에 갤러리에 저장할 수 있어요</p>
+        </div>
+    </div>
+
+    <!-- Upload Modal (Single or Multi-Photo with Album & Memo) -->
+    <div id="uploadModal" class="hidden fixed inset-0 z-40 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
+        <div class="w-full max-w-lg rounded-3xl bg-white dark:bg-stone-900 border border-stone-200 dark:border-stone-800 shadow-2xl overflow-hidden flex flex-col max-h-[90vh]">
+            <!-- Modal Header -->
+            <div class="px-5 py-4 border-b border-stone-200 dark:border-stone-800 flex items-center justify-between">
+                <div>
+                    <h2 class="text-base sm:text-lg font-extrabold">사진 올리기</h2>
+                    <p class="text-xs text-stone-500 dark:text-stone-400">올린 사진은 갤러리에 안전하게 자동 저장됩니다</p>
+                </div>
+                <button id="btnCloseUploadModal" type="button" class="w-8 h-8 rounded-xl bg-stone-100 dark:bg-stone-800 flex items-center justify-center font-bold hover:opacity-75">✕</button>
+            </div>
+
+            <!-- Modal Body -->
+            <div class="p-5 overflow-y-auto space-y-4">
+                <!-- Drop / File Picker Area -->
+                <div id="modalDropzone" class="rounded-2xl border-2 border-dashed border-stone-300 dark:border-stone-700 bg-stone-50 dark:bg-stone-950/50 p-5 text-center cursor-pointer hover:border-stone-500 dark:hover:border-amber-400 transition">
+                    <div class="text-2xl mb-1">🖼️</div>
+                    <p class="text-xs sm:text-sm font-bold">클릭하여 사진 선택 (여러 장 가능)</p>
+                    <p class="text-[11px] text-stone-400 mt-0.5">또는 이 창에 사진을 드래그하거나 Ctrl+V로 붙여넣으세요</p>
+                </div>
+                <input type="file" id="modalFileInput" accept="image/*" multiple class="hidden">
+
+                <!-- Pending Selected Thumbnails -->
+                <div id="pendingPreviewWrap" class="hidden space-y-2">
+                    <div class="flex items-center justify-between text-xs font-bold text-stone-500 dark:text-stone-400">
+                        <span id="pendingCountLabel">선택된 사진 0장</span>
+                        <button id="btnClearPending" type="button" class="text-rose-500 hover:underline">전체 비우기</button>
+                    </div>
+                    <div id="pendingThumbGrid" class="grid grid-cols-4 gap-2 max-h-36 overflow-y-auto p-1">
+                        <!-- Thumbnails populated by JS -->
+                    </div>
+                </div>
+
+                <!-- Metadata Inputs -->
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                        <label class="block text-xs font-bold text-stone-500 dark:text-stone-400 mb-1">제목 (선택)</label>
+                        <input id="uploadTitleInput" type="text" placeholder="예: 부산 바다 여행" class="w-full px-3 py-2 rounded-xl bg-stone-50 dark:bg-stone-950 border border-stone-200 dark:border-stone-800 text-sm outline-none focus:ring-2 focus:ring-stone-400">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-bold text-stone-500 dark:text-stone-400 mb-1">앨범 분류</label>
+                        <select id="uploadAlbumSelect" class="w-full px-3 py-2 rounded-xl bg-stone-50 dark:bg-stone-950 border border-stone-200 dark:border-stone-800 text-sm font-semibold outline-none">
+                            <option value="일상">🌿 일상</option>
+                            <option value="여행">✈️ 여행</option>
+                            <option value="음식">🍰 음식</option>
+                            <option value="캐릭터">🎀 캐릭터</option>
+                            <option value="기타">✨ 기타</option>
+                        </select>
+                    </div>
+                </div>
+
+                <div>
+                    <label class="block text-xs font-bold text-stone-500 dark:text-stone-400 mb-1">메모 (선택)</label>
+                    <textarea id="uploadMemoInput" rows="2" placeholder="이 사진에 대한 짧은 기록을 남겨보세요..." class="w-full px-3 py-2 rounded-xl bg-stone-50 dark:bg-stone-950 border border-stone-200 dark:border-stone-800 text-sm outline-none focus:ring-2 focus:ring-stone-400 resize-none"></textarea>
+                </div>
+            </div>
+
+            <!-- Modal Footer -->
+            <div class="px-5 py-3.5 border-t border-stone-200 dark:border-stone-800 flex items-center justify-end gap-2">
+                <button id="btnCancelUpload" type="button" class="px-4 py-2 rounded-xl text-xs sm:text-sm font-bold text-stone-600 dark:text-stone-300 hover:bg-stone-100 dark:hover:bg-stone-800 transition">
+                    취소
+                </button>
+                <button id="btnConfirmUpload" type="button" disabled class="px-5 py-2 rounded-xl bg-stone-900 dark:bg-amber-400 text-white dark:text-stone-950 text-xs sm:text-sm font-bold shadow-sm disabled:opacity-40 transition flex items-center gap-1.5">
+                    <span id="uploadSubmitText">갤러리에 저장</span>
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Lightbox Viewer & Detail Editor Modal -->
+    <div id="lightboxModal" class="hidden fixed inset-0 z-50 bg-black/90 backdrop-blur-md flex items-center justify-center p-3 sm:p-6">
+        <div class="relative w-full max-w-5xl max-h-[92vh] rounded-3xl bg-white dark:bg-stone-900 border border-stone-800 overflow-hidden shadow-2xl flex flex-col lg:flex-row">
+            <!-- Left: Large Photo Preview -->
+            <div id="lightboxStage" class="relative flex-1 bg-stone-950 flex items-center justify-center min-h-[280px] sm:min-h-[400px] lg:min-h-[540px] max-h-[58vh] lg:max-h-[92vh] select-none">
+                <img id="lightboxImg" src="" alt="사진 크게 보기" class="max-w-full max-h-full object-contain">
+
+                <!-- Prev / Next Navigation Buttons -->
+                <button id="btnLbPrev" type="button" class="absolute left-3 top-1/2 -translate-y-1/2 w-10 h-10 rounded-full bg-black/55 hover:bg-black/80 text-white flex items-center justify-center text-lg transition" title="이전 사진">‹</button>
+                <button id="btnLbNext" type="button" class="absolute right-3 top-1/2 -translate-y-1/2 w-10 h-10 rounded-full bg-black/55 hover:bg-black/80 text-white flex items-center justify-center text-lg transition" title="다음 사진">›</button>
+
+                <!-- Close Mobile Top-Right -->
+                <button id="btnCloseLightbox" type="button" class="absolute top-3 right-3 w-9 h-9 rounded-full bg-black/60 hover:bg-black/85 text-white flex items-center justify-center text-sm font-bold transition" title="닫기 (Esc)">✕</button>
+            </div>
+
+            <!-- Right: Details & Edit Panel -->
+            <div class="w-full lg:w-80 xl:w-96 p-5 flex flex-col justify-between gap-4 overflow-y-auto max-h-[34vh] lg:max-h-[92vh]">
+                <div class="space-y-3.5">
+                    <div class="flex items-center justify-between">
+                        <span id="lbDateText" class="text-xs font-semibold text-stone-400">2026.12.16</span>
+                        <button id="btnLbFav" type="button" class="px-2.5 py-1 rounded-full text-xs font-bold border border-stone-200 dark:border-stone-700 hover:scale-105 transition flex items-center gap-1">
+                            <span id="lbFavIcon">🤍</span>
+                            <span>즐겨찾기</span>
+                        </button>
+                    </div>
+
+                    <!-- Editable Title -->
+                    <div>
+                        <label class="block text-[11px] font-bold text-stone-400 mb-1">제목</label>
+                        <input id="lbTitleInput" type="text" class="w-full px-3 py-2 rounded-xl bg-stone-50 dark:bg-stone-950 border border-stone-200 dark:border-stone-800 text-sm font-bold outline-none focus:ring-2 focus:ring-stone-400">
+                    </div>
+
+                    <!-- Editable Album -->
+                    <div>
+                        <label class="block text-[11px] font-bold text-stone-400 mb-1">앨범</label>
+                        <select id="lbAlbumSelect" class="w-full px-3 py-2 rounded-xl bg-stone-50 dark:bg-stone-950 border border-stone-200 dark:border-stone-800 text-xs font-bold outline-none">
+                            <option value="일상">🌿 일상</option>
+                            <option value="여행">✈️ 여행</option>
+                            <option value="음식">🍰 음식</option>
+                            <option value="캐릭터">🎀 캐릭터</option>
+                            <option value="기타">✨ 기타</option>
+                        </select>
+                    </div>
+
+                    <!-- Editable Memo -->
+                    <div>
+                        <label class="block text-[11px] font-bold text-stone-400 mb-1">메모</label>
+                        <textarea id="lbMemoInput" rows="3" placeholder="사진 메모를 적어보세요..." class="w-full px-3 py-2 rounded-xl bg-stone-50 dark:bg-stone-950 border border-stone-200 dark:border-stone-800 text-xs sm:text-sm outline-none focus:ring-2 focus:ring-stone-400 resize-none"></textarea>
+                    </div>
+
+                    <button id="btnLbSaveChanges" type="button" class="w-full py-2 rounded-xl bg-stone-900 dark:bg-amber-400 text-white dark:text-stone-950 text-xs sm:text-sm font-bold hover:opacity-90 transition">
+                        수정 내용 저장
+                    </button>
+                </div>
+
+                <!-- Bottom Action Buttons -->
+                <div class="pt-3 border-t border-stone-200 dark:border-stone-800 flex items-center justify-between gap-2">
+                    <button id="btnLbDownload" type="button" class="flex-1 py-2 rounded-xl bg-stone-100 dark:bg-stone-800 hover:opacity-85 text-xs font-bold transition flex items-center justify-center gap-1">
+                        <span>⬇️</span>
+                        <span>다운로드</span>
+                    </button>
+                    <button id="btnLbDelete" type="button" class="px-3.5 py-2 rounded-xl bg-rose-50 dark:bg-rose-950/50 text-rose-600 dark:text-rose-400 hover:bg-rose-100 dark:hover:bg-rose-900/50 text-xs font-bold transition">
+                        🗑️ 삭제
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Custom Delete Confirmation Modal (Never uses confirm()) -->
+    <div id="deleteConfirmModal" class="hidden fixed inset-0 z-[60] bg-black/65 backdrop-blur-xs flex items-center justify-center p-4">
+        <div class="w-full max-w-xs rounded-3xl bg-white dark:bg-stone-900 border border-stone-200 dark:border-stone-800 p-5 text-center shadow-2xl">
+            <div class="text-3xl mb-2">🗑️</div>
+            <h3 class="text-base font-extrabold mb-1">이 사진을 삭제할까요?</h3>
+            <p class="text-xs text-stone-500 dark:text-stone-400 mb-5">삭제한 사진은 다시 되돌릴 수 없어요.</p>
+            <div class="flex items-center gap-2">
+                <button id="btnCancelDelete" type="button" class="flex-1 py-2 rounded-xl bg-stone-100 dark:bg-stone-800 text-xs font-bold hover:opacity-80 transition">취소</button>
+                <button id="btnConfirmDelete" type="button" class="flex-1 py-2 rounded-xl bg-rose-600 text-white text-xs font-bold hover:bg-rose-700 transition">삭제하기</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Toast Notification -->
+    <div id="toast" class="fixed bottom-6 left-1/2 -translate-x-1/2 z-[70] px-4 py-2.5 rounded-2xl bg-stone-900 dark:bg-stone-100 text-white dark:text-stone-950 text-xs sm:text-sm font-bold shadow-xl opacity-0 pointer-events-none transition-all duration-300 translate-y-2 whitespace-nowrap">
+        알림
+    </div>
+
+    <!-- Main Application Script (ES Module with Cloud Sync) -->
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+        import { getAuth, signInAnonymously, signInWithCustomToken } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+        import { getFirestore, collection, doc, addDoc, updateDoc, deleteDoc, onSnapshot } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+        // ========================================================================
+        // 1. CLOUD STORAGE & AUTH SETUP
+        // ========================================================================
+        const appId = typeof __app_id !== 'undefined' ? __app_id : 'default-app-id';
+        let db = null;
+        let auth = null;
+        let currentUser = null;
+        let cloudReady = false;
+        let unsubscribePhotos = null;
+
+        // ========================================================================
+        // 2. APPLICATION STATE
+        // ========================================================================
+        const ALBUMS = [
+            { id: '전체', label: '전체', icon: '🖼️' },
+            { id: '즐겨찾기', label: '즐겨찾기', icon: '❤️' },
+            { id: '일상', label: '일상', icon: '🌿' },
+            { id: '여행', label: '여행', icon: '✈️' },
+            { id: '음식', label: '음식', icon: '🍰' },
+            { id: '캐릭터', label: '캐릭터', icon: '🎀' },
+            { id: '기타', label: '기타', icon: '✨' }
+        ];
+
+        const state = {
+            photos: [],           // { id, title, album, memo, favorite, dataUrl, createdAt }
+            activeAlbum: '전체',
+            searchQuery: '',
+            sortBy: 'newest',     // 'newest' | 'oldest' | 'title'
+            layout: 'grid',       // 'grid' | 'masonry'
+            pendingFiles: [],     // { name, dataUrl }
+            activeLightboxId: null,
+            pendingDeleteId: null
+        };
+
+        // ========================================================================
+        // 3. UI HELPERS
+        // ========================================================================
+        let toastTimer = null;
+        function showToast(msg) {
+            const el = document.getElementById('toast');
+            el.textContent = msg;
+            el.classList.remove('opacity-0', 'translate-y-2');
+            clearTimeout(toastTimer);
+            toastTimer = setTimeout(() => {
+                el.classList.add('opacity-0', 'translate-y-2');
+            }, 2500);
+        }
+
+        function setSyncBadge(status, text) {
+            const dot = document.getElementById('syncDot');
+            const label = document.getElementById('syncText');
+            label.textContent = text;
+            dot.className = 'w-1.5 h-1.5 rounded-full';
+            if (status === 'ready') dot.classList.add('bg-emerald-500');
+            else if (status === 'saving') dot.classList.add('bg-amber-500', 'animate-pulse');
+            else dot.classList.add('bg-stone-400');
+        }
+
+        function formatDate(ts) {
+            const d = new Date(ts || Date.now());
+            const y = d.getFullYear();
+            const m = String(d.getMonth() + 1).padStart(2, '0');
+            const day = String(d.getDate()).padStart(2, '0');
+            return `${y}.${m}.${day}`;
+        }
+
+        /**
+         * Compresses an uploaded image file cleanly so it loads fast and stays
+         * safely under the cloud document size limit (~1MB).
+         */
+        function compressImageFile(file) {
+            return new Promise((resolve, reject) => {
+                if (!file || !file.type.startsWith('image/')) {
+                    reject(new Error('이미지 파일이 아닙니다.'));
+                    return;
+                }
+                const reader = new FileReader();
+                reader.onload = (e) => {
+                    const img = new Image();
+                    img.onload = () => {
+                        const maxDim = 960;
+                        let w = img.naturalWidth;
+                        let h = img.naturalHeight;
+                        if (w > maxDim || h > maxDim) {
+                            const ratio = Math.min(maxDim / w, maxDim / h);
+                            w = Math.round(w * ratio);
+                            h = Math.round(h * ratio);
+                        }
+                        const canvas = document.createElement('canvas');
+                        canvas.width = w;
+                        canvas.height = h;
+                        const ctx = canvas.getContext('2d');
+                        ctx.drawImage(img, 0, 0, w, h);
+
+                        // Adaptive JPEG quality to guarantee safe size (< 450KB)
+                        let quality = 0.82;
+                        let dataUrl = canvas.toDataURL('image/jpeg', quality);
+                        while (dataUrl.length > 520000 && quality > 0.35) {
+                            quality -= 0.12;
+                            dataUrl = canvas.toDataURL('image/jpeg', quality);
+                        }
+
+                        const cleanName = (file.name || '새 사진').replace(/\.[^/.]+$/, '');
+                        resolve({ name: cleanName, dataUrl });
+                    };
+                    img.onerror = () => reject(new Error('이미지를 읽을 수 없습니다.'));
+                    img.src = e.target.result;
+                };
+                reader.onerror = () => reject(new Error('파일 읽기 오류'));
+                reader.readAsDataURL(file);
+            });
+        }
+
+        // ========================================================================
+        // 4. CLOUD INITIALIZATION & CRUD OPERATIONS
+        // ========================================================================
+        async function initCloudStorage() {
+            try {
+                if (typeof __firebase_config === 'undefined') {
+                    // Fallback when previewed standalone without cloud config
+                    setSyncBadge('local', '세션 모드');
+                    document.getElementById('loadingState').classList.add('hidden');
+                    renderGallery();
+                    return;
+                }
+
+                const firebaseConfig = JSON.parse(__firebase_config);
+                const app = initializeApp(firebaseConfig);
+                auth = getAuth(app);
+                db = getFirestore(app);
+
+                // RULE 3: Authenticate FIRST before any database queries
+                if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+                    const cred = await signInWithCustomToken(auth, __initial_auth_token);
+                    currentUser = cred.user;
+                } else {
+                    const cred = await signInAnonymously(auth);
+                    currentUser = cred.user;
+                }
+
+                if (!currentUser) return;
+                cloudReady = true;
+                setSyncBadge('ready', '클라우드 저장됨');
+
+                // RULE 1 & 2: Strict private user path, simple collection query (sort in memory)
+                const photosCol = collection(db, 'artifacts', appId, 'users', currentUser.uid, 'photos');
+                unsubscribePhotos = onSnapshot(
+                    photosCol,
+                    (snapshot) => {
+                        const list = [];
+                        snapshot.forEach((docSnap) => {
+                            list.push({ id: docSnap.id, ...docSnap.data() });
+                        });
+                        state.photos = list;
+                        document.getElementById('loadingState').classList.add('hidden');
+                        renderAll();
+                    },
+                    (error) => {
+                        console.error('Sync error:', error);
+                        setSyncBadge('local', '동기화 지연');
+                        document.getElementById('loadingState').classList.add('hidden');
+                        showToast('사진을 불러오는 중 문제가 발생했어요.');
+                    }
+                );
+            } catch (err) {
+                console.error('Init error:', err);
+                setSyncBadge('local', '세션 모드');
+                document.getElementById('loadingState').classList.add('hidden');
+                renderAll();
+            }
+        }
+
+        async function savePhotoRecord(record) {
+            if (cloudReady && currentUser && db) {
+                setSyncBadge('saving', '저장 중...');
+                const photosCol = collection(db, 'artifacts', appId, 'users', currentUser.uid, 'photos');
+                await addDoc(photosCol, record);
+                setSyncBadge('ready', '클라우드 저장됨');
+            } else {
+                // Fallback in-memory session storage
+                state.photos.unshift({
+                    id: 'local_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
+                    ...record
+                });
+                renderAll();
+            }
+        }
+
+        async function updatePhotoRecord(photoId, patch) {
+            if (cloudReady && currentUser && db) {
+                setSyncBadge('saving', '저장 중...');
+                const ref = doc(db, 'artifacts', appId, 'users', currentUser.uid, 'photos', photoId);
+                await updateDoc(ref, patch);
+                setSyncBadge('ready', '클라우드 저장됨');
+            } else {
+                const target = state.photos.find(p => p.id === photoId);
+                if (target) Object.assign(target, patch);
+                renderAll();
+            }
+        }
+
+        async function deletePhotoRecord(photoId) {
+            if (cloudReady && currentUser && db) {
+                setSyncBadge('saving', '삭제 중...');
+                const ref = doc(db, 'artifacts', appId, 'users', currentUser.uid, 'photos', photoId);
+                await deleteDoc(ref);
+                setSyncBadge('ready', '클라우드 저장됨');
+            } else {
+                state.photos = state.photos.filter(p => p.id !== photoId);
+                renderAll();
+            }
+        }
+
+        // ========================================================================
+        // 5. FILTERING, SORTING & RENDERING
+        // ========================================================================
+        function getFilteredPhotos() {
+            const q = state.searchQuery.trim().toLowerCase();
+            let list = state.photos.filter(p => {
+                if (state.activeAlbum === '즐겨찾기' && !p.favorite) return false;
+                if (state.activeAlbum !== '전체' && state.activeAlbum !== '즐겨찾기' && p.album !== state.activeAlbum) return false;
+                if (q) {
+                    const inTitle = (p.title || '').toLowerCase().includes(q);
+                    const inMemo = (p.memo || '').toLowerCase().includes(q);
+                    if (!inTitle && !inMemo) return false;
+                }
+                return true;
+            });
+
+            // Sort in JS memory
+            list.sort((a, b) => {
+                if (state.sortBy === 'oldest') return (a.createdAt || 0) - (b.createdAt || 0);
+                if (state.sortBy === 'title') return (a.title || '').localeCompare(b.title || '', 'ko');
+                return (b.createdAt || 0) - (a.createdAt || 0);
+            });
+            return list;
+        }
+
+        function renderAlbumFilters() {
+            const bar = document.getElementById('albumFilterBar');
+            bar.innerHTML = '';
+
+            ALBUMS.forEach(alb => {
+                const count = alb.id === '전체'
+                    ? state.photos.length
+                    : alb.id === '즐겨찾기'
+                        ? state.photos.filter(p => p.favorite).length
+                        : state.photos.filter(p => p.album === alb.id).length;
+
+                const isActive = state.activeAlbum === alb.id;
+                const btn = document.createElement('button');
+                btn.type = 'button';
+                btn.className = isActive
+                    ? 'shrink-0 px-3.5 py-1.5 rounded-full text-xs font-bold bg-stone-900 dark:bg-amber-400 text-white dark:text-stone-950 shadow-xs transition flex items-center gap-1'
+                    : 'shrink-0 px-3.5 py-1.5 rounded-full text-xs font-semibold bg-white dark:bg-stone-900 border border-stone-200 dark:border-stone-800 text-stone-600 dark:text-stone-300 hover:bg-stone-100 dark:hover:bg-stone-800 transition flex items-center gap-1';
+                btn.innerHTML = `<span>${alb.icon}</span><span>${alb.label}</span><span class="opacity-65 text-[11px]">${count}</span>`;
+                btn.addEventListener('click', () => {
+                    state.activeAlbum = alb.id;
+                    renderAll();
+                });
+                bar.appendChild(btn);
+            });
+        }
+
+        function renderGallery() {
+            const container = document.getElementById('galleryContainer');
+            const emptyState = document.getElementById('emptyState');
+            const noResults = document.getElementById('noResultsState');
+            const countText = document.getElementById('photoCountText');
+
+            countText.textContent = `저장된 사진 ${state.photos.length}장`;
+
+            if (state.photos.length === 0) {
+                container.classList.add('hidden');
+                noResults.classList.add('hidden');
+                emptyState.classList.remove('hidden');
+                return;
+            }
+
+            emptyState.classList.add('hidden');
+            const filtered = getFilteredPhotos();
+
+            if (filtered.length === 0) {
+                container.classList.add('hidden');
+                noResults.classList.remove('hidden');
+                return;
+            }
+
+            noResults.classList.add('hidden');
+            container.classList.remove('hidden');
+
+            // Apply Grid vs Masonry Layout Classes
+            if (state.layout === 'masonry') {
+                container.className = 'columns-2 sm:columns-3 lg:columns-4 gap-3.5 sm:gap-5 space-y-3.5 sm:space-y-5';
+            } else {
+                container.className = 'grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3.5 sm:gap-5';
+            }
+
+            container.innerHTML = '';
+
+            filtered.forEach(photo => {
+                const card = document.createElement('article');
+                card.className = `group relative rounded-2xl overflow-hidden bg-white dark:bg-stone-900 border border-stone-200/80 dark:border-stone-800 shadow-xs hover:shadow-lg transition-all duration-200 cursor-pointer ${state.layout === 'masonry' ? 'break-inside-avoid' : 'flex flex-col'}`;
+
+                // Image Wrapper
+                const imgWrap = document.createElement('div');
+                imgWrap.className = `relative overflow-hidden bg-stone-100 dark:bg-stone-950 ${state.layout === 'grid' ? 'aspect-square' : ''}`;
+
+                const img = document.createElement('img');
+                img.src = photo.dataUrl;
+                img.alt = photo.title || '저장된 사진';
+                img.loading = 'lazy';
+                img.className = `w-full ${state.layout === 'grid' ? 'h-full object-cover' : 'h-auto block'} group-hover:scale-105 transition-transform duration-300`;
+                imgWrap.appendChild(img);
+
+                // Top-Right Quick Favorite Button
+                const favBtn = document.createElement('button');
+                favBtn.type = 'button';
+                favBtn.className = `absolute top-2.5 right-2.5 w-8 h-8 rounded-full backdrop-blur-md flex items-center justify-center text-sm shadow-sm transition hover:scale-110 ${photo.favorite ? 'bg-white/90 dark:bg-stone-900/90' : 'bg-black/35 opacity-80 sm:opacity-0 sm:group-hover:opacity-100'}`;
+                favBtn.textContent = photo.favorite ? '❤️' : '🤍';
+                favBtn.title = '즐겨찾기';
+                favBtn.addEventListener('click', async (e) => {
+                    e.stopPropagation();
+                    try {
+                        await updatePhotoRecord(photo.id, { favorite: !photo.favorite });
+                    } catch (err) {
+                        showToast('즐겨찾기 변경에 실패했어요.');
+                    }
+                });
+                imgWrap.appendChild(favBtn);
+
+                // Top-Left Album Pill
+                const albumPill = document.createElement('span');
+                albumPill.className = 'absolute top-2.5 left-2.5 px-2 py-0.5 rounded-full bg-black/50 backdrop-blur-md text-white text-[10px] font-bold';
+                albumPill.textContent = photo.album || '일상';
+                imgWrap.appendChild(albumPill);
+
+                card.appendChild(imgWrap);
+
+                // Card Caption Footer
+                const footer = document.createElement('div');
+                footer.className = 'p-3 flex flex-col gap-0.5';
+
+                const titleRow = document.createElement('div');
+                titleRow.className = 'flex items-center justify-between gap-2';
+                const titleEl = document.createElement('h3');
+                titleEl.className = 'text-xs sm:text-sm font-bold truncate';
+                titleEl.textContent = photo.title || '제목 없음';
+                const dateEl = document.createElement('span');
+                dateEl.className = 'text-[10px] text-stone-400 shrink-0';
+                dateEl.textContent = formatDate(photo.createdAt);
+                titleRow.append(titleEl, dateEl);
+                footer.appendChild(titleRow);
+
+                if (photo.memo) {
+                    const memoEl = document.createElement('p');
+                    memoEl.className = 'text-[11px] text-stone-500 dark:text-stone-400 truncate';
+                    memoEl.textContent = photo.memo;
+                    footer.appendChild(memoEl);
+                }
+
+                card.appendChild(footer);
+                card.addEventListener('click', () => openLightbox(photo.id));
+                container.appendChild(card);
+            });
+        }
+
+        function renderAll() {
+            renderAlbumFilters();
+            renderGallery();
+            if (state.activeLightboxId) {
+                const stillExists = state.photos.some(p => p.id === state.activeLightboxId);
+                if (stillExists) renderLightboxContent();
+                else closeLightbox();
+            }
+        }
+
+        // ========================================================================
+        // 6. UPLOAD MODAL WORKFLOW
+        // ========================================================================
+        function openUploadModal() {
+            document.getElementById('uploadModal').classList.remove('hidden');
+            renderPendingPreviews();
+        }
+
+        function closeUploadModal() {
+            document.getElementById('uploadModal').classList.add('hidden');
+            state.pendingFiles = [];
+            document.getElementById('uploadTitleInput').value = '';
+            document.getElementById('uploadMemoInput').value = '';
+            renderPendingPreviews();
+        }
+
+        async function addFilesToPending(fileList) {
+            const files = Array.from(fileList || []).filter(f => f.type && f.type.startsWith('image/'));
+            if (files.length === 0) {
+                showToast('이미지 파일만 올릴 수 있어요!');
+                return;
+            }
+            openUploadModal();
+
+            for (const file of files) {
+                try {
+                    const compressed = await compressImageFile(file);
+                    state.pendingFiles.push(compressed);
+                } catch (err) {
+                    showToast('일부 이미지를 처리하지 못했어요.');
+                }
+            }
+            renderPendingPreviews();
+        }
+
+        function renderPendingPreviews() {
+            const wrap = document.getElementById('pendingPreviewWrap');
+            const grid = document.getElementById('pendingThumbGrid');
+            const countLabel = document.getElementById('pendingCountLabel');
+            const submitBtn = document.getElementById('btnConfirmUpload');
+
+            if (state.pendingFiles.length === 0) {
+                wrap.classList.add('hidden');
+                submitBtn.disabled = true;
+                return;
+            }
+
+            wrap.classList.remove('hidden');
+            submitBtn.disabled = false;
+            countLabel.textContent = `선택된 사진 ${state.pendingFiles.length}장`;
+            grid.innerHTML = '';
+
+            state.pendingFiles.forEach((item, idx) => {
+                const box = document.createElement('div');
+                box.className = 'relative aspect-square rounded-xl overflow-hidden border border-stone-200 dark:border-stone-700 group';
+                const img = document.createElement('img');
+                img.src = item.dataUrl;
+                img.className = 'w-full h-full object-cover';
+                const rm = document.createElement('button');
+                rm.type = 'button';
+                rm.textContent = '✕';
+                rm.className = 'absolute top-1 right-1 w-5 h-5 rounded-full bg-black/70 text-white text-[10px] font-bold flex items-center justify-center hover:bg-rose-600';
+                rm.addEventListener('click', () => {
+                    state.pendingFiles.splice(idx, 1);
+                    renderPendingPreviews();
+                });
+                box.append(img, rm);
+                grid.appendChild(box);
+            });
+        }
+
+        async function commitPendingUploads() {
+            if (state.pendingFiles.length === 0) return;
+
+            const submitBtn = document.getElementById('btnConfirmUpload');
+            const submitText = document.getElementById('uploadSubmitText');
+            submitBtn.disabled = true;
+            submitText.textContent = '저장하는 중...';
+
+            const customTitle = document.getElementById('uploadTitleInput').value.trim();
+            const album = document.getElementById('uploadAlbumSelect').value;
+            const memo = document.getElementById('uploadMemoInput').value.trim();
+            const count = state.pendingFiles.length;
+
+            try {
+                for (let i = 0; i < count; i++) {
+                    const item = state.pendingFiles[i];
+                    const title = customTitle
+                        ? (count > 1 ? `${customTitle} (${i + 1})` : customTitle)
+                        : item.name;
+
+                    await savePhotoRecord({
+                        title,
+                        album,
+                        memo,
+                        favorite: false,
+                        dataUrl: item.dataUrl,
+                        createdAt: Date.now() + i
+                    });
+                }
+                closeUploadModal();
+                showToast(`사진 ${count}장을 갤러리에 저장했어요! ✨`);
+            } catch (err) {
+                console.error('Save error:', err);
+                showToast('저장 중 오류가 발생했어요. 다시 시도해 주세요.');
+                submitBtn.disabled = false;
+            } finally {
+                submitText.textContent = '갤러리에 저장';
+            }
+        }
+
+        // ========================================================================
+        // 7. LIGHTBOX VIEWER & EDITOR
+        // ========================================================================
+        function openLightbox(photoId) {
+            state.activeLightboxId = photoId;
+            renderLightboxContent();
+            document.getElementById('lightboxModal').classList.remove('hidden');
+        }
+
+        function closeLightbox() {
+            document.getElementById('lightboxModal').classList.add('hidden');
+            state.activeLightboxId = null;
+        }
+
+        function renderLightboxContent() {
+            const photo = state.photos.find(p => p.id === state.activeLightboxId);
+            if (!photo) return;
+
+            document.getElementById('lightboxImg').src = photo.dataUrl;
+            document.getElementById('lbDateText').textContent = formatDate(photo.createdAt);
+            document.getElementById('lbFavIcon').textContent = photo.favorite ? '❤️' : '🤍';
+            document.getElementById('lbTitleInput').value = photo.title || '';
+            document.getElementById('lbAlbumSelect').value = photo.album || '일상';
+            document.getElementById('lbMemoInput').value = photo.memo || '';
+        }
+
+        function navigateLightbox(dir) {
+            const list = getFilteredPhotos();
+            if (list.length <= 1) return;
+            const idx = list.findIndex(p => p.id === state.activeLightboxId);
+            if (idx === -1) return;
+            const nextIdx = (idx + dir + list.length) % list.length;
+            state.activeLightboxId = list[nextIdx].id;
+            renderLightboxContent();
+        }
+
+        // ========================================================================
+        // 8. EVENT BINDINGS
+        // ========================================================================
+        function bindEvents() {
+            // Theme toggle (System default -> manual toggle)
+            const prefersDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+            if (prefersDark) {
+                document.documentElement.classList.add('dark');
+                document.getElementById('themeIcon').textContent = '☀️';
+            }
+            document.getElementById('btnThemeToggle').addEventListener('click', () => {
+                const isDark = document.documentElement.classList.toggle('dark');
+                document.getElementById('themeIcon').textContent = isDark ? '☀️' : '🌙';
+            });
+
+            // Layout toggle (Grid vs Masonry)
+            document.getElementById('btnLayoutToggle').addEventListener('click', () => {
+                state.layout = state.layout === 'grid' ? 'masonry' : 'grid';
+                document.getElementById('layoutIcon').textContent = state.layout === 'grid' ? '▦' : '▤';
+                document.getElementById('layoutLabel').textContent = state.layout === 'grid' ? '격자형' : '매거진형';
+                renderGallery();
+            });
+
+            // Search & Sort
+            document.getElementById('searchInput').addEventListener('input', (e) => {
+                state.searchQuery = e.target.value;
+                renderGallery();
+            });
+            document.getElementById('sortSelect').addEventListener('change', (e) => {
+                state.sortBy = e.target.value;
+                renderGallery();
+            });
+            document.getElementById('btnResetFilters').addEventListener('click', () => {
+                state.activeAlbum = '전체';
+                state.searchQuery = '';
+                document.getElementById('searchInput').value = '';
+                renderAll();
+            });
+
+            // Upload triggers
+            document.getElementById('btnOpenUpload').addEventListener('click', openUploadModal);
+            document.getElementById('emptyDropArea').addEventListener('click', () => {
+                document.getElementById('quickFileInput').click();
+            });
+            document.getElementById('quickFileInput').addEventListener('change', (e) => {
+                if (e.target.files && e.target.files.length > 0) addFilesToPending(e.target.files);
+                e.target.value = '';
+            });
+
+            // Upload Modal controls
+            document.getElementById('btnCloseUploadModal').addEventListener('click', closeUploadModal);
+            document.getElementById('btnCancelUpload').addEventListener('click', closeUploadModal);
+            document.getElementById('uploadModal').addEventListener('click', (e) => {
+                if (e.target.id === 'uploadModal') closeUploadModal();
+            });
+            document.getElementById('modalDropzone').addEventListener('click', () => {
+                document.getElementById('modalFileInput').click();
+            });
+            document.getElementById('modalFileInput').addEventListener('change', (e) => {
+                if (e.target.files && e.target.files.length > 0) addFilesToPending(e.target.files);
+                e.target.value = '';
+            });
+            document.getElementById('btnClearPending').addEventListener('click', () => {
+                state.pendingFiles = [];
+                renderPendingPreviews();
+            });
+            document.getElementById('btnConfirmUpload').addEventListener('click', commitPendingUploads);
+
+            // Global Drag & Drop anywhere on the window
+            let dragCounter = 0;
+            const dropOverlay = document.getElementById('globalDropOverlay');
+            window.addEventListener('dragenter', (e) => {
+                e.preventDefault();
+                dragCounter++;
+                dropOverlay.classList.remove('hidden');
+            });
+            window.addEventListener('dragover', (e) => e.preventDefault());
+            window.addEventListener('dragleave', (e) => {
+                e.preventDefault();
+                dragCounter--;
+                if (dragCounter <= 0) {
+                    dragCounter = 0;
+                    dropOverlay.classList.add('hidden');
+                }
+            });
+            window.addEventListener('drop', (e) => {
+                e.preventDefault();
+                dragCounter = 0;
+                dropOverlay.classList.add('hidden');
+                if (e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files.length > 0) {
+                    addFilesToPending(e.dataTransfer.files);
+                }
+            });
+
+            // Global Ctrl+V Paste Image Support
+            window.addEventListener('paste', (e) => {
+                const items = e.clipboardData && e.clipboardData.items;
+                if (!items) return;
+                const pastedFiles = [];
+                for (const item of items) {
+                    if (item.type && item.type.startsWith('image/')) {
+                        const f = item.getAsFile();
+                        if (f) pastedFiles.push(f);
+                    }
+                }
+                if (pastedFiles.length > 0) {
+                    addFilesToPending(pastedFiles);
+                    showToast('클립보드 이미지를 불러왔어요! 저장 버튼을 눌러주세요.');
+                }
+            });
+
+            // Lightbox Controls
+            document.getElementById('btnCloseLightbox').addEventListener('click', closeLightbox);
+            document.getElementById('lightboxModal').addEventListener('click', (e) => {
+                if (e.target.id === 'lightboxModal') closeLightbox();
+            });
+            document.getElementById('btnLbPrev').addEventListener('click', () => navigateLightbox(-1));
+            document.getElementById('btnLbNext').addEventListener('click', () => navigateLightbox(1));
+
+            // Touch Swipe on Lightbox Image
+            let touchStartX = 0;
+            const stage = document.getElementById('lightboxStage');
+            stage.addEventListener('touchstart', (e) => {
+                touchStartX = e.changedTouches[0].clientX;
+            }, { passive: true });
+            stage.addEventListener('touchend', (e) => {
+                const dx = e.changedTouches[0].clientX - touchStartX;
+                if (Math.abs(dx) > 45) navigateLightbox(dx > 0 ? -1 : 1);
+            }, { passive: true });
+
+            // Keyboard Shortcuts for Lightbox
+            window.addEventListener('keydown', (e) => {
+                if (!state.activeLightboxId) return;
+                if (document.activeElement && ['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement.tagName)) return;
+                if (e.key === 'Escape') closeLightbox();
+                if (e.key === 'ArrowLeft') navigateLightbox(-1);
+                if (e.key === 'ArrowRight') navigateLightbox(1);
+            });
+
+            // Lightbox Favorite, Save Edit, Download, Delete
+            document.getElementById('btnLbFav').addEventListener('click', async () => {
+                const photo = state.photos.find(p => p.id === state.activeLightboxId);
+                if (!photo) return;
+                await updatePhotoRecord(photo.id, { favorite: !photo.favorite });
+                renderLightboxContent();
+            });
+
+            document.getElementById('btnLbSaveChanges').addEventListener('click', async () => {
+                const photo = state.photos.find(p => p.id === state.activeLightboxId);
+                if (!photo) return;
+                const title = document.getElementById('lbTitleInput').value.trim() || '제목 없음';
+                const album = document.getElementById('lbAlbumSelect').value;
+                const memo = document.getElementById('lbMemoInput').value.trim();
+                try {
+                    await updatePhotoRecord(photo.id, { title, album, memo });
+                    showToast('사진 정보를 수정했어요! ✨');
+                } catch (err) {
+                    showToast('수정 저장에 실패했어요.');
+                }
+            });
+
+            document.getElementById('btnLbDownload').addEventListener('click', () => {
+                const photo = state.photos.find(p => p.id === state.activeLightboxId);
+                if (!photo) return;
+                const link = document.createElement('a');
+                link.download = `${photo.title || 'photo'}.jpg`;
+                link.href = photo.dataUrl;
+                link.click();
+                showToast('사진을 다운로드했어요! ⬇️');
+            });
+
+            document.getElementById('btnLbDelete').addEventListener('click', () => {
+                if (!state.activeLightboxId) return;
+                state.pendingDeleteId = state.activeLightboxId;
+                document.getElementById('deleteConfirmModal').classList.remove('hidden');
+            });
+
+            document.getElementById('btnCancelDelete').addEventListener('click', () => {
+                state.pendingDeleteId = null;
+                document.getElementById('deleteConfirmModal').classList.add('hidden');
+            });
+
+            document.getElementById('btnConfirmDelete').addEventListener('click', async () => {
+                const id = state.pendingDeleteId;
+                state.pendingDeleteId = null;
+                document.getElementById('deleteConfirmModal').classList.add('hidden');
+                if (!id) return;
+                try {
+                    await deletePhotoRecord(id);
+                    closeLightbox();
+                    showToast('사진을 삭제했어요.');
+                } catch (err) {
+                    showToast('삭제 중 오류가 발생했어요.');
+                }
+            });
+        }
+
+        // Boot App
+        bindEvents();
+        renderAlbumFilters();
+        initCloudStorage();
+    </script>
+</body>
+</html>

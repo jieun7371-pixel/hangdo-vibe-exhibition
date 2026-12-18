@@ -1,0 +1,1393 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>벤치에서 발롱까지 : 나만의 축구선수 커리어</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Noto+Sans+KR:wght@400;500;700;900&display=swap" rel="stylesheet">
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: { sans: ['"Inter"', '"Noto Sans KR"', 'sans-serif'] }
+                }
+            }
+        }
+    </script>
+    <style>
+        ::-webkit-scrollbar { width: 5px; height: 5px; }
+        ::-webkit-scrollbar-track { background: transparent; }
+        ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 9999px; }
+        .dark ::-webkit-scrollbar-thumb { background: #334155; }
+        
+        @keyframes slideUp {
+            from { opacity: 0; transform: translateY(10px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+        .animate-slide-up { animation: slideUp 0.28s cubic-bezier(0.16, 1, 0.3, 1) forwards; }
+        .tabular-nums { font-variant-numeric: tabular-nums; }
+    </style>
+</head>
+<body class="bg-[#F8FAFC] text-slate-900 min-h-screen flex flex-col font-sans antialiased selection:bg-emerald-500/20">
+
+    <!-- 깔끔한 미니멀 상단 헤더 -->
+    <header class="bg-white border-b border-slate-200/80 sticky top-0 z-30">
+        <div class="max-w-4xl mx-auto px-4 h-14 flex items-center justify-between">
+            <div class="flex items-center gap-2">
+                <span class="w-7 h-7 rounded-lg bg-slate-900 text-amber-400 flex items-center justify-center text-xs font-black shadow-sm">
+                    <i class="fa-solid fa-futbol"></i>
+                </span>
+                <span class="font-black text-base tracking-tight text-slate-900">벤치에서 발롱까지</span>
+                <span class="hidden sm:inline-block text-[10px] font-bold px-2 py-0.5 rounded-full bg-slate-100 text-slate-500">FROM BENCH TO BALLON D'OR</span>
+            </div>
+
+            <div class="flex items-center gap-3 sm:gap-5 text-xs sm:text-sm tabular-nums">
+                <div class="font-bold text-slate-700" id="hdr-season">2026 시즌 · 16세</div>
+                <div class="font-bold text-emerald-600" id="hdr-money">0원</div>
+                <span id="hdr-save-badge" class="hidden text-[10px] font-bold px-2 py-0.5 rounded bg-slate-100 text-slate-500">저장됨</span>
+                <button id="btn-reset-top" class="text-xs text-slate-400 hover:text-rose-500 transition" title="시작 화면으로">
+                    <i class="fa-solid fa-rotate-right"></i>
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <!-- [STEP 1 & 2] 선수 생성 및 이어하기 화면 -->
+    <div id="create-screen" class="flex-1 max-w-2xl w-full mx-auto px-4 py-8 sm:py-12">
+        <div class="bg-white border border-slate-200 rounded-2xl p-6 sm:p-8 shadow-sm animate-slide-up">
+            <div class="mb-6 border-b border-slate-100 pb-5">
+                <span class="text-xs font-extrabold text-emerald-600 tracking-wide">CAREER SAVE & START</span>
+                <h1 class="text-2xl sm:text-3xl font-black text-slate-900 mt-1">고교 1학년, 벤치 끝자리에서 시작해요</h1>
+                <p class="text-xs sm:text-sm text-slate-500 mt-1.5">선수 이름과 4자리 비밀번호를 입력하면 언제든 커리어를 이어서 플레이할 수 있습니다.</p>
+            </div>
+
+            <!-- 기존 커리어 이어하기 배너 -->
+            <div class="mb-6 bg-slate-50 border border-slate-200 rounded-xl p-4">
+                <div class="flex items-center justify-between mb-2">
+                    <span class="text-xs font-extrabold text-slate-800"><i class="fa-solid fa-cloud-arrow-down text-emerald-600 mr-1.5"></i>기존 커리어 이어하기</span>
+                    <span id="load-status-msg" class="text-[11px] font-bold text-slate-400">이름 + 비밀번호 4자리 입력 후 클릭</span>
+                </div>
+                <div class="flex gap-2">
+                    <input type="text" id="load-name" placeholder="선수 이름" maxlength="10" class="flex-1 bg-white border border-slate-200 rounded-lg px-3 py-2 text-xs font-bold text-slate-900 focus:outline-none focus:border-slate-900">
+                    <input type="password" id="load-pin" placeholder="비번 4자리" maxlength="4" inputmode="numeric" class="w-28 bg-white border border-slate-200 rounded-lg px-3 py-2 text-xs font-bold text-slate-900 text-center tracking-widest focus:outline-none focus:border-slate-900">
+                    <button type="button" id="btn-load-career" class="px-4 py-2 bg-emerald-600 hover:bg-emerald-500 text-white font-black text-xs rounded-lg transition shrink-0">
+                        이어하기
+                    </button>
+                </div>
+            </div>
+
+            <!-- 기본 정보 입력 (새로 시작) -->
+            <div class="space-y-4">
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                        <label class="block text-xs font-bold text-slate-600 mb-1.5">선수 이름 (저장 아이디)</label>
+                        <input type="text" id="inp-name" value="강현우" maxlength="10" class="w-full bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5 text-sm font-bold text-slate-900 focus:outline-none focus:border-slate-900">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-bold text-slate-600 mb-1.5">비밀번호 4자리 (이어하기용)</label>
+                        <input type="password" id="inp-pin" placeholder="숫자 4자리 (예: 1234)" maxlength="4" inputmode="numeric" class="w-full bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5 text-sm font-bold text-slate-900 tracking-widest focus:outline-none focus:border-slate-900">
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                    <div>
+                        <label class="block text-xs font-bold text-slate-600 mb-1.5">국적</label>
+                        <select id="inp-nation" class="w-full bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5 text-sm font-bold text-slate-900 focus:outline-none focus:border-slate-900">
+                            <option value="🇰🇷 대한민국">🇰🇷 대한민국</option>
+                            <option value="🇧🇷 브라질">🇧🇷 브라질</option>
+                            <option value="🇫🇷 프랑스">🇫🇷 프랑스</option>
+                            <option value="🇪🇸 스페인">🇪🇸 스페인</option>
+                            <option value="🏴󠁧󠁢󠁥󠁮󠁧󠁿 잉글랜드">🏴󠁧󠁢󠁥󠁮󠁧󠁿 잉글랜드</option>
+                            <option value="🇦🇷 아르헨티나">🇦🇷 아르헨티나</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="block text-xs font-bold text-slate-600 mb-1.5">등번호</label>
+                        <input type="number" id="inp-num" value="19" min="1" max="99" class="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 text-sm font-bold text-slate-900 text-center focus:outline-none focus:border-slate-900">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-bold text-slate-600 mb-1.5">주발</label>
+                        <select id="inp-foot" class="w-full bg-slate-50 border border-slate-200 rounded-xl px-2 py-2.5 text-sm font-bold text-slate-900 focus:outline-none focus:border-slate-900">
+                            <option value="오른발">오른발</option>
+                            <option value="왼발">왼발</option>
+                            <option value="양발">양발</option>
+                        </select>
+                    </div>
+                </div>
+
+                <!-- 포지션 선택 -->
+                <div>
+                    <label class="block text-xs font-bold text-slate-600 mb-1.5">세부 포지션 선택</label>
+                    <div id="pos-selector" class="grid grid-cols-5 gap-1.5">
+                        <!-- JS 렌더링 -->
+                    </div>
+                </div>
+
+                <!-- 유망주 후보 3명 선택 -->
+                <div>
+                    <div class="flex items-center justify-between mb-1.5">
+                        <label class="block text-xs font-bold text-slate-600">초기 유망주 프로필 선택 (모두 OVR 45)</label>
+                        <button type="button" id="btn-reroll-candidates" class="text-[11px] font-extrabold text-emerald-600 hover:text-emerald-700">
+                            <i class="fa-solid fa-shuffle mr-1"></i>후보 다시 뽑기
+                        </button>
+                    </div>
+                    <div id="candidate-cards" class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                        <!-- JS 렌더링 -->
+                    </div>
+                </div>
+
+                <p id="create-err-msg" class="hidden text-xs font-bold text-rose-600"></p>
+                <button type="button" id="btn-begin-career" class="w-full py-3.5 bg-slate-900 hover:bg-slate-800 text-white font-black text-sm rounded-xl transition shadow-sm">
+                    고교 축구부 벤치에서 커리어 시작하기
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- [MAIN GAME] 시즌 기반 커리어 대시보드 -->
+    <main id="game-screen" class="hidden flex-1 max-w-4xl w-full mx-auto px-4 py-6 space-y-5">
+
+        <!-- 1. 상단 선수 프로필 & 핵심 상태 카드 -->
+        <section class="bg-white border border-slate-200 rounded-2xl p-5 sm:p-6 shadow-sm">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                <div class="flex items-center gap-4">
+                    <!-- OVR 배지 -->
+                    <div class="w-16 h-16 rounded-2xl bg-slate-900 text-white flex flex-col items-center justify-center shrink-0 relative">
+                        <span id="ui-ovr" class="text-2xl font-black text-amber-400 leading-none tabular-nums">45</span>
+                        <span id="ui-pos" class="text-[11px] font-extrabold text-slate-300 mt-1">ST</span>
+                        <span id="ui-ovr-diff" class="hidden absolute -top-2 -right-2 text-[10px] font-black px-1.5 py-0.5 rounded-full bg-emerald-500 text-white">+2</span>
+                    </div>
+
+                    <div>
+                        <div class="flex flex-wrap items-center gap-2">
+                            <h2 id="ui-name" class="text-lg sm:text-xl font-black text-slate-900">강현우</h2>
+                            <span id="ui-age" class="text-xs font-bold px-2 py-0.5 rounded-md bg-slate-100 text-slate-700">16세</span>
+                            <span id="ui-role-badge" class="text-xs font-bold px-2 py-0.5 rounded-md bg-amber-100 text-amber-800">벤치 멤버</span>
+                        </div>
+                        <p class="text-xs text-slate-500 mt-1" id="ui-meta">🇰🇷 대한민국 · No.19 · 오른발</p>
+                        <p class="text-xs sm:text-sm font-extrabold text-emerald-700 mt-1" id="ui-team">서울 한강고 축구부 (고교 리그)</p>
+                    </div>
+                </div>
+
+                <!-- 연봉 / 몸값 / 명성 요약 -->
+                <div class="grid grid-cols-3 sm:flex gap-2 sm:gap-3 text-center sm:text-right border-t sm:border-t-0 pt-3 sm:pt-0 border-slate-100">
+                    <div class="bg-slate-50 px-3 py-2 rounded-xl">
+                        <div class="text-[10px] font-bold text-slate-400">연봉</div>
+                        <div id="ui-salary" class="text-xs font-black text-slate-800 tabular-nums mt-0.5">0원</div>
+                    </div>
+                    <div class="bg-slate-50 px-3 py-2 rounded-xl">
+                        <div class="text-[10px] font-bold text-slate-400">시장가치</div>
+                        <div id="ui-value" class="text-xs font-black text-sky-700 tabular-nums mt-0.5">유망주</div>
+                    </div>
+                    <div class="bg-slate-50 px-3 py-2 rounded-xl">
+                        <div class="text-[10px] font-bold text-slate-400">상태</div>
+                        <div id="ui-health" class="text-xs font-black text-emerald-600 mt-0.5">건강함</div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 6대 세부 능력치 + 집중 육성 지정 (핵심 디테일!) -->
+            <div class="mt-5 pt-5 border-t border-slate-100">
+                <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+                    <span class="text-xs font-extrabold text-slate-700">
+                        능력치 & 집중 육성 설정 <span class="text-slate-400 font-normal">(클릭해 집중 성장할 스탯 최대 2개 선택)</span>
+                    </span>
+                    <span id="ui-focus-info" class="text-[11px] font-bold text-emerald-600">집중 육성: 슈팅, 스피드</span>
+                </div>
+                <div class="grid grid-cols-3 sm:grid-cols-6 gap-2" id="ui-stats-grid">
+                    <!-- JS 렌더링 -->
+                </div>
+            </div>
+        </section>
+
+        <!-- 2. 시즌 진행 컨트롤 바 (핵심 루프) -->
+        <section class="bg-slate-900 text-white rounded-2xl p-5 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 shadow-sm">
+            <div>
+                <div class="flex items-center gap-2">
+                    <span id="ui-year-badge" class="text-[11px] font-extrabold px-2 py-0.5 rounded bg-amber-400 text-slate-950">2026 시즌</span>
+                    <span id="ui-phase-text" class="text-xs text-slate-300">성장기 · 출전 시간 확보가 가장 중요합니다</span>
+                </div>
+                <h3 id="ui-next-title" class="text-base sm:text-lg font-black mt-1.5">
+                    다음 시즌을 진행해 커리어를 이어가세요
+                </h3>
+                <p id="ui-next-desc" class="text-xs text-slate-400 mt-0.5">
+                    집중 육성 설정과 소속팀 입지에 따라 한 시즌의 경기 출전과 성장 폭이 결정됩니다.
+                </p>
+            </div>
+
+            <div class="flex items-center gap-2 w-full sm:w-auto shrink-0">
+                <button id="btn-advance-season" class="flex-1 sm:flex-initial px-6 py-3.5 bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-sm rounded-xl transition flex items-center justify-center gap-2 shadow-sm active:scale-[0.98]">
+                    <span>시즌 진행하기</span>
+                    <i class="fa-solid fa-forward"></i>
+                </button>
+            </div>
+        </section>
+
+        <!-- 3. 깔끔한 4단 탭 메뉴 (이적·임대 / 시즌 상점 / 트로피·발롱도르 / 커리어 연대기) -->
+        <section class="bg-white border border-slate-200 rounded-2xl overflow-hidden shadow-sm">
+            <div class="flex border-b border-slate-200 text-xs sm:text-sm font-extrabold bg-slate-50/70">
+                <button data-tab="log" class="tab-btn active flex-1 py-3.5 text-slate-900 border-b-2 border-slate-900 bg-white transition">
+                    커리어 기록
+                </button>
+                <button data-tab="market" class="tab-btn flex-1 py-3.5 text-slate-500 hover:text-slate-800 transition relative">
+                    이적 & 임대
+                    <span id="dot-offer" class="hidden ml-1 w-2 h-2 rounded-full bg-rose-500 inline-block"></span>
+                </button>
+                <button data-tab="shop" class="tab-btn flex-1 py-3.5 text-slate-500 hover:text-slate-800 transition">
+                    시즌 상점 <span id="shop-quota" class="text-[10px] font-bold text-emerald-600">(1/1)</span>
+                </button>
+                <button data-tab="awards" class="tab-btn flex-1 py-3.5 text-slate-500 hover:text-slate-800 transition">
+                    수상 & 트로피
+                </button>
+            </div>
+
+            <div class="p-5">
+                <!-- TAB 1: 커리어 연대기 & 통산 스탯 -->
+                <div id="tab-log" class="tab-content space-y-4">
+                    <!-- 통산 요약 바 -->
+                    <div class="grid grid-cols-4 sm:grid-cols-6 gap-2 bg-slate-50 p-3.5 rounded-xl text-center tabular-nums border border-slate-100">
+                        <div>
+                            <div class="text-[10px] font-bold text-slate-400">통산 출전</div>
+                            <div id="tot-apps" class="text-sm font-black text-slate-900 mt-0.5">0</div>
+                        </div>
+                        <div>
+                            <div class="text-[10px] font-bold text-slate-400">통산 득점</div>
+                            <div id="tot-goals" class="text-sm font-black text-slate-900 mt-0.5">0</div>
+                        </div>
+                        <div>
+                            <div class="text-[10px] font-bold text-slate-400">통산 도움</div>
+                            <div id="tot-assists" class="text-sm font-black text-slate-900 mt-0.5">0</div>
+                        </div>
+                        <div>
+                            <div class="text-[10px] font-bold text-slate-400">A매치</div>
+                            <div id="tot-intl" class="text-sm font-black text-sky-700 mt-0.5">0</div>
+                        </div>
+                        <div>
+                            <div class="text-[10px] font-bold text-slate-400">주요 우승</div>
+                            <div id="tot-cups" class="text-sm font-black text-emerald-700 mt-0.5">0</div>
+                        </div>
+                        <div>
+                            <div class="text-[10px] font-bold text-slate-400">발롱도르</div>
+                            <div id="tot-ballon" class="text-sm font-black text-amber-600 mt-0.5">0</div>
+                        </div>
+                    </div>
+
+                    <!-- 시즌별 히스토리 테이블 -->
+                    <div class="overflow-x-auto">
+                        <table class="w-full text-left border-collapse text-xs">
+                            <thead>
+                                <tr class="border-b border-slate-200 text-slate-400 font-bold">
+                                    <th class="py-2 pr-2">시즌 (나이)</th>
+                                    <th class="py-2 px-2">소속팀</th>
+                                    <th class="py-2 px-2 text-center">OVR</th>
+                                    <th class="py-2 px-2 text-center">출전</th>
+                                    <th class="py-2 px-2 text-center">골/도움</th>
+                                    <th class="py-2 px-2 text-center">평점</th>
+                                    <th class="py-2 pl-2">주요 성과</th>
+                                </tr>
+                            </thead>
+                            <tbody id="history-tbody" class="divide-y divide-slate-100 tabular-nums">
+                                <tr>
+                                    <td colspan="7" class="py-8 text-center text-slate-400">아직 완료된 시즌 기록이 없습니다. 첫 시즌을 진행해 보세요!</td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+
+                <!-- TAB 2: 이적 & 임대 시스템 (예상 역할 명시) -->
+                <div id="tab-market" class="tab-content hidden space-y-4">
+                    <div class="bg-slate-50 border border-slate-200/80 rounded-xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                        <div>
+                            <span class="text-[11px] font-bold text-slate-400">현재 계약 상태</span>
+                            <div id="mkt-current" class="text-sm font-black text-slate-900 mt-0.5">서울 한강고 축구부 · 유스</div>
+                            <p class="text-[11px] text-slate-500 mt-0.5">팁: 성장기에는 빅클럽 벤치보다 하위 팀 '핵심 주전'으로 뛰는 것이 훨씬 빠르게 성장합니다.</p>
+                        </div>
+                        <div class="flex flex-wrap gap-2 shrink-0">
+                            <button id="btn-loan-req" class="px-3 py-2 rounded-lg bg-white border border-slate-300 hover:bg-slate-100 text-xs font-extrabold text-slate-700 transition">
+                                임대 요청 (출전 확보)
+                            </button>
+                            <button id="btn-seek-offers" class="px-3 py-2 rounded-lg bg-slate-900 hover:bg-slate-800 text-xs font-extrabold text-white transition">
+                                이적 오퍼 탐색
+                            </button>
+                        </div>
+                    </div>
+
+                    <div>
+                        <h4 class="text-xs font-extrabold text-slate-700 mb-2.5">도착한 구단 제안 (예상 역할 확인 필수)</h4>
+                        <div id="offers-list" class="space-y-2.5">
+                            <!-- JS 렌더링 -->
+                        </div>
+                    </div>
+                </div>
+
+                <!-- TAB 3: 시즌 상점 (매 시즌 3개 입고, 1개 구매 제한) -->
+                <div id="tab-shop" class="tab-content hidden space-y-4">
+                    <div class="flex items-center justify-between bg-slate-50 border border-slate-200/80 rounded-xl p-3.5">
+                        <div>
+                            <div class="text-xs font-black text-slate-900">시즌 한정 트레이닝 & 케어 스토어</div>
+                            <p class="text-[11px] text-slate-500 mt-0.5">매 시즌 3개의 상품이 무작위 입고되며, 시즌당 1개만 구매할 수 있습니다.</p>
+                        </div>
+                        <span id="shop-status-badge" class="text-xs font-extrabold text-emerald-600">이번 시즌 1개 구매 가능</span>
+                    </div>
+                    <div id="shop-grid" class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                        <!-- JS 렌더링 -->
+                    </div>
+                </div>
+
+                <!-- TAB 4: 수상 내역 & 트로피 진열장 -->
+                <div id="tab-awards" class="tab-content hidden space-y-4">
+                    <div class="grid grid-cols-2 sm:grid-cols-5 gap-2.5 text-center">
+                        <div class="bg-amber-50/80 border border-amber-200 rounded-xl p-3.5">
+                            <i class="fa-solid fa-trophy text-amber-500 text-xl mb-1"></i>
+                            <div id="aw-ballon" class="text-xl font-black text-slate-900 tabular-nums">0</div>
+                            <div class="text-[11px] font-bold text-amber-800">발롱도르</div>
+                        </div>
+                        <div class="bg-yellow-50/70 border border-yellow-200 rounded-xl p-3.5">
+                            <i class="fa-solid fa-earth-americas text-yellow-600 text-xl mb-1"></i>
+                            <div id="aw-wc" class="text-xl font-black text-slate-900 tabular-nums">0</div>
+                            <div class="text-[11px] font-bold text-yellow-800">월드컵 우승</div>
+                        </div>
+                        <div class="bg-slate-50 border border-slate-200 rounded-xl p-3.5">
+                            <i class="fa-solid fa-crown text-indigo-600 text-xl mb-1"></i>
+                            <div id="aw-ucl" class="text-xl font-black text-slate-900 tabular-nums">0</div>
+                            <div class="text-[11px] font-bold text-slate-600">챔피언스리그</div>
+                        </div>
+                        <div class="bg-slate-50 border border-slate-200 rounded-xl p-3.5">
+                            <i class="fa-solid fa-shield-halved text-emerald-600 text-xl mb-1"></i>
+                            <div id="aw-league" class="text-xl font-black text-slate-900 tabular-nums">0</div>
+                            <div class="text-[11px] font-bold text-slate-600">리그 우승</div>
+                        </div>
+                        <div class="bg-slate-50 border border-slate-200 rounded-xl p-3.5 col-span-2 sm:col-span-1">
+                            <i class="fa-solid fa-medal text-sky-600 text-xl mb-1"></i>
+                            <div id="aw-ind" class="text-xl font-black text-slate-900 tabular-nums">0</div>
+                            <div class="text-[11px] font-bold text-slate-600">득점왕·MVP</div>
+                        </div>
+                    </div>
+
+                    <!-- 획득 트로피 진열장 -->
+                    <div>
+                        <h4 class="text-xs font-extrabold text-slate-700 mb-2">나의 트로피 진열장</h4>
+                        <div id="trophy-cabinet" class="grid grid-cols-2 sm:grid-cols-4 gap-2.5 bg-slate-900 text-white p-4 rounded-xl min-h-[84px]">
+                            <div class="col-span-full text-center text-xs text-slate-400 py-3">아직 획득한 트로피가 없습니다. 우승과 개인상에 도전하세요!</div>
+                        </div>
+                    </div>
+
+                    <div>
+                        <h4 class="text-xs font-extrabold text-slate-700 mb-2">수상 및 주요 이정표 타임라인</h4>
+                        <div id="awards-log" class="space-y-2 text-xs text-slate-600 bg-slate-50 p-4 rounded-xl border border-slate-100 max-h-56 overflow-y-auto">
+                            <p class="text-slate-400">아직 수상 기록이 없습니다.</p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- 은퇴 선언 박스 (32세 이상 활성화) -->
+        <div id="retire-box" class="hidden bg-white border border-slate-200 rounded-2xl p-4 flex items-center justify-between">
+            <div>
+                <div class="text-xs font-black text-slate-800">베테랑 커리어 마무리</div>
+                <p class="text-[11px] text-slate-500">원하는 시점에 현역 은퇴를 선언하고 커리어 명예의 전당 카드를 발급받을 수 있습니다.</p>
+            </div>
+            <button id="btn-retire" class="px-4 py-2 bg-slate-800 hover:bg-slate-900 text-white text-xs font-extrabold rounded-xl transition shrink-0">
+                은퇴 선언하기
+            </button>
+        </div>
+    </main>
+
+    <!-- [MODAL 1] 시즌 중 돌발 이벤트 모달 -->
+    <div id="event-modal" class="hidden fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-xs flex items-center justify-center p-4">
+        <div class="bg-white border border-slate-200 rounded-2xl max-w-md w-full p-6 shadow-xl animate-slide-up">
+            <div class="flex items-center justify-between mb-3">
+                <span id="ev-tag" class="text-[11px] font-extrabold px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-800">커리어 분기점</span>
+                <span id="ev-age-badge" class="text-xs font-bold text-slate-400">18세</span>
+            </div>
+            <h3 id="ev-title" class="text-lg font-black text-slate-900">이벤트 제목</h3>
+            <p id="ev-desc" class="text-xs sm:text-sm text-slate-600 mt-2 leading-relaxed">이벤트 설명</p>
+            <div id="ev-choices" class="mt-5 space-y-2">
+                <!-- 선택지 버튼 -->
+            </div>
+        </div>
+    </div>
+
+    <!-- [MODAL 2] 시즌 종료 결산 리포트 모달 -->
+    <div id="report-modal" class="hidden fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-xs flex items-center justify-center p-4">
+        <div class="bg-white border border-slate-200 rounded-2xl max-w-md w-full p-6 shadow-xl animate-slide-up">
+            <div class="text-xs font-extrabold text-emerald-600" id="rep-year">2026 시즌 결산</div>
+            <h3 class="text-xl font-black text-slate-900 mt-1" id="rep-headline">시즌 종료 리포트</h3>
+            <p class="text-xs font-bold text-slate-500 mt-1" id="rep-team">서울 한강고 축구부</p>
+
+            <div class="grid grid-cols-3 gap-2 my-4 bg-slate-50 p-3.5 rounded-xl text-center tabular-nums border border-slate-100">
+                <div>
+                    <div class="text-[10px] font-bold text-slate-400">시즌 기록</div>
+                    <div id="rep-stats" class="text-xs font-black text-slate-900 mt-1">12경기 3골 1도움</div>
+                </div>
+                <div>
+                    <div class="text-[10px] font-bold text-slate-400">평균 평점</div>
+                    <div id="rep-rating" class="text-sm font-black text-emerald-600 mt-0.5">6.85</div>
+                </div>
+                <div>
+                    <div class="text-[10px] font-bold text-slate-400">OVR 변화</div>
+                    <div id="rep-ovr" class="text-xs font-black text-slate-900 mt-1">45 → 48 (+3)</div>
+                </div>
+            </div>
+
+            <div id="rep-special-box" class="text-xs font-bold text-slate-700 bg-amber-50/70 border border-amber-200/80 rounded-xl p-3 mb-5">
+                📌 주요 성과
+            </div>
+
+            <button id="btn-close-report" class="w-full py-3 bg-slate-900 hover:bg-slate-800 text-white text-xs font-black rounded-xl transition">
+                다음 시즌 준비하기
+            </button>
+        </div>
+    </div>
+
+    <!-- [MODAL 3] 은퇴 명예의 전당 커리어 카드 모달 -->
+    <div id="retire-modal" class="hidden fixed inset-0 z-50 bg-slate-950/75 backdrop-blur-xs flex items-center justify-center p-4">
+        <div class="bg-slate-900 text-white border border-slate-700 rounded-2xl max-w-md w-full p-6 shadow-2xl animate-slide-up">
+            <div class="flex items-center justify-between">
+                <span id="ret-grade" class="text-[11px] font-black px-2.5 py-1 rounded bg-amber-400 text-slate-950">PRO PLAYER</span>
+                <span class="text-xs text-slate-400 font-bold">CAREER HALL OF FAME</span>
+            </div>
+            <h3 id="ret-name" class="text-2xl font-black mt-3">강현우 (은퇴)</h3>
+            <p id="ret-sub" class="text-xs text-slate-400 mt-1">🇰🇷 대한민국 · ST · 전성기 OVR 88</p>
+
+            <div class="grid grid-cols-3 gap-2 my-5 bg-slate-800/80 p-3.5 rounded-xl text-center tabular-nums">
+                <div>
+                    <div class="text-[10px] text-slate-400">통산 출전</div>
+                    <div id="ret-apps" class="text-base font-black text-white mt-0.5">0</div>
+                </div>
+                <div>
+                    <div class="text-[10px] text-slate-400">통산 득점</div>
+                    <div id="ret-goals" class="text-base font-black text-emerald-400 mt-0.5">0</div>
+                </div>
+                <div>
+                    <div class="text-[10px] text-slate-400">통산 도움</div>
+                    <div id="ret-assists" class="text-base font-black text-sky-400 mt-0.5">0</div>
+                </div>
+            </div>
+
+            <div id="ret-trophies" class="space-y-1.5 text-xs text-slate-300 bg-slate-800/50 p-3.5 rounded-xl mb-5">
+                <!-- 트로피 요약 -->
+            </div>
+
+            <button onclick="location.reload()" class="w-full py-3 bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-xs rounded-xl transition">
+                새로운 선수로 다시 도전하기
+            </button>
+        </div>
+    </div>
+
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+        import { getAuth, signInAnonymously, signInWithCustomToken } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+        import { getFirestore, doc, getDoc, setDoc } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+        // =========================================================================
+        // 0. 클라우드 저장/불러오기 초기화 (이름 + 4자리 비밀번호 기반)
+        // =========================================================================
+        const appId = typeof __app_id !== 'undefined' ? __app_id : 'bench-to-ballon-dor';
+        let db = null;
+        let auth = null;
+        let authReady = false;
+
+        async function initCloudStorage() {
+            try {
+                if (typeof __firebase_config === 'undefined') return;
+                const firebaseConfig = JSON.parse(__firebase_config);
+                const app = initializeApp(firebaseConfig);
+                db = getFirestore(app);
+                auth = getAuth(app);
+
+                if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+                    await signInWithCustomToken(auth, __initial_auth_token);
+                } else {
+                    await signInAnonymously(auth);
+                }
+                authReady = true;
+            } catch (err) {
+                console.error('Storage init failed:', err);
+            }
+        }
+        initCloudStorage();
+
+        function makeCareerKey(name, pin) {
+            const cleanName = encodeURIComponent(name.trim());
+            return `${cleanName}_${pin.trim()}`;
+        }
+
+        async function saveCareerToCloud() {
+            if (!player || !player.pin || !db || !authReady || !auth.currentUser) return;
+            try {
+                const key = makeCareerKey(player.name, player.pin);
+                const ref = doc(db, 'artifacts', appId, 'public', 'data', 'careers', key);
+                await setDoc(ref, {
+                    data: JSON.stringify(player),
+                    updatedAt: Date.now()
+                });
+                const badge = document.getElementById('hdr-save-badge');
+                badge.classList.remove('hidden');
+                badge.textContent = '자동 저장됨 ✓';
+                setTimeout(() => badge.classList.add('hidden'), 2200);
+            } catch (err) {
+                console.error('Save error:', err);
+            }
+        }
+
+        document.getElementById('btn-load-career').addEventListener('click', async () => {
+            const name = document.getElementById('load-name').value.trim();
+            const pin = document.getElementById('load-pin').value.trim();
+            const statusEl = document.getElementById('load-status-msg');
+
+            if (!name || !/^\d{4}$/.test(pin)) {
+                statusEl.textContent = '이름과 숫자 4자리 비밀번호를 정확히 입력하세요.';
+                statusEl.className = 'text-[11px] font-bold text-rose-600';
+                return;
+            }
+
+            if (!db || !authReady) {
+                await initCloudStorage();
+            }
+
+            if (!db || !authReady || !auth.currentUser) {
+                statusEl.textContent = '저장 서버에 연결할 수 없습니다.';
+                statusEl.className = 'text-[11px] font-bold text-rose-600';
+                return;
+            }
+
+            statusEl.textContent = '커리어 불러오는 중...';
+            statusEl.className = 'text-[11px] font-bold text-emerald-600';
+
+            try {
+                const key = makeCareerKey(name, pin);
+                const ref = doc(db, 'artifacts', appId, 'public', 'data', 'careers', key);
+                const snap = await getDoc(ref);
+
+                if (!snap.exists()) {
+                    statusEl.textContent = '일치하는 선수 이름 또는 비밀번호가 없습니다.';
+                    statusEl.className = 'text-[11px] font-bold text-rose-600';
+                    return;
+                }
+
+                const parsed = JSON.parse(snap.data().data);
+                if (!parsed.trophies) parsed.trophies = [];
+                if (typeof parsed.totals.wc === 'undefined') parsed.totals.wc = 0;
+
+                player = parsed;
+                document.getElementById('create-screen').classList.add('hidden');
+                document.getElementById('game-screen').classList.remove('hidden');
+                renderDashboard();
+            } catch (err) {
+                statusEl.textContent = '불러오기 중 오류가 발생했습니다.';
+                statusEl.className = 'text-[11px] font-bold text-rose-600';
+            }
+        });
+
+        // =========================================================================
+        // 1. 핵심 데이터 정의 (포지션 가중치, 클럽 티어, 시즌 상점 아이템)
+        // =========================================================================
+        const POSITIONS = [
+            { code: 'ST', name: '스트라이커', w: { sho: 0.36, pac: 0.24, dri: 0.22, phy: 0.12, pas: 0.06, def: 0.00 } },
+            { code: 'LW', name: '좌측 윙어', w: { pac: 0.32, dri: 0.30, sho: 0.22, pas: 0.14, phy: 0.02, def: 0.00 } },
+            { code: 'RW', name: '우측 윙어', w: { pac: 0.32, dri: 0.30, sho: 0.22, pas: 0.14, phy: 0.02, def: 0.00 } },
+            { code: 'CAM', name: '공격형 미드', w: { pas: 0.34, dri: 0.30, sho: 0.20, pac: 0.12, phy: 0.04, def: 0.00 } },
+            { code: 'CM', name: '중앙 미드', w: { pas: 0.36, dri: 0.22, def: 0.16, phy: 0.10, sho: 0.08, pac: 0.08 } },
+            { code: 'CDM', name: '수비형 미드', w: { def: 0.34, pas: 0.28, phy: 0.20, dri: 0.10, pac: 0.08, sho: 0.00 } },
+            { code: 'LB', name: '좌측 풀백', w: { pac: 0.30, def: 0.30, pas: 0.18, dri: 0.12, phy: 0.10, sho: 0.00 } },
+            { code: 'CB', name: '센터백', w: { def: 0.44, phy: 0.32, pac: 0.12, pas: 0.10, dri: 0.02, sho: 0.00 } },
+            { code: 'RB', name: '우측 풀백', w: { pac: 0.30, def: 0.30, pas: 0.18, dri: 0.12, phy: 0.10, sho: 0.00 } },
+            { code: 'GK', name: '골키퍼', w: { def: 0.48, phy: 0.28, pas: 0.14, pac: 0.10, dri: 0.00, sho: 0.00 } }
+        ];
+
+        const STAT_LABELS = {
+            pac: '스피드', sho: '슈팅', pas: '패스',
+            dri: '드리블', def: '수비', phy: '피지컬'
+        };
+
+        const CLUBS = [
+            { name: "서울 한강고 축구부", league: "고교 주말리그", tier: 0, baseOvr: 46, salary: 0, prestige: 0.2, ucl: false },
+            { name: "안산 그리너스 FC", league: "K리그2", tier: 1, baseOvr: 56, salary: 36000000, prestige: 0.6, ucl: false },
+            { name: "성남 FC", league: "K리그2", tier: 1, baseOvr: 58, salary: 42000000, prestige: 0.65, ucl: false },
+            { name: "FC 서울", league: "K리그1", tier: 2, baseOvr: 65, salary: 120000000, prestige: 1.0, ucl: false },
+            { name: "울산 HD FC", league: "K리그1", tier: 2, baseOvr: 67, salary: 180000000, prestige: 1.1, ucl: false },
+            { name: "셀틱 FC", league: "스코틀랜드 1부", tier: 3, baseOvr: 72, salary: 650000000, prestige: 1.4, ucl: true },
+            { name: "AFC 아약스", league: "에레디비시", tier: 3, baseOvr: 74, salary: 950000000, prestige: 1.6, ucl: true },
+            { name: "보루시아 도르트문트", league: "분데스리가", tier: 4, baseOvr: 80, salary: 3200000000, prestige: 2.2, ucl: true },
+            { name: "토트넘 홋스퍼", league: "프리미어리그", tier: 4, baseOvr: 82, salary: 4800000000, prestige: 2.4, ucl: true },
+            { name: "아스널 FC", league: "프리미어리그", tier: 5, baseOvr: 85, salary: 8500000000, prestige: 2.9, ucl: true },
+            { name: "FC 바르셀로나", league: "라리가", tier: 5, baseOvr: 86, salary: 11000000000, prestige: 3.1, ucl: true },
+            { name: "맨체스터 시티", league: "프리미어리그", tier: 5, baseOvr: 88, salary: 14000000000, prestige: 3.3, ucl: true },
+            { name: "레알 마드리드", league: "라리가", tier: 5, baseOvr: 89, salary: 16500000000, prestige: 3.5, ucl: true }
+        ];
+
+        const SHOP_POOL = [
+            { id: 'pt_sho', name: '비시즌 슈팅 특훈 캠프', desc: '슈팅 능력치 즉시 +2 상승', cost: 80000000, apply: p => p.stats.sho = Math.min(99, p.stats.sho + 2) },
+            { id: 'pt_pac', name: '스프린트 퍼포먼스 랩', desc: '스피드 능력치 즉시 +2 상승', cost: 80000000, apply: p => p.stats.pac = Math.min(99, p.stats.pac + 2) },
+            { id: 'pt_pas', name: '스페인 전술 아카데미 단기 연수', desc: '패스 & 드리블 각 +1 상승', cost: 90000000, apply: p => { p.stats.pas = Math.min(99, p.stats.pas + 1); p.stats.dri = Math.min(99, p.stats.dri + 1); } },
+            { id: 'pt_def', name: '이탈리아 수비 전술 클리닉', desc: '수비 & 피지컬 각 +1 상승', cost: 85000000, apply: p => { p.stats.def = Math.min(99, p.stats.def + 1); p.stats.phy = Math.min(99, p.stats.phy + 1); } },
+            { id: 'med_rehab', name: '고압 산소 챔버 & 예방 치료', desc: '다음 시즌 부상 위험 대폭 감소 & 컨디션 최상', cost: 150000000, apply: p => p.injuryShield = true },
+            { id: 'anti_aging', name: '맞춤형 줄기세포 노화 억제 케어', desc: '30대 이후 능력치 노화 속도 1시즌 완전 방어', cost: 1200000000, apply: p => p.antiAging = true },
+            { id: 'agent_vip', name: '슈퍼 에이전트 미디어 패키지', desc: '세계 명성 +350 및 빅클럽 관심도 상승', cost: 300000000, apply: p => p.reputation += 350 }
+        ];
+
+        // =========================================================================
+        // 2. 게임 상태 (State)
+        // =========================================================================
+        let selectedPos = 'ST';
+        let candidates = [];
+        let selectedCandIdx = 0;
+
+        let player = null;
+
+        function formatKRW(num) {
+            if (num === 0) return '0원';
+            if (num >= 100000000) {
+                const uk = (num / 100000000).toFixed(1).replace(/\.0$/, '');
+                return `${uk}억 원`;
+            }
+            return `${Math.round(num / 10000).toLocaleString()}만 원`;
+        }
+
+        function calcOVR(stats, posCode) {
+            const posObj = POSITIONS.find(p => p.code === posCode) || POSITIONS[0];
+            let weighted = 0;
+            for (const [k, weight] of Object.entries(posObj.w)) {
+                weighted += (stats[k] || 40) * weight;
+            }
+            return Math.min(99, Math.max(40, Math.round(weighted)));
+        }
+
+        function renderPosSelector() {
+            const box = document.getElementById('pos-selector');
+            box.innerHTML = POSITIONS.map(p => `
+                <button type="button" onclick="selectPosition('${p.code}')"
+                    class="py-2 px-1 rounded-xl border text-center transition ${selectedPos === p.code ? 'border-slate-900 bg-slate-900 text-white' : 'border-slate-200 bg-slate-50 text-slate-700 hover:border-slate-400'}">
+                    <div class="text-xs font-black">${p.code}</div>
+                    <div class="text-[9px] opacity-75 truncate">${p.name}</div>
+                </button>
+            `).join('');
+        }
+
+        window.selectPosition = function(code) {
+            selectedPos = code;
+            renderPosSelector();
+            generateCandidates();
+        };
+
+        function generateCandidates() {
+            const posObj = POSITIONS.find(p => p.code === selectedPos) || POSITIONS[0];
+            const archetypes = [
+                { title: '밸런스형 유망주', desc: '기복 없는 기본기와 성실한 훈련 태도', bias: 'balanced' },
+                { title: '특화형 스페셜리스트', desc: '포지션 핵심 능력이 돋보이는 재능', bias: 'specialist' },
+                { title: '대기만성형 원석', desc: '초기 스탯은 거칠지만 높은 잠재력 보유', bias: 'raw' }
+            ];
+
+            candidates = archetypes.map((arc, i) => {
+                const stats = { pac: 44, sho: 44, pas: 44, dri: 44, def: 44, phy: 44 };
+                const sortedKeys = Object.entries(posObj.w).sort((a, b) => b[1] - a[1]).map(x => x[0]);
+
+                if (arc.bias === 'balanced') {
+                    Object.keys(stats).forEach(k => stats[k] = 43 + Math.floor(Math.random() * 5));
+                } else if (arc.bias === 'specialist') {
+                    stats[sortedKeys[0]] = 51 + Math.floor(Math.random() * 4);
+                    stats[sortedKeys[1]] = 49 + Math.floor(Math.random() * 4);
+                    stats[sortedKeys[4]] = 36 + Math.floor(Math.random() * 4);
+                    stats[sortedKeys[5]] = 35 + Math.floor(Math.random() * 4);
+                } else {
+                    stats.phy = 49 + Math.floor(Math.random() * 4);
+                    stats.pac = 48 + Math.floor(Math.random() * 4);
+                    stats[sortedKeys[0]] = 42 + Math.floor(Math.random() * 4);
+                    stats[sortedKeys[2]] = 39 + Math.floor(Math.random() * 4);
+                }
+
+                // OVR 45에 근접하도록 미세 보정
+                let guard = 0;
+                while (calcOVR(stats, selectedPos) < 45 && guard < 30) {
+                    const k = sortedKeys[guard % 3];
+                    stats[k] = Math.min(60, stats[k] + 1);
+                    guard++;
+                }
+                while (calcOVR(stats, selectedPos) > 45 && guard < 60) {
+                    const k = sortedKeys[guard % 3];
+                    stats[k] = Math.max(30, stats[k] - 1);
+                    guard++;
+                }
+
+                const potential = arc.bias === 'raw' ? (89 + Math.floor(Math.random() * 8)) : (84 + Math.floor(Math.random() * 10));
+                return { title: arc.title, desc: arc.desc, stats, potential };
+            });
+
+            selectedCandIdx = 0;
+            renderCandidates();
+        }
+
+        document.getElementById('btn-begin-career').addEventListener('click', async () => {
+            const nameVal = document.getElementById('inp-name').value.trim();
+            const pinVal = document.getElementById('inp-pin').value.trim();
+            const errEl = document.getElementById('create-err-msg');
+
+            if (!nameVal) {
+                errEl.textContent = '선수 이름을 입력해 주세요.';
+                errEl.classList.remove('hidden');
+                return;
+            }
+            if (!/^\d{4}$/.test(pinVal)) {
+                errEl.textContent = '나중에 이어하려면 숫자 4자리 비밀번호를 입력해 주세요.';
+                errEl.classList.remove('hidden');
+                return;
+            }
+            errEl.classList.add('hidden');
+
+            const chosen = candidates[selectedCandIdx];
+            const posObj = POSITIONS.find(p => p.code === selectedPos);
+            // 포지션에 맞는 기본 집중 육성 2개 자동 지정
+            const sortedKeys = Object.entries(posObj.w).sort((a, b) => b[1] - a[1]).map(x => x[0]);
+
+            player = {
+                name: nameVal,
+                pin: pinVal,
+                nation: document.getElementById('inp-nation').value,
+                number: parseInt(document.getElementById('inp-num').value) || 19,
+                foot: document.getElementById('inp-foot').value,
+                pos: selectedPos,
+                age: 16,
+                year: 2026,
+                money: 0,
+                clubIdx: 0,
+                isLoan: false,
+                salary: 0,
+                reputation: 10,
+                potential: chosen.potential,
+                stats: { ...chosen.stats },
+                focus: [sortedKeys[0], sortedKeys[1]],
+                lastOvrDiff: 0,
+                injuryShield: false,
+                antiAging: false,
+                shopItems: [],
+                shopBoughtThisSeason: false,
+                offers: [],
+                history: [],
+                trophies: [],
+                awardsLog: [],
+                totals: { apps: 0, goals: 0, assists: 0, intl: 0, cups: 0, wc: 0, ucl: 0, league: 0, ind: 0, ballon: 0, peakOvr: 45 }
+            };
+
+            refreshSeasonShop();
+            document.getElementById('create-screen').classList.add('hidden');
+            document.getElementById('game-screen').classList.remove('hidden');
+            renderDashboard();
+            await saveCareerToCloud();
+        });
+
+        function renderCandidates() {
+            const box = document.getElementById('candidate-cards');
+            box.innerHTML = candidates.map((c, idx) => `
+                <div onclick="pickCandidate(${idx})" class="cursor-pointer rounded-xl border p-3.5 transition ${selectedCandIdx === idx ? 'border-slate-900 bg-slate-900 text-white shadow-sm' : 'border-slate-200 bg-slate-50 hover:border-slate-400 text-slate-900'}">
+                    <div class="flex items-center justify-between mb-1">
+                        <span class="text-xs font-black">${c.title}</span>
+                        <span class="text-xs font-black px-1.5 py-0.5 rounded ${selectedCandIdx === idx ? 'bg-amber-400 text-slate-950' : 'bg-slate-200 text-slate-700'}">OVR 45</span>
+                    </div>
+                    <p class="text-[11px] ${selectedCandIdx === idx ? 'text-slate-300' : 'text-slate-500'} mb-2.5">${c.desc}</p>
+                    <div class="grid grid-cols-3 gap-1 text-[10px] tabular-nums">
+                        ${Object.entries(c.stats).map(([k, v]) => `
+                            <div class="px-1.5 py-1 rounded ${selectedCandIdx === idx ? 'bg-slate-800' : 'bg-white'} flex justify-between">
+                                <span class="opacity-70">${STAT_LABELS[k]}</span>
+                                <span class="font-extrabold">${v}</span>
+                            </div>
+                        `).join('')}
+                    </div>
+                </div>
+            `).join('');
+        }
+
+        window.pickCandidate = function(idx) {
+            selectedCandIdx = idx;
+            renderCandidates();
+        };
+
+        document.getElementById('btn-reroll-candidates').addEventListener('click', generateCandidates);
+
+        // =========================================================================
+        // 4. 대시보드 렌더링
+        // =========================================================================
+        function getExpectedRole(ovr, club) {
+            const diff = ovr - club.baseOvr;
+            if (diff >= 3) return { label: '팀 핵심 에이스', minApps: 34, maxApps: 42, badge: 'bg-emerald-100 text-emerald-800' };
+            if (diff >= -1) return { label: '확고한 주전', minApps: 26, maxApps: 35, badge: 'bg-sky-100 text-sky-800' };
+            if (diff >= -4) return { label: '로테이션 멤버', minApps: 12, maxApps: 22, badge: 'bg-amber-100 text-amber-800' };
+            return { label: '벤치 끝자리 (후보)', minApps: 1, maxApps: 8, badge: 'bg-rose-100 text-rose-800' };
+        }
+
+        function renderDashboard() {
+            const club = CLUBS[player.clubIdx];
+            const ovr = calcOVR(player.stats, player.pos);
+            if (ovr > player.totals.peakOvr) player.totals.peakOvr = ovr;
+            const role = getExpectedRole(ovr, club);
+
+            // 헤더
+            document.getElementById('hdr-season').textContent = `${player.year} 시즌 · ${player.age}세`;
+            document.getElementById('hdr-money').textContent = formatKRW(player.money);
+
+            // 프로필
+            document.getElementById('ui-ovr').textContent = ovr;
+            document.getElementById('ui-pos').textContent = player.pos;
+            const diffEl = document.getElementById('ui-ovr-diff');
+            if (player.lastOvrDiff !== 0) {
+                diffEl.classList.remove('hidden');
+                diffEl.textContent = player.lastOvrDiff > 0 ? `+${player.lastOvrDiff}` : `${player.lastOvrDiff}`;
+                diffEl.className = `absolute -top-2 -right-2 text-[10px] font-black px-1.5 py-0.5 rounded-full text-white ${player.lastOvrDiff > 0 ? 'bg-emerald-500' : 'bg-rose-500'}`;
+            } else {
+                diffEl.classList.add('hidden');
+            }
+
+            document.getElementById('ui-name').textContent = player.name;
+            document.getElementById('ui-age').textContent = `${player.age}세`;
+            const rb = document.getElementById('ui-role-badge');
+            rb.textContent = role.label;
+            rb.className = `text-xs font-bold px-2 py-0.5 rounded-md ${role.badge}`;
+
+            document.getElementById('ui-meta').textContent = `${player.nation} · No.${player.number} · ${player.foot}`;
+            document.getElementById('ui-team').textContent = `${club.name} (${club.league})${player.isLoan ? ' [임대]' : ''}`;
+
+            document.getElementById('ui-salary').textContent = formatKRW(player.salary);
+            const valWon = ovr < 55 ? 0 : Math.pow(ovr - 50, 2.8) * 18000000 * Math.max(0.3, (34 - player.age) / 15);
+            document.getElementById('ui-value').textContent = valWon === 0 ? '유망주' : formatKRW(valWon);
+            document.getElementById('ui-health').textContent = player.injuryShield ? '보호 중 🛡️' : '건강함';
+
+            // 집중 육성 & 6대 스탯
+            document.getElementById('ui-focus-info').textContent = `집중 육성: ${player.focus.map(k => STAT_LABELS[k]).join(', ')}`;
+            document.getElementById('ui-stats-grid').innerHTML = Object.entries(STAT_LABELS).map(([k, label]) => {
+                const isFocus = player.focus.includes(k);
+                const val = Math.floor(player.stats[k]);
+                return `
+                    <button type="button" onclick="toggleFocus('${k}')" 
+                        class="p-2.5 rounded-xl border text-left transition ${isFocus ? 'border-emerald-500 bg-emerald-50/70' : 'border-slate-200 bg-slate-50 hover:border-slate-300'}">
+                        <div class="flex items-center justify-between text-[11px]">
+                            <span class="font-bold ${isFocus ? 'text-emerald-800' : 'text-slate-500'}">${label}</span>
+                            ${isFocus ? '<span class="text-[9px] font-black text-emerald-600">집중</span>' : ''}
+                        </div>
+                        <div class="text-base font-black text-slate-900 tabular-nums mt-0.5">${val}</div>
+                    </button>
+                `;
+            }).join('');
+
+            // 진행 배너
+            document.getElementById('ui-year-badge').textContent = `${player.year} 시즌`;
+            let phaseMsg = '성장기 · 출전 시간 확보가 가장 중요합니다';
+            if (player.age >= 23 && player.age <= 29) phaseMsg = '전성기 · 우승 트로피와 발롱도르에 도전하세요';
+            else if (player.age >= 30) phaseMsg = '베테랑 · 노화 관리와 꾸준한 출전이 핵심입니다';
+            document.getElementById('ui-phase-text').textContent = phaseMsg;
+
+            // 통산 요약 & 히스토리
+            document.getElementById('tot-apps').textContent = player.totals.apps;
+            document.getElementById('tot-goals').textContent = player.totals.goals;
+            document.getElementById('tot-assists').textContent = player.totals.assists;
+            document.getElementById('tot-intl').textContent = player.totals.intl;
+            document.getElementById('tot-cups').textContent = player.totals.cups;
+            document.getElementById('tot-ballon').textContent = player.totals.ballon;
+
+            if (player.history.length > 0) {
+                document.getElementById('history-tbody').innerHTML = [...player.history].reverse().map(h => `
+                    <tr class="hover:bg-slate-50/80">
+                        <td class="py-2.5 pr-2 font-bold text-slate-800">${h.year} <span class="text-slate-400 font-normal">(${h.age}세)</span></td>
+                        <td class="py-2.5 px-2 font-bold text-slate-700">${h.club}</td>
+                        <td class="py-2.5 px-2 text-center font-black text-slate-900">${h.ovr}</td>
+                        <td class="py-2.5 px-2 text-center text-slate-600">${h.apps}경기</td>
+                        <td class="py-2.5 px-2 text-center font-bold text-slate-800">${h.goals}골 ${h.assists}도움</td>
+                        <td class="py-2.5 px-2 text-center font-bold text-emerald-600">${h.rating.toFixed(2)}</td>
+                        <td class="py-2.5 pl-2 text-slate-600">${h.note || '-'}</td>
+                    </tr>
+                `).join('');
+            }
+
+            // 이적 시장 렌더링
+            renderMarket();
+            // 시즌 상점 렌더링
+            renderShop();
+            // 수상 내역 렌더링
+            renderAwards();
+
+            // 32세 이상 은퇴 버튼 표시
+            if (player.age >= 32) {
+                document.getElementById('retire-box').classList.remove('hidden');
+            }
+        }
+
+        window.toggleFocus = function(key) {
+            if (player.focus.includes(key)) {
+                if (player.focus.length > 1) {
+                    player.focus = player.focus.filter(k => k !== key);
+                }
+            } else {
+                if (player.focus.length >= 2) player.focus.shift();
+                player.focus.push(key);
+            }
+            renderDashboard();
+        };
+
+        // =========================================================================
+        // 5. 시즌 진행 엔진 & 돌발 커리어 이벤트
+        // =========================================================================
+        document.getElementById('btn-advance-season').addEventListener('click', () => {
+            if (player.age >= 42) {
+                openRetireModal();
+                return;
+            }
+            // 45% 확률로 시즌 중 분기점 선택 이벤트 먼저 발생!
+            if (Math.random() < 0.45) {
+                triggerCareerEvent();
+            } else {
+                simulateFullSeason(0, 0, '');
+            }
+        });
+
+        function triggerCareerEvent() {
+            const ovr = calcOVR(player.stats, player.pos);
+            const club = CLUBS[player.clubIdx];
+            const modal = document.getElementById('event-modal');
+
+            const eventPool = [];
+
+            // 1. 고교 시절 프로 입단 테스트
+            if (player.clubIdx === 0 && ovr >= 49) {
+                eventPool.push({
+                    tag: '진로 선택',
+                    title: 'K리그2 구단의 우선지명 제안',
+                    desc: '고교 무대에서 두각을 나타낸 당신에게 프로 구단 스카우터가 조기 프로 직행을 제안했습니다.',
+                    choices: [
+                        { text: '바로 프로 무대에 도전한다 (K리그2 입단)', action: () => { player.clubIdx = 1; player.salary = CLUBS[1].salary; simulateFullSeason(0.1, 0, '프로 조기 데뷔'); } },
+                        { text: '고교 무대에서 에이스로 1년 더 성장한다', action: () => { simulateFullSeason(0.25, 1, '고교 왕중왕전 맹활약'); } }
+                    ]
+                });
+            }
+
+            // 2. 대한민국 국적 병역 특례 / 아시안게임 이벤트 (21~26세)
+            if (player.nation.includes('대한민국') && player.age >= 21 && player.age <= 26 && !player.militaryExempt && ovr >= 70) {
+                eventPool.push({
+                    tag: '국가대표 차출',
+                    title: '아시안게임 와일드카드 발탁!',
+                    desc: '금메달을 획득하면 병역 혜택을 받아 유럽 커리어를 중단 없이 이어갈 수 있습니다.',
+                    choices: [
+                        { text: '소속팀을 설득해 대표팀에 합류한다', action: () => {
+                            player.militaryExempt = true;
+                            player.totals.intl += 6;
+                            player.totals.cups += 1;
+                            player.awardsLog.unshift(`🏅 [${player.year}] 아시안게임 금메달 획득 (병역 혜택)`);
+                            simulateFullSeason(-0.05, 1, '아시안게임 금메달 🏅');
+                        }},
+                        { text: '소속팀 주전 경쟁을 위해 차출을 고사한다', action: () => { simulateFullSeason(0.15, 0, '소속팀 전념'); } }
+                    ]
+                });
+            }
+
+            // 3. 범용 시즌 중 선택 이벤트
+            eventPool.push(
+                {
+                    tag: '자기관리',
+                    title: '비시즌 개인 트레이닝 방식 결정',
+                    desc: '이번 시즌을 앞두고 어떤 방향에 에너지를 쏟을지 결정해야 합니다.',
+                    choices: [
+                        { text: '강도 높은 피지컬·실전 감각 훈련 (성장률 상승, 부상 위험 소폭 증가)', action: () => { simulateFullSeason(0.25, 0, ''); } },
+                        { text: '철저한 식단과 컨디션 회복 중심 (안정적 시즌 소화)', action: () => { player.injuryShield = true; simulateFullSeason(0.05, 0, ''); } }
+                    ]
+                },
+                {
+                    tag: '라커룸 & 미디어',
+                    title: '감독의 전술 변화 요구',
+                    desc: `${club.name} 감독이 이번 시즌 당신에게 더 헌신적인 수비 가담과 팀플레이를 주문했습니다.`,
+                    choices: [
+                        { text: '감독의 지시를 100% 수용한다 (출전 시간 및 평점 보너스)', action: () => { simulateFullSeason(0.05, 0.25, ''); } },
+                        { text: '공격적인 개인 플레이로 승부한다 (득점/도움 증가)', action: () => { simulateFullSeason(0.1, 0.1, ''); } }
+                    ]
+                }
+            );
+
+            const ev = eventPool[Math.floor(Math.random() * eventPool.length)];
+            document.getElementById('ev-tag').textContent = ev.tag;
+            document.getElementById('ev-age-badge').textContent = `${player.age}세 · ${player.year} 시즌`;
+            document.getElementById('ev-title').textContent = ev.title;
+            document.getElementById('ev-desc').textContent = ev.desc;
+
+            const choicesEl = document.getElementById('ev-choices');
+            choicesEl.innerHTML = ev.choices.map((ch, i) => `
+                <button id="ev-btn-${i}" class="w-full text-left p-3.5 rounded-xl border border-slate-200 hover:border-slate-900 hover:bg-slate-50 text-xs font-extrabold text-slate-800 transition">
+                    <i class="fa-solid fa-angle-right text-emerald-600 mr-2"></i>${ch.text}
+                </button>
+            `).join('');
+
+            ev.choices.forEach((ch, i) => {
+                document.getElementById(`ev-btn-${i}`).onclick = () => {
+                    modal.classList.add('hidden');
+                    ch.action();
+                };
+            });
+
+            modal.classList.remove('hidden');
+        }
+
+        function simulateFullSeason(growthBonus, ratingBonus, customNote) {
+            const club = CLUBS[player.clubIdx];
+            const prevOvr = calcOVR(player.stats, player.pos);
+            const role = getExpectedRole(prevOvr, club);
+
+            // 1. 부상 여부 판정
+            let injuryPenalty = 1.0;
+            let injuryNote = '';
+            if (!player.injuryShield && Math.random() < 0.14) {
+                injuryPenalty = 0.55;
+                injuryNote = '중기 부상 결장';
+            }
+
+            // 2. 출전 경기 수 산출
+            const rawApps = role.minApps + Math.floor(Math.random() * (role.maxApps - role.minApps + 1));
+            const apps = Math.max(1, Math.round(rawApps * injuryPenalty));
+
+            // 3. 능력치 성장 및 30대 노화 계산 (핵심 공식)
+            let growth = 0;
+            if (player.age <= 21) growth = 2.4 + (apps / 22) + growthBonus;
+            else if (player.age <= 25) growth = 1.4 + (apps / 28) + growthBonus;
+            else if (player.age <= 29) growth = 0.4 + (apps / 45) + growthBonus;
+            else {
+                // 30세 이후 노화 시작
+                const aging = player.antiAging ? 0 : -((player.age - 29) * 0.48);
+                growth = aging + (apps / 60);
+            }
+
+            // 잠재력 상한 보정
+            if (prevOvr >= player.potential && growth > 0) growth *= 0.2;
+            // 너무 약한 리그에 머물면 성장 둔화
+            if (prevOvr - club.baseOvr > 12 && growth > 0) growth *= 0.45;
+
+            for (const k of Object.keys(player.stats)) {
+                const isFocus = player.focus.includes(k);
+                const mult = growth > 0 ? (isFocus ? 1.55 : 0.72) : (k === 'pac' || k === 'phy' ? 1.3 : 0.8);
+                player.stats[k] = Math.min(99, Math.max(30, player.stats[k] + growth * mult));
+            }
+
+            const newOvr = calcOVR(player.stats, player.pos);
+            // 5. 국가대표 A매치 소집 & 4년 주기 FIFA 월드컵 트로피 도전
+            let intlApps = 0;
+            let notes = [];
+            if (customNote) notes.push(customNote);
+            if (injuryNote) notes.push(injuryNote);
+
+            let trophyScore = 0;
+
+            if (newOvr >= 74 && apps >= 15) {
+                intlApps = Math.floor(4 + Math.random() * 6);
+                player.totals.intl += intlApps;
+
+                // 4년마다 월드컵 개최 (2026, 2030, 2034, 2038, 2042...)
+                if (player.year % 4 === 2 && newOvr >= 80) {
+                    const wcChance = 0.08 + Math.max(0, (newOvr - 80) * 0.022);
+                    if (Math.random() < wcChance) {
+                        player.totals.wc = (player.totals.wc || 0) + 1;
+                        player.totals.cups += 1;
+                        trophyScore += 2.2;
+                        notes.unshift('🌍 월드컵 우승!');
+                        player.trophies.unshift({ icon: '🌍', title: 'FIFA 월드컵 우승', sub: `${player.year} · ${player.nation}`, color: 'text-yellow-400 border-yellow-500/40' });
+                        player.awardsLog.unshift(`🌍 [${player.year}] FIFA 월드컵 우승! (${player.nation})`);
+                    }
+                }
+            }
+
+            // 6. 팀 우승 및 개인상, 발롱도르 판정 (트로피 진열장 등록 포함)
+            // 리그 우승
+            if (club.tier >= 1 && apps >= 18 && Math.random() < (0.24 + (newOvr - club.baseOvr) * 0.045)) {
+                player.totals.league += 1;
+                player.totals.cups += 1;
+                trophyScore += 1.0;
+                notes.push('리그 우승 🏆');
+                player.trophies.unshift({ icon: '🏆', title: `${club.league} 우승`, sub: `${player.year} · ${club.name}`, color: 'text-emerald-400 border-emerald-500/40' });
+                player.awardsLog.unshift(`🏆 [${player.year}] ${club.league} 우승 (${club.name})`);
+            }
+            // 챔피언스리그 우승
+            if (club.ucl && apps >= 20 && Math.random() < (0.14 + (newOvr - 80) * 0.032)) {
+                player.totals.ucl += 1;
+                player.totals.cups += 1;
+                trophyScore += 1.5;
+                notes.push('UCL 우승 ⭐');
+                player.trophies.unshift({ icon: '⭐', title: 'UEFA 챔피언스리그', sub: `${player.year} · ${club.name}`, color: 'text-indigo-400 border-indigo-500/40' });
+                player.awardsLog.unshift(`⭐ [${player.year}] UEFA 챔피언스리그 우승 (${club.name})`);
+            }
+            // 득점왕 / 리그 MVP
+            if (club.tier >= 1 && apps >= 24 && (goals >= 20 || rating >= 7.65)) {
+                player.totals.ind += 1;
+                trophyScore += 0.9;
+                const awardName = goals >= 20 ? '리그 득점왕 (골든부트)' : '리그 올해의 선수 (MVP)';
+                notes.push(awardName);
+                player.trophies.unshift({ icon: '🥇', title: awardName, sub: `${player.year} · ${club.league}`, color: 'text-sky-400 border-sky-500/40' });
+                player.awardsLog.unshift(`🥇 [${player.year}] ${club.league} ${awardName}`);
+            }
+
+            // 발롱도르 수상 판정 (Tier 4~5 빅리그 + OVR 83 이상 + 높은 평점 & 트로피)
+            const ballonScore = (club.prestige * 0.72) + (rating - 6.5) * 1.65 + trophyScore + (goals + assists) * 0.026;
+            if (club.tier >= 4 && newOvr >= 83 && apps >= 26 && ballonScore >= 5.15) {
+                player.totals.ballon += 1;
+                notes.unshift('👑 발롱도르 수상!');
+                player.trophies.unshift({ icon: '👑', title: "발롱도르 (Ballon d'Or)", sub: `${player.year} · 세계 최우수 선수`, color: 'text-amber-400 border-amber-400/60' });
+                player.awardsLog.unshift(`👑 [${player.year}] 세계 최고의 축구선수, 발롱도르(Ballon d'Or) 수상!`);
+            }
+
+            // 7. 연봉 수령 및 명성 갱신
+            player.money += player.salary;
+            player.reputation += Math.round(apps * club.prestige * 3);
+
+            // 통산 누적
+            player.totals.apps += apps;
+            player.totals.goals += goals;
+            player.totals.assists += assists;
+
+            // 기록 저장
+            const noteStr = notes.join(' · ');
+            player.history.push({
+                year: player.year,
+                age: player.age,
+                club: club.name + (player.isLoan ? '(임대)' : ''),
+                ovr: newOvr,
+                apps,
+                goals,
+                assists,
+                rating,
+                note: noteStr
+            });
+
+            // 결산 모달 표시
+            document.getElementById('rep-year').textContent = `${player.year} 시즌 결산 (${player.age}세)`;
+            document.getElementById('rep-headline').textContent = noteStr.includes('발롱도르') ? '👑 세계 정상에 등극했습니다!' : '시즌 종료 리포트';
+            document.getElementById('rep-team').textContent = `${club.name} (${role.label})`;
+            document.getElementById('rep-stats').textContent = `${apps}경기 ${goals}골 ${assists}도움` + (intlApps ? ` (A매치 ${intlApps}경기)` : '');
+            document.getElementById('rep-rating').textContent = rating.toFixed(2);
+            document.getElementById('rep-ovr').textContent = `${prevOvr} → ${newOvr} (${player.lastOvrDiff >= 0 ? '+' + player.lastOvrDiff : player.lastOvrDiff})`;
+            document.getElementById('rep-special-box').textContent = noteStr ? `📌 주요 성과: ${noteStr}` : '📌 큰 부상 없이 한 시즌을 완주했습니다.';
+
+            // 다음 시즌 준비 (연도/나이 증가, 상점 리프레시, 오퍼 갱신)
+            player.year += 1;
+            player.age += 1;
+            player.injuryShield = false;
+            player.antiAging = false;
+            refreshSeasonShop();
+            generateOffers(false);
+
+            document.getElementById('report-modal').classList.remove('hidden');
+            renderDashboard();
+            saveCareerToCloud();
+        }
+
+        document.getElementById('btn-close-report').addEventListener('click', () => {
+            document.getElementById('report-modal').classList.add('hidden');
+        });
+
+        // =========================================================================
+        // 6. 이적 & 임대 시스템 (예상 역할 명시)
+        // =========================================================================
+        function generateOffers(manual) {
+            const ovr = calcOVR(player.stats, player.pos);
+            player.offers = [];
+
+            CLUBS.forEach((c, idx) => {
+                if (idx === 0 || idx === player.clubIdx) return;
+                // 내 OVR과 비슷한 구단 ~ 한 단계 높은 구단에서 제안
+                if (ovr >= c.baseOvr - 4 && ovr <= c.baseOvr + 7) {
+                    if (manual || Math.random() < 0.55) {
+                        const role = getExpectedRole(ovr, c);
+                        player.offers.push({ clubIdx: idx, role, isLoan: false });
+                    }
+                }
+            });
+            // 최대 3개 제안 유지
+            player.offers = player.offers.slice(0, 3);
+        }
+
+        function renderMarket() {
+            const club = CLUBS[player.clubIdx];
+            const ovr = calcOVR(player.stats, player.pos);
+            const role = getExpectedRole(ovr, club);
+            document.getElementById('mkt-current').textContent = `${club.name} (${club.league}) · 현재 입지: ${role.label}`;
+
+            const dot = document.getElementById('dot-offer');
+            const list = document.getElementById('offers-list');
+
+            if (player.offers.length === 0) {
+                dot.classList.add('hidden');
+                list.innerHTML = `<div class="text-center py-6 text-xs text-slate-400 bg-slate-50 rounded-xl border border-slate-100">현재 도착한 제안이 없습니다. '이적 오퍼 탐색' 또는 '임대 요청'을 눌러보세요.</div>`;
+                return;
+            }
+
+            dot.classList.remove('hidden');
+            list.innerHTML = player.offers.map((of, i) => {
+                const target = CLUBS[of.clubIdx];
+                return `
+                    <div class="border border-slate-200 rounded-xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-white">
+                        <div>
+                            <div class="flex items-center gap-2">
+                                <span class="text-sm font-black text-slate-900">${target.name}</span>
+                                <span class="text-[11px] font-bold px-2 py-0.5 rounded ${of.role.badge}">${of.role.label}</span>
+                                ${of.isLoan ? '<span class="text-[10px] font-extrabold px-1.5 py-0.5 rounded bg-purple-100 text-purple-800">1년 임대</span>' : ''}
+                            </div>
+                            <p class="text-xs text-slate-500 mt-1">${target.league} · 제안 연봉: <strong class="text-emerald-700">${formatKRW(target.salary)}</strong></p>
+                        </div>
+                        <button onclick="acceptOffer(${i})" class="px-4 py-2 bg-slate-900 hover:bg-slate-800 text-white text-xs font-extrabold rounded-lg transition shrink-0">
+                            계약 수락
+                        </button>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        window.acceptOffer = function(idx) {
+            const of = player.offers[idx];
+            if (!of) return;
+            const target = CLUBS[of.clubIdx];
+            player.clubIdx = of.clubIdx;
+            player.salary = target.salary;
+            player.isLoan = of.isLoan;
+            player.offers = [];
+            player.awardsLog.unshift(`✍️ [${player.year}] ${target.name} ${of.isLoan ? '임대 합류' : '완전 이적'}`);
+            renderDashboard();
+            saveCareerToCloud();
+        };
+
+        document.getElementById('btn-seek-offers').addEventListener('click', () => {
+            generateOffers(true);
+            renderMarket();
+        });
+
+        document.getElementById('btn-loan-req').addEventListener('click', () => {
+            const ovr = calcOVR(player.stats, player.pos);
+            // 나보다 한두 단계 낮아서 주전으로 뛸 수 있는 팀 탐색
+            const loanTargets = CLUBS.map((c, idx) => ({ c, idx }))
+                .filter(x => x.idx > 0 && x.idx < player.clubIdx && ovr >= x.c.baseOvr);
+            if (loanTargets.length === 0) {
+                document.getElementById('offers-list').innerHTML = `<div class="text-center py-5 text-xs font-bold text-rose-600 bg-rose-50 rounded-xl border border-rose-200">현재 임대를 보낼 만한 하위 리그 구단이 없습니다.</div>`;
+                return;
+            }
+            const pick = loanTargets[loanTargets.length - 1];
+            player.offers = [{ clubIdx: pick.idx, role: getExpectedRole(ovr, pick.c), isLoan: true }];
+            renderMarket();
+        });
+
+        // =========================================================================
+        // 7. 시즌 상점 (매 시즌 3개 입고, 시즌당 1개 구매 제한)
+        // =========================================================================
+        function refreshSeasonShop() {
+            const shuffled = [...SHOP_POOL].sort(() => Math.random() - 0.5);
+            player.shopItems = shuffled.slice(0, 3);
+            player.shopBoughtThisSeason = false;
+        }
+
+        function renderShop() {
+            document.getElementById('shop-quota').textContent = player.shopBoughtThisSeason ? '(0/1)' : '(1/1)';
+            const badge = document.getElementById('shop-status-badge');
+            badge.textContent = player.shopBoughtThisSeason ? '이번 시즌 구매 완료' : '이번 시즌 1개 구매 가능';
+            badge.className = `text-xs font-extrabold ${player.shopBoughtThisSeason ? 'text-slate-400' : 'text-emerald-600'}`;
+
+            document.getElementById('shop-grid').innerHTML = player.shopItems.map((item, idx) => {
+                const canBuy = !player.shopBoughtThisSeason && player.money >= item.cost;
+                return `
+                    <div class="border border-slate-200 rounded-xl p-4 flex flex-col justify-between gap-3 bg-slate-50/60">
+                        <div>
+                            <div class="text-xs font-black text-slate-900">${item.name}</div>
+                            <p class="text-[11px] text-slate-500 mt-1 leading-relaxed">${item.desc}</p>
+                        </div>
+                        <button onclick="buyShopItem(${idx})" ${!canBuy ? 'disabled' : ''} 
+                            class="w-full py-2 rounded-lg text-xs font-extrabold transition ${canBuy ? 'bg-slate-900 hover:bg-slate-800 text-white' : 'bg-slate-200 text-slate-400 cursor-not-allowed'}">
+                            ${player.shopBoughtThisSeason ? '시즌 한도 소진' : formatKRW(item.cost)}
+                        </button>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        window.buyShopItem = function(idx) {
+            const item = player.shopItems[idx];
+            if (!item || player.shopBoughtThisSeason || player.money < item.cost) return;
+            player.money -= item.cost;
+            player.shopBoughtThisSeason = true;
+            item.apply(player);
+            renderDashboard();
+            saveCareerToCloud();
+        };
+
+        // =========================================================================
+        // 8. 수상 탭 & 트로피 진열장, 은퇴 커리어 카드
+        // =========================================================================
+        function renderAwards() {
+            document.getElementById('aw-ballon').textContent = player.totals.ballon;
+            document.getElementById('aw-wc').textContent = player.totals.wc || 0;
+            document.getElementById('aw-ucl').textContent = player.totals.ucl;
+            document.getElementById('aw-league').textContent = player.totals.league;
+            document.getElementById('aw-ind').textContent = player.totals.ind;
+
+            const cabinet = document.getElementById('trophy-cabinet');
+            if (player.trophies && player.trophies.length > 0) {
+                cabinet.innerHTML = player.trophies.map(t => `
+                    <div class="bg-slate-800/90 border ${t.color || 'border-slate-700'} rounded-xl p-3 text-center flex flex-col items-center justify-center">
+                        <div class="text-2xl mb-1">${t.icon}</div>
+                        <div class="text-[11px] font-black leading-tight">${t.title}</div>
+                        <div class="text-[10px] text-slate-400 mt-0.5">${t.sub}</div>
+                    </div>
+                `).join('');
+            } else {
+                cabinet.innerHTML = `<div class="col-span-full text-center text-xs text-slate-400 py-3">아직 획득한 트로피가 없습니다. 우승과 개인상에 도전하세요!</div>`;
+            }
+
+            if (player.awardsLog.length > 0) {
+                document.getElementById('awards-log').innerHTML = player.awardsLog.map(txt => `
+                    <div class="py-1.5 border-b border-slate-200/60 last:border-0 font-medium text-slate-700">${txt}</div>
+                `).join('');
+            }
+        }
+
+        function openRetireModal() {
+            document.getElementById('ret-name').textContent = `${player.name} (은퇴)`;
+            document.getElementById('ret-sub').textContent = `${player.nation} · ${player.pos} · 전성기 OVR ${player.totals.peakOvr}`;
+
+            let grade = 'PRO PLAYER';
+            if (player.totals.ballon >= 1) grade = 'BALLON D\'OR LEGEND';
+            else if (player.totals.peakOvr >= 85) grade = 'WORLD CLASS';
+            else if (player.totals.peakOvr >= 75) grade = 'NATIONAL STAR';
+            document.getElementById('ret-grade').textContent = grade;
+
+            document.getElementById('ret-apps').textContent = player.totals.apps;
+            document.getElementById('ret-goals').textContent = player.totals.goals;
+            document.getElementById('ret-assists').textContent = player.totals.assists;
+
+            document.getElementById('ret-trophies').innerHTML = `
+                <div>• 발롱도르 수상: <strong class="text-amber-400">${player.totals.ballon}회</strong> · 월드컵 우승: <strong class="text-yellow-300">${player.totals.wc || 0}회</strong></div>
+                <div>• 챔피언스리그 우승: <strong>${player.totals.ucl}회</strong> · 리그 우승: <strong>${player.totals.league}회</strong></div>
+                <div>• 주요 개인상(득점왕·MVP): <strong>${player.totals.ind}회</strong> · A매치 출전: <strong>${player.totals.intl}경기</strong></div>
+            `;
+            document.getElementById('retire-modal').classList.remove('hidden');
+        }
+
+        document.getElementById('btn-retire').addEventListener('click', openRetireModal);
+
+        // =========================================================================
+        // 9. 탭 전환 & 초기화
+        // =========================================================================
+        document.querySelectorAll('.tab-btn').forEach(btn => {
+            btn.addEventListener('click', () => {
+                document.querySelectorAll('.tab-btn').forEach(b => {
+                    b.classList.remove('active', 'text-slate-900', 'border-b-2', 'border-slate-900', 'bg-white');
+                    b.classList.add('text-slate-500');
+                });
+                btn.classList.add('active', 'text-slate-900', 'border-b-2', 'border-slate-900', 'bg-white');
+                btn.classList.remove('text-slate-500');
+
+                document.querySelectorAll('.tab-content').forEach(c => c.classList.add('hidden'));
+                document.getElementById(`tab-${btn.dataset.tab}`).classList.remove('hidden');
+            });
+        });
+
+        document.getElementById('btn-reset-top').addEventListener('click', () => {
+            location.reload();
+        });
+
+        // 초기 화면 셋업
+        renderPosSelector();
+        generateCandidates();
+    </script>
+</body>
+</html>

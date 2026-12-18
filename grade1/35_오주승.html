@@ -1,0 +1,1188 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>미니 철권 - 2인용 키보드 대전</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Black+Han+Sans&family=Noto+Sans+KR:wght@400;700;900&display=swap');
+
+    body {
+      font-family: 'Noto Sans KR', sans-serif;
+      background: radial-gradient(circle at center, #1e1b4b 0%, #090d16 100%);
+      color: white;
+      overflow-x: hidden;
+      user-select: none;
+    }
+
+    .title-font {
+      font-family: 'Black Han Sans', sans-serif;
+    }
+
+    /* 아케이드 게임기 화면 느낌의 테두리 및 그림자 */
+    .arcade-frame {
+      box-shadow: 0 0 40px rgba(239, 68, 68, 0.3), inset 0 0 20px rgba(0, 0, 0, 0.8);
+      border: 4px solid #334155;
+      border-radius: 16px;
+      overflow: hidden;
+      background-color: #0f172a;
+    }
+
+    canvas {
+      display: block;
+      width: 100%;
+      height: auto;
+      aspect-ratio: 16 / 9;
+    }
+
+    /* 키보드 키캡 디자인 */
+    .keycap {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-width: 28px;
+      height: 28px;
+      padding: 0 6px;
+      background: linear-gradient(180deg, #334155 0%, #1e293b 100%);
+      border: 1px solid #475569;
+      border-bottom-width: 3px;
+      border-radius: 6px;
+      font-size: 12px;
+      font-weight: 800;
+      color: #f8fafc;
+      box-shadow: 0 2px 4px rgba(0,0,0,0.4);
+    }
+
+    /* 버튼 네온 효과 */
+    .btn-fight {
+      background: linear-gradient(135deg, #ef4444 0%, #b91c1c 100%);
+      box-shadow: 0 4px 15px rgba(239, 68, 68, 0.5);
+      transition: all 0.2s ease;
+    }
+    .btn-fight:hover {
+      transform: translateY(-2px) scale(1.03);
+      box-shadow: 0 6px 20px rgba(239, 68, 68, 0.7);
+    }
+    .btn-fight:active {
+      transform: translateY(1px);
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col items-center justify-center p-2 sm:p-4">
+
+  <!-- 상단 타이틀 -->
+  <header class="text-center mb-3">
+    <h1 class="title-font text-3xl sm:text-5xl tracking-wider text-transparent bg-clip-text bg-gradient-to-r from-yellow-400 via-red-500 to-pink-500 drop-shadow-lg">
+      TEKKEN : KEYBOARD DUEL
+    </h1>
+    <p class="text-xs sm:text-sm text-slate-400 mt-1">한 키보드로 즐기는 2인용 격투 액션! (사운드 포함)</p>
+  </header>
+
+  <!-- 메인 게임 화면 컨테이너 -->
+  <main class="w-full max-w-4xl arcade-frame relative">
+    <!-- 게임 캔버스 -->
+    <canvas id="gameCanvas" width="960" height="540"></canvas>
+
+    <!-- 게임 시작 / 종료 오버레이 -->
+    <div id="overlay" class="absolute inset-0 bg-slate-950/90 backdrop-blur-md flex flex-col items-center justify-center p-4 sm:p-6 text-center z-10 overflow-y-auto">
+      <div id="winnerBadge" class="hidden mb-1 px-4 py-0.5 rounded-full bg-yellow-500/20 border border-yellow-400 text-yellow-300 font-bold text-xs animate-bounce">
+        K.O. VICTORY!
+      </div>
+      <h2 id="overlayTitle" class="title-font text-2xl sm:text-4xl text-white mb-1 tracking-wide">
+        CUSTOMIZE & FIGHT!
+      </h2>
+      <p id="overlaySub" class="text-slate-300 text-xs sm:text-sm mb-3 max-w-lg">
+        1P와 2P의 헤어, 복장, 장식, 무기를 원하는 스타일로 꾸민 뒤 대전을 시작하세요!
+      </p>
+
+      <!-- 캐릭터 커스터마이징 패널 (1P / 2P) -->
+      <div id="customPanel" class="grid grid-cols-1 sm:grid-cols-2 gap-3 w-full max-w-2xl mb-4 text-left">
+        <!-- 1P 커스텀 박스 -->
+        <div class="bg-slate-900/95 border border-blue-500/50 rounded-xl p-3 shadow-lg">
+          <div class="flex items-center justify-between mb-2 border-b border-slate-800 pb-1">
+            <span class="font-black text-blue-400 text-sm">🎨 1P (JIN) 스타일 꾸미기</span>
+            <button type="button" onclick="randomizeCustom(1)" class="text-xs bg-blue-600/30 hover:bg-blue-600/50 text-blue-200 px-2 py-0.5 rounded cursor-pointer">🎲 랜덤</button>
+          </div>
+          <div class="space-y-1.5 text-xs">
+            <div class="flex items-center justify-between">
+              <span class="text-slate-400">헤어스타일</span>
+              <select id="p1Hair" class="bg-slate-800 border border-slate-700 rounded px-2 py-1 text-white">
+                <option value="spiky">뾰족 스파이크</option>
+                <option value="mohawk">모히칸 펑크</option>
+                <option value="long">장발 무사</option>
+                <option value="afro">폭탄 아프로</option>
+              </select>
+            </div>
+            <div class="flex items-center justify-between">
+              <span class="text-slate-400">복장 (도복/의상)</span>
+              <select id="p1Outfit" class="bg-slate-800 border border-slate-700 rounded px-2 py-1 text-white">
+                <option value="white_gi">화이트 가라테 도복</option>
+                <option value="red_gi">화염의 붉은 도복</option>
+                <option value="cyber_suit">사이버 네온 슈트</option>
+                <option value="gold_armor">황금 제왕 갑옷</option>
+                <option value="tracksuit">노란 이소룡 트레이닝복</option>
+              </select>
+            </div>
+            <div class="flex items-center justify-between">
+              <span class="text-slate-400">머리/얼굴 장식</span>
+              <select id="p1Headgear" class="bg-slate-800 border border-slate-700 rounded px-2 py-1 text-white">
+                <option value="none">없음</option>
+                <option value="headband">필승 붉은 머리띠</option>
+                <option value="sunglasses">블랙 선글라스</option>
+                <option value="crown">챔피언 황금 왕관</option>
+                <option value="horns">데빌 뿔</option>
+              </select>
+            </div>
+            <div class="flex items-center justify-between">
+              <span class="text-slate-400">무기 / 도구</span>
+              <select id="p1Weapon" class="bg-slate-800 border border-slate-700 rounded px-2 py-1 text-white">
+                <option value="gloves">격투 글러브</option>
+                <option value="katana">광선 카타나 (검)</option>
+                <option value="nunchaku">쌍절곤</option>
+                <option value="hammer">뿅망치</option>
+                <option value="aura">푸른 투기 오라</option>
+              </select>
+            </div>
+          </div>
+        </div>
+
+        <!-- 2P 커스텀 박스 -->
+        <div class="bg-slate-900/95 border border-red-500/50 rounded-xl p-3 shadow-lg">
+          <div class="flex items-center justify-between mb-2 border-b border-slate-800 pb-1">
+            <span class="font-black text-red-400 text-sm">🎨 2P (KAZUYA) 스타일 꾸미기</span>
+            <button type="button" onclick="randomizeCustom(2)" class="text-xs bg-red-600/30 hover:bg-red-600/50 text-red-200 px-2 py-0.5 rounded cursor-pointer">🎲 랜덤</button>
+          </div>
+          <div class="space-y-1.5 text-xs">
+            <div class="flex items-center justify-between">
+              <span class="text-slate-400">헤어스타일</span>
+              <select id="p2Hair" class="bg-slate-800 border border-slate-700 rounded px-2 py-1 text-white">
+                <option value="spiky">뾰족 스파이크</option>
+                <option value="mohawk">모히칸 펑크</option>
+                <option value="long">장발 무사</option>
+                <option value="afro">폭탄 아프로</option>
+              </select>
+            </div>
+            <div class="flex items-center justify-between">
+              <span class="text-slate-400">복장 (도복/의상)</span>
+              <select id="p2Outfit" class="bg-slate-800 border border-slate-700 rounded px-2 py-1 text-white">
+                <option value="purple_gi">다크 퍼플 도복</option>
+                <option value="cyber_suit">사이버 네온 슈트</option>
+                <option value="gold_armor">황금 제왕 갑옷</option>
+                <option value="tracksuit">노란 이소룡 트레이닝복</option>
+                <option value="white_gi">화이트 가라테 도복</option>
+              </select>
+            </div>
+            <div class="flex items-center justify-between">
+              <span class="text-slate-400">머리/얼굴 장식</span>
+              <select id="p2Headgear" class="bg-slate-800 border border-slate-700 rounded px-2 py-1 text-white">
+                <option value="none">없음</option>
+                <option value="horns">데빌 뿔</option>
+                <option value="sunglasses">블랙 선글라스</option>
+                <option value="crown">챔피언 황금 왕관</option>
+                <option value="headband">필승 붉은 머리띠</option>
+              </select>
+            </div>
+            <div class="flex items-center justify-between">
+              <span class="text-slate-400">무기 / 도구</span>
+              <select id="p2Weapon" class="bg-slate-800 border border-slate-700 rounded px-2 py-1 text-white">
+                <option value="gloves">격투 글러브</option>
+                <option value="katana">광선 카타나 (검)</option>
+                <option value="nunchaku">쌍절곤</option>
+                <option value="hammer">뿅망치</option>
+                <option value="aura">붉은 투기 오라</option>
+              </select>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <button id="startBtn" class="btn-fight title-font text-xl sm:text-2xl px-10 py-2.5 rounded-xl text-white tracking-widest cursor-pointer">
+        FIGHT! (게임 시작)
+      </button>
+    </div>
+  </main>
+
+  <!-- 하단 조작법 안내 카드 -->
+  <section class="w-full max-w-4xl grid grid-cols-1 md:grid-cols-2 gap-3 mt-4">
+    <!-- 1P 조작법 -->
+    <div class="bg-slate-900/90 border border-blue-500/40 rounded-xl p-3 sm:p-4 shadow-lg">
+      <div class="flex items-center justify-between border-b border-slate-800 pb-2 mb-2">
+        <span class="font-black text-blue-400 text-base sm:text-lg">1P : 진 (JIN)</span>
+        <span class="text-xs bg-blue-950 text-blue-300 px-2 py-0.5 rounded">왼쪽 키보드</span>
+      </div>
+      <div class="grid grid-cols-2 gap-2 text-xs sm:text-sm text-slate-300">
+        <div>이동/점프: <span class="keycap">A</span> <span class="keycap">D</span> / <span class="keycap">W</span></div>
+        <div>가드(방어): <span class="keycap">S</span> (길게 누름)</div>
+        <div>원투 펀치: <span class="keycap">F</span></div>
+        <div>하이 킥: <span class="keycap">G</span></div>
+        <div class="col-span-2 text-yellow-400 font-bold">⚡ 초풍신권 (필살기): <span class="keycap">H</span> (기 50% 소모)</div>
+      </div>
+    </div>
+
+    <!-- 2P 조작법 -->
+    <div class="bg-slate-900/90 border border-red-500/40 rounded-xl p-3 sm:p-4 shadow-lg">
+      <div class="flex items-center justify-between border-b border-slate-800 pb-2 mb-2">
+        <span class="font-black text-red-400 text-base sm:text-lg">2P : 카즈야 (KAZUYA)</span>
+        <span class="text-xs bg-red-950 text-red-300 px-2 py-0.5 rounded">오른쪽 키보드</span>
+      </div>
+      <div class="grid grid-cols-2 gap-2 text-xs sm:text-sm text-slate-300">
+        <div>이동/점프: <span class="keycap">◀</span> <span class="keycap">▶</span> / <span class="keycap">▲</span></div>
+        <div>가드(방어): <span class="keycap">▼</span> (길게 누름)</div>
+        <div>원투 펀치: <span class="keycap">K</span></div>
+        <div>하이 킥: <span class="keycap">L</span></div>
+        <div class="col-span-2 text-yellow-400 font-bold">⚡ 마신권 (필살기): <span class="keycap">;</span> (기 50% 소모)</div>
+      </div>
+    </div>
+  </section>
+
+  <script>
+    /**
+     * 미니 철권 (TEKKEN: KEYBOARD DUEL)
+     * Web Audio API를 이용한 타격음 생성 및 HTML5 Canvas 2D 격투 엔진
+     */
+    const canvas = document.getElementById('gameCanvas');
+    const ctx = canvas.getContext('2d');
+    const overlay = document.getElementById('overlay');
+    const overlayTitle = document.getElementById('overlayTitle');
+    const overlaySub = document.getElementById('overlaySub');
+    const winnerBadge = document.getElementById('winnerBadge');
+    const startBtn = document.getElementById('startBtn');
+
+    // 게임 상수 설정
+    const GRAVITY = 0.75;
+    const GROUND_Y = 460;
+    const ROUND_TIME = 60;
+
+    // 게임 상태 변수
+    let gameState = 'MENU'; // MENU, PLAYING, GAMEOVER
+    let timer = ROUND_TIME;
+    let timerInterval = null;
+    let screenShake = 0;
+    let hitStop = 0; // 타격 시 순간 멈춤(역동감) 프레임
+    let particles = [];
+    let floatingTexts = [];
+
+    // Web Audio API 사운드 합성기 (외부 파일 없이 효과음 재생)
+    const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    function playSound(type) {
+      if (audioCtx.state === 'suspended') audioCtx.resume();
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+      osc.connect(gain);
+      gain.connect(audioCtx.destination);
+
+      const now = audioCtx.currentTime;
+      if (type === 'punch') {
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(180, now);
+        osc.frequency.exponentialRampToValueAtTime(40, now + 0.12);
+        gain.gain.setValueAtTime(0.4, now);
+        gain.gain.exponentialRampToValueAtTime(0.01, now + 0.12);
+        osc.start(now);
+        osc.stop(now + 0.12);
+      } else if (type === 'kick') {
+        osc.type = 'sawtooth';
+        osc.frequency.setValueAtTime(140, now);
+        osc.frequency.exponentialRampToValueAtTime(30, now + 0.18);
+        gain.gain.setValueAtTime(0.5, now);
+        gain.gain.exponentialRampToValueAtTime(0.01, now + 0.18);
+        osc.start(now);
+        osc.stop(now + 0.18);
+      } else if (type === 'special') {
+        osc.type = 'square';
+        osc.frequency.setValueAtTime(520, now);
+        osc.frequency.exponentialRampToValueAtTime(90, now + 0.35);
+        gain.gain.setValueAtTime(0.5, now);
+        gain.gain.exponentialRampToValueAtTime(0.01, now + 0.35);
+        osc.start(now);
+        osc.stop(now + 0.35);
+      } else if (type === 'guard') {
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(600, now);
+        osc.frequency.exponentialRampToValueAtTime(800, now + 0.08);
+        gain.gain.setValueAtTime(0.25, now);
+        gain.gain.exponentialRampToValueAtTime(0.01, now + 0.08);
+        osc.start(now);
+        osc.stop(now + 0.08);
+      } else if (type === 'ko') {
+        osc.type = 'sawtooth';
+        osc.frequency.setValueAtTime(120, now);
+        osc.frequency.linearRampToValueAtTime(30, now + 0.8);
+        gain.gain.setValueAtTime(0.6, now);
+        gain.gain.exponentialRampToValueAtTime(0.01, now + 0.8);
+        osc.start(now);
+        osc.stop(now + 0.8);
+      }
+    }
+
+    // 파티클(타격 이펙트) 생성
+    function spawnParticles(x, y, color, count = 12) {
+      for (let i = 0; i < count; i++) {
+        const angle = Math.random() * Math.PI * 2;
+        const speed = Math.random() * 8 + 2;
+        particles.push({
+          x, y,
+          vx: Math.cos(angle) * speed,
+          vy: Math.sin(angle) * speed,
+          size: Math.random() * 5 + 3,
+          color,
+          life: 1.0
+        });
+      }
+    }
+
+    // 콤보 및 데미지 텍스트 팝업
+    function spawnText(x, y, text, color) {
+      floatingTexts.push({ x, y, text, color, life: 1.0 });
+    }
+
+    // 파이터(캐릭터) 클래스
+    class Fighter {
+      constructor({ name, x, color, accentColor, facing, controls, custom }) {
+        this.name = name;
+        this.startX = x;
+        this.x = x;
+        this.y = GROUND_Y - 130;
+        this.width = 56;
+        this.height = 130;
+        this.vx = 0;
+        this.vy = 0;
+        this.color = color;
+        this.accentColor = accentColor;
+        this.facing = facing; // 1: 오른쪽, -1: 왼쪽
+        this.controls = controls;
+        this.custom = custom || {
+          hair: 'spiky',
+          outfit: 'white_gi',
+          headgear: 'none',
+          weapon: 'gloves'
+        };
+
+        this.maxHp = 100;
+        this.hp = 100;
+        this.rage = 50; // 필살기 게이지 (최대 100)
+        this.isGuarding = false;
+        this.isAttacking = false;
+        this.attackType = null; // 'punch', 'kick', 'special'
+        this.attackFrame = 0;
+        this.hasHitThisAttack = false;
+        this.hurtTimer = 0;
+        this.combo = 0;
+        this.comboResetTimer = 0;
+      }
+
+      reset() {
+        this.x = this.startX;
+        this.y = GROUND_Y - this.height;
+        this.vx = 0;
+        this.vy = 0;
+        this.hp = this.maxHp;
+        this.rage = 50;
+        this.isGuarding = false;
+        this.isAttacking = false;
+        this.attackType = null;
+        this.attackFrame = 0;
+        this.hurtTimer = 0;
+        this.combo = 0;
+      }
+
+      // 공격 시작 메서드
+      attack(type) {
+        if (this.isAttacking || this.hurtTimer > 0 || this.isGuarding) return;
+        if (type === 'special' && this.rage < 50) return;
+
+        if (type === 'special') {
+          this.rage -= 50;
+          playSound('special');
+        } else if (type === 'kick') {
+          playSound('kick');
+        } else {
+          playSound('punch');
+        }
+
+        this.isAttacking = true;
+        this.attackType = type;
+        this.attackFrame = 0;
+        this.hasHitThisAttack = false;
+      }
+
+      // 현재 공격 판정 박스(Hitbox) 반환
+      getHitbox() {
+        if (!this.isAttacking) return null;
+
+        let activeStart = 4;
+        let activeEnd = 10;
+        let range = 65;
+        let height = 30;
+        let offsetY = 38;
+
+        if (this.attackType === 'kick') {
+          activeStart = 6;
+          activeEnd = 14;
+          range = 85;
+          height = 36;
+          offsetY = 55;
+        } else if (this.attackType === 'special') {
+          activeStart = 5;
+          activeEnd = 18;
+          range = 95;
+          height = 95;
+          offsetY = 10;
+        }
+
+        if (this.attackFrame < activeStart || this.attackFrame > activeEnd) return null;
+
+        return {
+          x: this.facing === 1 ? this.x + this.width - 10 : this.x - range + 10,
+          y: this.y + offsetY,
+          width: range,
+          height: height
+        };
+      }
+
+      // 매 프레임 물리 및 상태 업데이트
+      update(opponent) {
+        if (this.hurtTimer > 0) this.hurtTimer--;
+        if (this.comboResetTimer > 0) {
+          this.comboResetTimer--;
+          if (this.comboResetTimer === 0) this.combo = 0;
+        }
+
+        // 공격 프레임 진행
+        if (this.isAttacking) {
+          this.attackFrame++;
+          const maxFrames = this.attackType === 'special' ? 26 : (this.attackType === 'kick' ? 20 : 15);
+          if (this.attackFrame >= maxFrames) {
+            this.isAttacking = false;
+            this.attackType = null;
+          }
+        }
+
+        // 공중에 있지 않고 공격 중이 아닐 때만 상대를 향해 자동 방향 전환
+        if (this.y + this.height >= GROUND_Y && !this.isAttacking) {
+          this.facing = opponent.x > this.x ? 1 : -1;
+        }
+
+        // 중력 및 위치 업데이트
+        this.vy += GRAVITY;
+        this.x += this.vx;
+        this.y += this.vy;
+
+        // 바닥 충돌
+        if (this.y + this.height >= GROUND_Y) {
+          this.y = GROUND_Y - this.height;
+          this.vy = 0;
+        }
+
+        // 좌우 화면 경계 제한
+        if (this.x < 30) this.x = 30;
+        if (this.x + this.width > canvas.width - 30) this.x = canvas.width - 30 - this.width;
+
+        // 마찰력
+        this.vx *= 0.82;
+      }
+
+      draw() {
+        ctx.save();
+
+        // 그림자
+        ctx.fillStyle = 'rgba(0, 0, 0, 0.45)';
+        ctx.beginPath();
+        ctx.ellipse(this.x + this.width / 2, GROUND_Y, 36, 10, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        // 피격 시 깜빡임 효과
+        if (this.hurtTimer > 0 && Math.floor(this.hurtTimer / 2) % 2 === 0) {
+          ctx.filter = 'brightness(2.5)';
+        }
+
+        const centerX = this.x + this.width / 2;
+
+        // 투기 오라 도구 선택 시 몸 주위 불꽃/전기 오라 렌더링
+        if (this.custom.weapon === 'aura') {
+          ctx.save();
+          ctx.strokeStyle = this.accentColor;
+          ctx.lineWidth = 3;
+          ctx.shadowColor = this.accentColor;
+          ctx.shadowBlur = 18;
+          ctx.beginPath();
+          ctx.ellipse(centerX, this.y + 65, 38 + Math.sin(Date.now() * 0.015) * 4, 72, 0, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.restore();
+        }
+
+        // 1. 복장(도복/의상) 스타일별 색상 및 디테일 설정
+        let topColor = this.color;
+        let pantsColor = '#1e293b';
+        let beltColor = '#0f172a';
+        let stripeColor = this.accentColor;
+
+        if (this.custom.outfit === 'white_gi') {
+          topColor = '#f8fafc';
+          pantsColor = '#e2e8f0';
+          beltColor = '#0f172a';
+        } else if (this.custom.outfit === 'red_gi') {
+          topColor = '#dc2626';
+          pantsColor = '#991b1b';
+          beltColor = '#facc15';
+        } else if (this.custom.outfit === 'purple_gi') {
+          topColor = '#4c1d95';
+          pantsColor = '#2e1065';
+          beltColor = '#ef4444';
+        } else if (this.custom.outfit === 'cyber_suit') {
+          topColor = '#0f172a';
+          pantsColor = '#020617';
+          beltColor = '#06b6d4';
+          stripeColor = '#22d3ee';
+        } else if (this.custom.outfit === 'gold_armor') {
+          topColor = '#eab308';
+          pantsColor = '#a16207';
+          beltColor = '#ffffff';
+          stripeColor = '#fef08a';
+        } else if (this.custom.outfit === 'tracksuit') {
+          topColor = '#facc15';
+          pantsColor = '#facc15';
+          beltColor = '#18181b';
+          stripeColor = '#18181b';
+        }
+
+        // 몸통 상의
+        ctx.fillStyle = topColor;
+        ctx.beginPath();
+        ctx.roundRect(this.x + 8, this.y + 34, this.width - 16, 56, 8);
+        ctx.fill();
+
+        // 의상별 특수 무늬 (사이버 네온 라인, 황금 갑옷 견장, 이소룡 줄무늬)
+        if (this.custom.outfit === 'cyber_suit') {
+          ctx.strokeStyle = '#22d3ee';
+          ctx.lineWidth = 2.5;
+          ctx.strokeRect(this.x + 11, this.y + 37, this.width - 22, 50);
+        } else if (this.custom.outfit === 'gold_armor') {
+          ctx.fillStyle = '#fef08a';
+          ctx.fillRect(this.x + 4, this.y + 32, 12, 14);
+          ctx.fillRect(this.x + this.width - 16, this.y + 32, 12, 14);
+        } else if (this.custom.outfit === 'tracksuit') {
+          ctx.fillStyle = '#18181b';
+          ctx.fillRect(centerX - 3, this.y + 34, 6, 56);
+        }
+
+        // 허리띠 & 포인트
+        ctx.fillStyle = beltColor;
+        ctx.fillRect(this.x + 8, this.y + 68, this.width - 16, 8);
+        ctx.fillStyle = stripeColor;
+        ctx.fillRect(centerX + (this.facing * 4), this.y + 72, 6, 16);
+
+        // 다리 (하체)
+        ctx.fillStyle = pantsColor;
+        ctx.fillRect(this.x + 10, this.y + 90, 14, 40);
+        ctx.fillRect(this.x + 32, this.y + 90, 14, 40);
+
+        // 머리
+        ctx.fillStyle = '#fed7aa';
+        ctx.beginPath();
+        ctx.arc(centerX, this.y + 18, 16, 0, Math.PI * 2);
+        ctx.fill();
+
+        // 2. 헤어스타일 렌더링
+        ctx.fillStyle = this.custom.hair === 'mohawk' ? '#ec4899' : '#090d16';
+        if (this.custom.hair === 'spiky') {
+          ctx.beginPath();
+          ctx.moveTo(centerX - 18, this.y + 14);
+          ctx.lineTo(centerX - 10, this.y - 6);
+          ctx.lineTo(centerX, this.y + 4);
+          ctx.lineTo(centerX + 10, this.y - 8);
+          ctx.lineTo(centerX + 18, this.y + 14);
+          ctx.closePath();
+          ctx.fill();
+        } else if (this.custom.hair === 'mohawk') {
+          ctx.beginPath();
+          ctx.moveTo(centerX - 6, this.y + 6);
+          ctx.lineTo(centerX, this.y - 16);
+          ctx.lineTo(centerX + 6, this.y + 6);
+          ctx.closePath();
+          ctx.fill();
+        } else if (this.custom.hair === 'long') {
+          ctx.beginPath();
+          ctx.arc(centerX, this.y + 15, 17, Math.PI, 0);
+          ctx.lineTo(centerX + 18, this.y + 42);
+          ctx.lineTo(centerX - 18, this.y + 42);
+          ctx.closePath();
+          ctx.fill();
+        } else if (this.custom.hair === 'afro') {
+          ctx.beginPath();
+          ctx.arc(centerX, this.y + 8, 22, 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        // 눈매
+        ctx.fillStyle = this.accentColor;
+        ctx.fillRect(centerX + (this.facing * 5), this.y + 14, 6, 3);
+
+        // 3. 머리/얼굴 장식 렌더링
+        if (this.custom.headgear === 'headband') {
+          ctx.fillStyle = '#ef4444';
+          ctx.fillRect(centerX - 16, this.y + 8, 32, 5);
+          // 뒤로 휘날리는 머리띠 끈
+          ctx.beginPath();
+          ctx.moveTo(centerX - this.facing * 16, this.y + 10);
+          ctx.lineTo(centerX - this.facing * 30, this.y + 16);
+          ctx.lineTo(centerX - this.facing * 26, this.y + 22);
+          ctx.fill();
+        } else if (this.custom.headgear === 'sunglasses') {
+          ctx.fillStyle = '#020617';
+          ctx.fillRect(centerX + (this.facing === 1 ? 0 : -14), this.y + 12, 14, 6);
+          ctx.strokeStyle = '#94a3b8';
+          ctx.lineWidth = 1.5;
+          ctx.strokeRect(centerX + (this.facing === 1 ? 0 : -14), this.y + 12, 14, 6);
+        } else if (this.custom.headgear === 'crown') {
+          ctx.fillStyle = '#facc15';
+          ctx.beginPath();
+          ctx.moveTo(centerX - 12, this.y + 2);
+          ctx.lineTo(centerX - 12, this.y - 10);
+          ctx.lineTo(centerX - 5, this.y - 3);
+          ctx.lineTo(centerX, this.y - 12);
+          ctx.lineTo(centerX + 5, this.y - 3);
+          ctx.lineTo(centerX + 12, this.y - 10);
+          ctx.lineTo(centerX + 12, this.y + 2);
+          ctx.closePath();
+          ctx.fill();
+        } else if (this.custom.headgear === 'horns') {
+          ctx.fillStyle = '#b91c1c';
+          ctx.beginPath();
+          ctx.moveTo(centerX - 10, this.y + 6);
+          ctx.lineTo(centerX - 18, this.y - 12);
+          ctx.lineTo(centerX - 4, this.y + 4);
+          ctx.moveTo(centerX + 10, this.y + 6);
+          ctx.lineTo(centerX + 18, this.y - 12);
+          ctx.lineTo(centerX + 4, this.y + 4);
+          ctx.fill();
+        }
+
+        // 평소 대기 중일 때 손에 든 무기/도구 표시
+        if (!this.isAttacking) {
+          const handX = centerX + this.facing * 18;
+          const handY = this.y + 58;
+          if (this.custom.weapon === 'katana') {
+            ctx.strokeStyle = '#38bdf8';
+            ctx.lineWidth = 4;
+            ctx.beginPath();
+            ctx.moveTo(handX, handY);
+            ctx.lineTo(handX + this.facing * 28, handY - 36);
+            ctx.stroke();
+          } else if (this.custom.weapon === 'nunchaku') {
+            ctx.strokeStyle = '#d97706';
+            ctx.lineWidth = 4;
+            ctx.beginPath();
+            ctx.moveTo(handX, handY);
+            ctx.lineTo(handX + this.facing * 12, handY + 18);
+            ctx.stroke();
+          } else if (this.custom.weapon === 'hammer') {
+            ctx.fillStyle = '#ef4444';
+            ctx.fillRect(handX + this.facing * 8 - 8, handY - 26, 16, 12);
+            ctx.fillStyle = '#fef08a';
+            ctx.fillRect(handX + this.facing * 8 - 2, handY - 14, 4, 18);
+          }
+        }
+
+        // 가드(방어) 이펙트
+        if (this.isGuarding) {
+          ctx.strokeStyle = '#38bdf8';
+          ctx.lineWidth = 4;
+          ctx.fillStyle = 'rgba(56, 189, 248, 0.25)';
+          ctx.beginPath();
+          ctx.arc(centerX + this.facing * 18, this.y + 65, 55, -Math.PI / 2.2, Math.PI / 2.2, this.facing === -1);
+          ctx.fill();
+          ctx.stroke();
+        }
+
+        // 4. 공격 모션 & 장착 무기(도구) 타격 연출
+        const hitbox = this.getHitbox();
+        if (hitbox) {
+          const tipX = this.facing === 1 ? hitbox.x + hitbox.width - 10 : hitbox.x + 10;
+          if (this.attackType === 'punch') {
+            ctx.fillStyle = '#fed7aa';
+            ctx.fillRect(this.facing === 1 ? this.x + this.width - 8 : hitbox.x + 15, hitbox.y + 6, hitbox.width - 15, 14);
+
+            if (this.custom.weapon === 'katana') {
+              // 광선 카타나 베기
+              ctx.strokeStyle = '#38bdf8';
+              ctx.shadowColor = '#0284c7';
+              ctx.shadowBlur = 15;
+              ctx.lineWidth = 6;
+              ctx.beginPath();
+              ctx.moveTo(centerX + this.facing * 15, hitbox.y + 12);
+              ctx.lineTo(tipX + this.facing * 20, hitbox.y + 12);
+              ctx.stroke();
+              ctx.shadowBlur = 0;
+            } else if (this.custom.weapon === 'nunchaku') {
+              // 쌍절곤 회전 타격
+              ctx.strokeStyle = '#f59e0b';
+              ctx.lineWidth = 5;
+              ctx.beginPath();
+              ctx.arc(tipX, hitbox.y + 12, 18, 0, Math.PI * 2);
+              ctx.stroke();
+            } else if (this.custom.weapon === 'hammer') {
+              // 뿅망치 내려찍기
+              ctx.fillStyle = '#ef4444';
+              ctx.beginPath();
+              ctx.roundRect(tipX - 14, hitbox.y - 6, 28, 34, 6);
+              ctx.fill();
+              ctx.fillStyle = '#facc15';
+              ctx.fillRect(tipX - 14, hitbox.y + 6, 28, 10);
+            } else {
+              // 기본 격투 글러브 (오라 장착 시 불꽃 글러브)
+              ctx.fillStyle = this.custom.weapon === 'aura' ? '#facc15' : this.accentColor;
+              ctx.beginPath();
+              ctx.arc(tipX, hitbox.y + 13, 13, 0, Math.PI * 2);
+              ctx.fill();
+            }
+          } else if (this.attackType === 'kick') {
+            // 발차기 궤적
+            ctx.fillStyle = pantsColor;
+            ctx.fillRect(this.facing === 1 ? this.x + this.width - 10 : hitbox.x, hitbox.y + 8, hitbox.width, 16);
+            ctx.strokeStyle = this.custom.weapon === 'aura' ? this.accentColor : 'rgba(255, 255, 255, 0.75)';
+            ctx.lineWidth = 4;
+            ctx.beginPath();
+            ctx.arc(centerX, this.y + 70, 85, this.facing === 1 ? -0.4 : Math.PI - 0.5, this.facing === 1 ? 0.5 : Math.PI + 0.4);
+            ctx.stroke();
+          } else if (this.attackType === 'special') {
+            // 초풍신권 / 마신권 전기 어퍼컷!
+            ctx.fillStyle = this.accentColor;
+            ctx.beginPath();
+            ctx.arc(this.facing === 1 ? hitbox.x + 45 : hitbox.x + hitbox.width - 45, hitbox.y + 40, 22, 0, Math.PI * 2);
+            ctx.fill();
+
+            // 번개 오라 이펙트
+            ctx.strokeStyle = '#fde047';
+            ctx.lineWidth = 5;
+            ctx.shadowColor = '#facc15';
+            ctx.shadowBlur = 20;
+            ctx.beginPath();
+            const bx = this.facing === 1 ? hitbox.x + 20 : hitbox.x + hitbox.width - 20;
+            ctx.moveTo(bx, this.y + 100);
+            ctx.lineTo(bx + this.facing * 45, this.y + 50);
+            ctx.lineTo(bx + this.facing * 15, this.y + 30);
+            ctx.lineTo(bx + this.facing * 65, this.y - 20);
+            ctx.stroke();
+            ctx.shadowBlur = 0;
+          }
+        }
+
+        ctx.restore();
+      }
+    }
+
+    // 1P & 2P 생성
+    const player1 = new Fighter({
+      name: 'JIN',
+      x: 220,
+      color: '#f8fafc',
+      accentColor: '#3b82f6',
+      facing: 1,
+      controls: { left: 'KeyA', right: 'KeyD', jump: 'KeyW', guard: 'KeyS', punch: 'KeyF', kick: 'KeyG', special: 'KeyH' },
+      custom: { hair: 'spiky', outfit: 'white_gi', headgear: 'none', weapon: 'gloves' }
+    });
+
+    const player2 = new Fighter({
+      name: 'KAZUYA',
+      x: 680,
+      color: '#4c1d95',
+      accentColor: '#ef4444',
+      facing: -1,
+      controls: { left: 'ArrowLeft', right: 'ArrowRight', jump: 'ArrowUp', guard: 'ArrowDown', punch: 'KeyK', kick: 'KeyL', special: 'Semicolon' },
+      custom: { hair: 'spiky', outfit: 'purple_gi', headgear: 'none', weapon: 'gloves' }
+    });
+
+    // 커스터마이징 UI 셀렉트 박스와 캐릭터 실시간 동기화
+    function syncCustomizations() {
+      player1.custom.hair = document.getElementById('p1Hair').value;
+      player1.custom.outfit = document.getElementById('p1Outfit').value;
+      player1.custom.headgear = document.getElementById('p1Headgear').value;
+      player1.custom.weapon = document.getElementById('p1Weapon').value;
+
+      player2.custom.hair = document.getElementById('p2Hair').value;
+      player2.custom.outfit = document.getElementById('p2Outfit').value;
+      player2.custom.headgear = document.getElementById('p2Headgear').value;
+      player2.custom.weapon = document.getElementById('p2Weapon').value;
+    }
+
+    // 랜덤 스타일 버튼 핸들러
+    window.randomizeCustom = function(playerNum) {
+      const prefix = playerNum === 1 ? 'p1' : 'p2';
+      ['Hair', 'Outfit', 'Headgear', 'Weapon'].forEach((part) => {
+        const sel = document.getElementById(prefix + part);
+        sel.selectedIndex = Math.floor(Math.random() * sel.options.length);
+      });
+      syncCustomizations();
+    };
+
+    ['p1Hair', 'p1Outfit', 'p1Headgear', 'p1Weapon', 'p2Hair', 'p2Outfit', 'p2Headgear', 'p2Weapon'].forEach((id) => {
+      document.getElementById(id).addEventListener('change', syncCustomizations);
+    });
+
+    // 키보드 입력 상태 관리
+    const keys = {};
+    window.addEventListener('keydown', (e) => {
+      keys[e.code] = true;
+      if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].includes(e.code)) {
+        e.preventDefault();
+      }
+
+      if (gameState !== 'PLAYING') return;
+
+      // 1P 단발성 액션 (점프 & 공격)
+      if (e.code === player1.controls.jump && player1.y + player1.height >= GROUND_Y && !player1.isAttacking) {
+        player1.vy = -16.5;
+      }
+      if (e.code === player1.controls.punch) player1.attack('punch');
+      if (e.code === player1.controls.kick) player1.attack('kick');
+      if (e.code === player1.controls.special) player1.attack('special');
+
+      // 2P 단발성 액션 (점프 & 공격)
+      if (e.code === player2.controls.jump && player2.y + player2.height >= GROUND_Y && !player2.isAttacking) {
+        player2.vy = -16.5;
+      }
+      if (e.code === player2.controls.punch) player2.attack('punch');
+      if (e.code === player2.controls.kick) player2.attack('kick');
+      if (e.code === player2.controls.special) player2.attack('special');
+    });
+
+    window.addEventListener('keyup', (e) => {
+      keys[e.code] = false;
+    });
+
+    // 지속 입력(좌우 이동 및 가드) 처리
+    function handleContinuousInput(fighter) {
+      if (fighter.hurtTimer > 0) {
+        fighter.isGuarding = false;
+        return;
+      }
+
+      // 가드(방어)
+      if (keys[fighter.controls.guard] && !fighter.isAttacking && fighter.y + fighter.height >= GROUND_Y) {
+        fighter.isGuarding = true;
+        return;
+      } else {
+        fighter.isGuarding = false;
+      }
+
+      // 좌우 이동
+      if (!fighter.isAttacking) {
+        const speed = 5.5;
+        if (keys[fighter.controls.left]) fighter.vx = -speed;
+        if (keys[fighter.controls.right]) fighter.vx = speed;
+      }
+    }
+
+    // 사각형 충돌 판정 (AABB)
+    function checkRectCollision(r1, r2) {
+      return (
+        r1.x < r2.x + r2.width &&
+        r1.x + r1.width > r2.x &&
+        r1.y < r2.y + r2.height &&
+        r1.y + r1.height > r2.y
+      );
+    }
+
+    // 타격 판정 및 데미지 처리
+    function processCombat(attacker, defender) {
+      const hitbox = attacker.getHitbox();
+      if (!hitbox || attacker.hasHitThisAttack) return;
+
+      const hurtbox = { x: defender.x, y: defender.y, width: defender.width, height: defender.height };
+      if (checkRectCollision(hitbox, hurtbox)) {
+        attacker.hasHitThisAttack = true;
+        const hitX = defender.x + defender.width / 2;
+        const hitY = hitbox.y + hitbox.height / 2;
+
+        // 가드 성공 여부 확인
+        if (defender.isGuarding) {
+          playSound('guard');
+          const chipDamage = attacker.attackType === 'special' ? 4 : 1;
+          defender.hp = Math.max(0, defender.hp - chipDamage);
+          defender.vx = attacker.facing * 6;
+          spawnParticles(hitX, hitY, '#38bdf8', 8);
+          spawnText(hitX, defender.y - 10, 'GUARD!', '#38bdf8');
+          if (defender.hp <= 0) endGame();
+          return;
+        }
+
+        // 정상 타격 성공!
+        let damage = 8;
+        let knockbackX = 7;
+        let knockbackY = 0;
+        let color = '#facc15';
+
+        if (attacker.attackType === 'kick') {
+          damage = 13;
+          knockbackX = 11;
+          color = '#fb923c';
+        } else if (attacker.attackType === 'special') {
+          damage = 24;
+          knockbackX = 14;
+          knockbackY = -14; // 공중으로 띄우기!
+          color = '#fde047';
+          screenShake = 14;
+          hitStop = 6;
+        } else {
+          screenShake = 5;
+          hitStop = 3;
+        }
+
+        defender.hp = Math.max(0, defender.hp - damage);
+        defender.vx = attacker.facing * knockbackX;
+        if (knockbackY !== 0) defender.vy = knockbackY;
+        defender.hurtTimer = 14;
+
+        // 기(Rage) 게이지 충전
+        attacker.rage = Math.min(100, attacker.rage + (attacker.attackType === 'special' ? 0 : 14));
+        defender.rage = Math.min(100, defender.rage + 10);
+
+        // 콤보 증가
+        attacker.combo++;
+        attacker.comboResetTimer = 90;
+
+        spawnParticles(hitX, hitY, color, attacker.attackType === 'special' ? 24 : 12);
+        const label = attacker.combo > 1 ? `${attacker.combo} HITS! (-${damage})` : `-${damage}`;
+        spawnText(hitX, defender.y - 12, label, color);
+
+        if (defender.hp <= 0) {
+          endGame();
+        }
+      }
+    }
+
+    // 배경 무대 그리기
+    function drawStage() {
+      // 밤하늘 그라데이션
+      const skyGrad = ctx.createLinearGradient(0, 0, 0, GROUND_Y);
+      skyGrad.addColorStop(0, '#090d16');
+      skyGrad.addColorStop(0.6, '#1e1b4b');
+      skyGrad.addColorStop(1, '#311042');
+      ctx.fillStyle = skyGrad;
+      ctx.fillRect(0, 0, canvas.width, GROUND_Y);
+
+      // 보름달
+      ctx.fillStyle = 'rgba(254, 240, 138, 0.15)';
+      ctx.beginPath();
+      ctx.arc(480, 140, 95, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#fef9c3';
+      ctx.beginPath();
+      ctx.arc(480, 140, 62, 0, Math.PI * 2);
+      ctx.fill();
+
+      // 원경 도장 실루엣
+      ctx.fillStyle = '#0f172a';
+      ctx.fillRect(110, 240, 140, 220);
+      ctx.fillRect(710, 260, 150, 200);
+
+      // 바닥 격투 링
+      const floorGrad = ctx.createLinearGradient(0, GROUND_Y, 0, canvas.height);
+      floorGrad.addColorStop(0, '#1e293b');
+      floorGrad.addColorStop(1, '#020617');
+      ctx.fillStyle = floorGrad;
+      ctx.fillRect(0, GROUND_Y, canvas.width, canvas.height - GROUND_Y);
+
+      // 바닥 네온 라인
+      ctx.strokeStyle = '#ef4444';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(0, GROUND_Y);
+      ctx.lineTo(canvas.width, GROUND_Y);
+      ctx.stroke();
+    }
+
+    // 상단 체력 바, 기(Rage) 게이지, 타이머 HUD 그리기
+    function drawHUD() {
+      const barWidth = 350;
+      const barHeight = 24;
+      const topY = 26;
+
+      // --- 1P 체력 게이지 (왼쪽) ---
+      ctx.fillStyle = '#1e293b';
+      ctx.fillRect(40, topY, barWidth, barHeight);
+      const p1HpWidth = (player1.hp / player1.maxHp) * barWidth;
+      ctx.fillStyle = player1.hp > 30 ? '#3b82f6' : '#ef4444';
+      ctx.fillRect(40 + (barWidth - p1HpWidth), topY, p1HpWidth, barHeight);
+      ctx.strokeStyle = '#94a3b8';
+      ctx.lineWidth = 2;
+      ctx.strokeRect(40, topY, barWidth, barHeight);
+
+      // 1P 기(Rage) 바
+      ctx.fillStyle = '#0f172a';
+      ctx.fillRect(40, topY + 30, 180, 8);
+      ctx.fillStyle = player1.rage >= 50 ? '#facc15' : '#64748b';
+      ctx.fillRect(40, topY + 30, (player1.rage / 100) * 180, 8);
+
+      ctx.fillStyle = '#ffffff';
+      ctx.font = '900 16px "Noto Sans KR"';
+      ctx.textAlign = 'left';
+      ctx.fillText(`1P ${player1.name} ${player1.rage >= 50 ? '⚡READY' : ''}`, 42, topY - 6);
+
+      // --- 2P 체력 게이지 (오른쪽) ---
+      const p2BarX = canvas.width - 40 - barWidth;
+      ctx.fillStyle = '#1e293b';
+      ctx.fillRect(p2BarX, topY, barWidth, barHeight);
+      const p2HpWidth = (player2.hp / player2.maxHp) * barWidth;
+      ctx.fillStyle = player2.hp > 30 ? '#ef4444' : '#f97316';
+      ctx.fillRect(p2BarX, topY, p2HpWidth, barHeight);
+      ctx.strokeStyle = '#94a3b8';
+      ctx.lineWidth = 2;
+      ctx.strokeRect(p2BarX, topY, barWidth, barHeight);
+
+      // 2P 기(Rage) 바
+      ctx.fillStyle = '#0f172a';
+      ctx.fillRect(canvas.width - 220, topY + 30, 180, 8);
+      ctx.fillStyle = player2.rage >= 50 ? '#facc15' : '#64748b';
+      ctx.fillRect(canvas.width - 220 + (180 - (player2.rage / 100) * 180), topY + 30, (player2.rage / 100) * 180, 8);
+
+      ctx.fillStyle = '#ffffff';
+      ctx.textAlign = 'right';
+      ctx.fillText(`${player2.rage >= 50 ? '⚡READY ' : ''}${player2.name} 2P`, canvas.width - 42, topY - 6);
+
+      // --- 중앙 타이머 ---
+      ctx.fillStyle = '#0f172a';
+      ctx.beginPath();
+      ctx.roundRect(canvas.width / 2 - 36, 16, 72, 46, 10);
+      ctx.fill();
+      ctx.strokeStyle = '#facc15';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+
+      ctx.fillStyle = timer <= 10 ? '#ef4444' : '#facc15';
+      ctx.font = '30px "Black Han Sans"';
+      ctx.textAlign = 'center';
+      ctx.fillText(timer, canvas.width / 2, 50);
+    }
+
+    // 파티클 및 데미지 텍스트 업데이트/렌더링
+    function updateAndDrawEffects() {
+      for (let i = particles.length - 1; i >= 0; i--) {
+        const p = particles[i];
+        p.x += p.vx;
+        p.y += p.vy;
+        p.life -= 0.05;
+        if (p.life <= 0) {
+          particles.splice(i, 1);
+          continue;
+        }
+        ctx.globalAlpha = p.life;
+        ctx.fillStyle = p.color;
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.globalAlpha = 1.0;
+
+      for (let i = floatingTexts.length - 1; i >= 0; i--) {
+        const ft = floatingTexts[i];
+        ft.y -= 1.2;
+        ft.life -= 0.03;
+        if (ft.life <= 0) {
+          floatingTexts.splice(i, 1);
+          continue;
+        }
+        ctx.globalAlpha = ft.life;
+        ctx.font = '20px "Black Han Sans"';
+        ctx.textAlign = 'center';
+        ctx.fillStyle = '#000000';
+        ctx.fillText(ft.text, ft.x + 2, ft.y + 2);
+        ctx.fillStyle = ft.color;
+        ctx.fillText(ft.text, ft.x, ft.y);
+      }
+      ctx.globalAlpha = 1.0;
+    }
+
+    // 게임 시작 및 리셋
+    function startGame() {
+      if (audioCtx.state === 'suspended') audioCtx.resume();
+      syncCustomizations();
+      player1.reset();
+      player2.reset();
+      particles = [];
+      floatingTexts = [];
+      timer = ROUND_TIME;
+      gameState = 'PLAYING';
+      overlay.classList.add('hidden');
+
+      clearInterval(timerInterval);
+      timerInterval = setInterval(() => {
+        if (gameState !== 'PLAYING') return;
+        timer--;
+        if (timer <= 0) {
+          endGame();
+        }
+      }, 1000);
+    }
+
+    // 게임 종료 및 승자 판정
+    function endGame() {
+      if (gameState === 'GAMEOVER') return;
+      gameState = 'GAMEOVER';
+      clearInterval(timerInterval);
+      playSound('ko');
+
+      winnerBadge.classList.remove('hidden');
+      if (player1.hp > player2.hp) {
+        winnerBadge.textContent = '🏆 1P JIN VICTORY!';
+        overlayTitle.textContent = '1P (진) 승리!';
+      } else if (player2.hp > player1.hp) {
+        winnerBadge.textContent = '🏆 2P KAZUYA VICTORY!';
+        overlayTitle.textContent = '2P (카즈야) 승리!';
+      } else {
+        winnerBadge.textContent = '🤝 DOUBLE K.O. / DRAW!';
+        overlayTitle.textContent = '무승부!';
+      }
+      overlaySub.textContent = '스타일을 다시 꾸미거나 바로 재대결을 시작하세요!';
+      startBtn.textContent = 'REMATCH! (다시 대결)';
+      overlay.classList.remove('hidden');
+    }
+
+    startBtn.addEventListener('click', startGame);
+
+    // 메인 애니메이션 루프
+    function gameLoop() {
+      requestAnimationFrame(gameLoop);
+
+      // 히트스톱(타격 역동감 정지) 처리
+      if (hitStop > 0) {
+        hitStop--;
+        return;
+      }
+
+      ctx.save();
+      if (screenShake > 0) {
+        ctx.translate((Math.random() - 0.5) * screenShake, (Math.random() - 0.5) * screenShake);
+        screenShake *= 0.8;
+        if (screenShake < 0.5) screenShake = 0;
+      }
+
+      drawStage();
+
+      if (gameState === 'PLAYING') {
+        handleContinuousInput(player1);
+        handleContinuousInput(player2);
+
+        player1.update(player2);
+        player2.update(player1);
+
+        processCombat(player1, player2);
+        processCombat(player2, player1);
+      }
+
+      player1.draw();
+      player2.draw();
+      updateAndDrawEffects();
+      drawHUD();
+
+      ctx.restore();
+    }
+
+    // 초기 커스텀 설정 적용 후 루프 시작
+    syncCustomizations();
+    gameLoop();
+  </script>
+</body>
+</html>

@@ -1,0 +1,1192 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>무한의 계단 - Infinite Stairs</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Jua&family=Noto+Sans+KR:wght@700;900&display=swap" rel="stylesheet">
+    <style>
+        * {
+            box-sizing: border-box;
+            user-select: none;
+            -webkit-user-select: none;
+            -webkit-touch-callout: none;
+            touch-action: manipulation;
+        }
+
+        body {
+            margin: 0;
+            padding: 0;
+            background-color: #111827;
+            font-family: 'Jua', 'Noto Sans KR', sans-serif;
+            overflow: hidden;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            height: 100vh;
+            width: 100vw;
+        }
+
+        /* 게임 전체 컨테이너 (모바일 세로 비율 최적화 및 반응형) */
+        #game-wrapper {
+            position: relative;
+            width: 100%;
+            max-width: 480px;
+            height: 100%;
+            max-height: 900px;
+            background: #38bdf8;
+            overflow: hidden;
+            box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.7);
+            display: flex;
+            flex-direction: column;
+        }
+
+        @media (min-width: 500px) {
+            #game-wrapper {
+                height: 94vh;
+                border-radius: 28px;
+                border: 4px solid #1f2937;
+            }
+        }
+
+        canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+            flex: 1;
+        }
+
+        /* 아케이드 스타일 3D 입체 버튼 */
+        .arcade-btn {
+            position: relative;
+            transition: transform 0.06s cubic-bezier(0.4, 0, 0.2, 1), box-shadow 0.06s;
+            cursor: pointer;
+            border: 3px solid #1e293b;
+        }
+
+        .arcade-btn:active, .arcade-btn.pressed {
+            transform: translateY(5px);
+        }
+
+        .btn-turn {
+            background: linear-gradient(180deg, #fbbf24 0%, #f59e0b 100%);
+            box-shadow: 0 6px 0 #b45309, 0 10px 15px rgba(0, 0, 0, 0.3);
+            color: #451a03;
+        }
+        .btn-turn:active, .btn-turn.pressed {
+            box-shadow: 0 1px 0 #b45309, 0 3px 6px rgba(0, 0, 0, 0.3);
+        }
+
+        .btn-climb {
+            background: linear-gradient(180deg, #38bdf8 0%, #0284c7 100%);
+            box-shadow: 0 6px 0 #0369a1, 0 10px 15px rgba(0, 0, 0, 0.3);
+            color: #ffffff;
+            text-shadow: 0 2px 0 #0369a1;
+        }
+        .btn-climb:active, .btn-climb.pressed {
+            box-shadow: 0 1px 0 #0369a1, 0 3px 6px rgba(0, 0, 0, 0.3);
+        }
+
+        .btn-start {
+            background: linear-gradient(180deg, #4ade80 0%, #16a34a 100%);
+            box-shadow: 0 6px 0 #15803d, 0 12px 20px rgba(0, 0, 0, 0.4);
+            color: #ffffff;
+            text-shadow: 0 2px 0 #15803d;
+        }
+        .btn-start:active {
+            transform: translateY(5px);
+            box-shadow: 0 1px 0 #15803d;
+        }
+
+        /* 텍스트 외곽선 효과 */
+        .text-stroke {
+            -webkit-text-stroke: 2px #1e293b;
+            paint-order: stroke fill;
+            text-shadow: 0 4px 0 #1e293b;
+        }
+        .text-stroke-sm {
+            -webkit-text-stroke: 1.5px #1e293b;
+            paint-order: stroke fill;
+            text-shadow: 0 2px 0 #1e293b;
+        }
+
+        /* 콤보 팝업 애니메이션 */
+        @keyframes pulsePop {
+            0% { transform: scale(0.7); opacity: 0.5; }
+            50% { transform: scale(1.25); opacity: 1; }
+            100% { transform: scale(1); opacity: 1; }
+        }
+        .combo-animate {
+            animation: pulsePop 0.2s ease-out forwards;
+        }
+
+        /* 체력바 위험 시 깜빡임 */
+        @keyframes dangerBlink {
+            0%, 100% { filter: brightness(1); }
+            50% { filter: brightness(1.4); }
+        }
+        .gauge-danger {
+            animation: dangerBlink 0.3s infinite;
+        }
+    </style>
+</head>
+<body>
+
+<div id="game-wrapper">
+    <!-- 상단 HUD (점수, 최고 기록, 체력 게이지, 음소거) -->
+    <div id="hud" class="absolute top-0 left-0 right-0 z-20 p-4 pointer-events-none flex flex-col gap-2">
+        <div class="flex justify-between items-center">
+            <!-- 최고 기록 뱃지 -->
+            <div class="bg-slate-900/75 backdrop-blur-sm border-2 border-slate-700 rounded-2xl px-3.5 py-1.5 flex items-center gap-2 shadow-lg">
+                <span class="text-yellow-400 text-lg">👑</span>
+                <div class="flex flex-col leading-none">
+                    <span class="text-[10px] text-slate-300 font-sans font-bold">최고 기록</span>
+                    <span id="best-score-hud" class="text-white text-lg tracking-wide">0</span>
+                </div>
+            </div>
+
+            <!-- 음소거 토글 버튼 (클릭 가능) -->
+            <button id="mute-btn" class="pointer-events-auto bg-slate-900/75 hover:bg-slate-800 backdrop-blur-sm border-2 border-slate-700 rounded-2xl w-11 h-11 flex items-center justify-center text-xl shadow-lg active:scale-95 transition">
+                🔊
+            </button>
+        </div>
+
+        <!-- 체력/시간 게이지 바 -->
+        <div id="stamina-container" class="w-full max-w-[280px] mx-auto mt-1 hidden">
+            <div class="relative h-6 bg-slate-900/80 rounded-full p-1 border-2 border-slate-800 shadow-inner">
+                <div id="stamina-bar" class="h-full rounded-full bg-gradient-to-r from-lime-400 via-emerald-400 to-teal-400 transition-all duration-75" style="width: 100%;"></div>
+                <div class="absolute inset-0 flex items-center justify-center text-[11px] font-sans font-black text-white tracking-wider drop-shadow">
+                    TIME
+                </div>
+            </div>
+        </div>
+
+        <!-- 현재 층수 및 콤보 표시 -->
+        <div id="score-display" class="flex flex-col items-center mt-1 hidden">
+            <div id="current-score" class="text-6xl text-white text-stroke tracking-tight leading-none">0</div>
+            <div id="combo-badge" class="mt-1 px-3 py-0.5 rounded-full bg-amber-500 border-2 border-slate-900 text-white text-sm text-stroke-sm opacity-0 transition-opacity">
+                0 COMBO!
+            </div>
+        </div>
+    </div>
+
+    <!-- 게임 캔버스 영역 -->
+    <div class="relative flex-1 w-full h-full">
+        <canvas id="gameCanvas"></canvas>
+
+        <!-- 시작 화면 오버레이 -->
+        <div id="start-screen" class="absolute inset-0 z-30 flex flex-col items-center justify-between py-14 px-6 bg-gradient-to-b from-slate-900/40 via-transparent to-slate-900/60">
+            <div class="mt-10 text-center">
+                <div class="inline-block bg-amber-400 text-slate-900 text-xs font-sans font-black px-3 py-1 rounded-full border-2 border-slate-900 mb-2 shadow-md">
+                    ARCADE EDITION
+                </div>
+                <h1 class="text-6xl sm:text-7xl text-white text-stroke tracking-tight leading-tight">
+                    무한의<br><span class="text-amber-300">계단</span>
+                </h1>
+            </div>
+
+            <!-- 조작 안내 카드 -->
+            <div class="w-full max-w-xs bg-slate-900/85 backdrop-blur-md border-2 border-slate-700 rounded-3xl p-4 text-center shadow-2xl">
+                <p class="text-slate-200 text-sm mb-3">계단을 헛디디거나 시간이 다 되면 게임 오버!</p>
+                <div class="grid grid-cols-2 gap-2 text-xs font-sans">
+                    <div class="bg-slate-800/90 rounded-xl p-2 border border-slate-700">
+                        <span class="block text-amber-400 font-black text-sm mb-0.5">🔄 방향전환</span>
+                        <span class="text-slate-300">방향을 바꾸고 1칸 오르기</span>
+                        <span class="block text-[10px] text-slate-400 mt-1">[← / A / Shift]</span>
+                    </div>
+                    <div class="bg-slate-800/90 rounded-xl p-2 border border-slate-700">
+                        <span class="block text-sky-400 font-black text-sm mb-0.5">⬆️ 오르기</span>
+                        <span class="text-slate-300">보고 있는 방향으로 1칸 오르기</span>
+                        <span class="block text-[10px] text-slate-400 mt-1">[→ / Space / D]</span>
+                    </div>
+                </div>
+            </div>
+
+            <button id="start-btn" class="arcade-btn btn-start w-full max-w-xs py-4 rounded-2xl text-3xl tracking-wider">
+                게임 시작
+            </button>
+        </div>
+
+        <!-- 게임 오버 오버레이 -->
+        <div id="gameover-screen" class="absolute inset-0 z-30 hidden flex-col items-center justify-center px-6 bg-slate-950/75 backdrop-blur-sm">
+            <div class="w-full max-w-xs bg-slate-900 border-4 border-slate-700 rounded-3xl p-6 text-center shadow-2xl transform transition-all">
+                <div class="text-4xl mb-1">😵</div>
+                <h2 class="text-4xl text-rose-500 text-stroke mb-4">게임 오버!</h2>
+                <p id="gameover-reason" class="text-slate-300 text-sm font-sans font-bold mb-5 bg-slate-800 py-1.5 px-3 rounded-xl">
+                    계단을 헛디뎠습니다!
+                </p>
+
+                <div class="grid grid-cols-2 gap-3 mb-6">
+                    <div class="bg-slate-800 border-2 border-slate-700 rounded-2xl p-3">
+                        <div class="text-xs text-slate-400 font-sans font-bold">현재 기록</div>
+                        <div id="final-score" class="text-3xl text-white mt-1">0</div>
+                    </div>
+                    <div class="bg-slate-800 border-2 border-amber-500/50 rounded-2xl p-3 relative overflow-hidden">
+                        <div id="new-record-badge" class="hidden absolute top-0 right-0 bg-rose-500 text-white text-[9px] font-sans font-black px-1.5 py-0.5 rounded-bl-lg">
+                            NEW!
+                        </div>
+                        <div class="text-xs text-amber-400 font-sans font-bold">최고 기록</div>
+                        <div id="final-best" class="text-3xl text-amber-300 mt-1">0</div>
+                    </div>
+                </div>
+
+                <button id="restart-btn" class="arcade-btn btn-start w-full py-4 rounded-2xl text-2xl tracking-wide">
+                    다시 하기
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 하단 컨트롤 패널 (터치/마우스 플레이용 대형 버튼) -->
+    <div id="controls-panel" class="relative z-20 bg-slate-900 border-t-4 border-slate-800 px-4 pt-3 pb-6 sm:pb-5 grid grid-cols-2 gap-4">
+        <button id="btn-turn" class="arcade-btn btn-turn h-20 sm:h-24 rounded-2xl flex flex-col items-center justify-center gap-0.5">
+            <div class="flex items-center gap-1.5 text-2xl sm:text-3xl">
+                <span>🔄</span>
+                <span>방향전환</span>
+            </div>
+            <span class="text-[11px] font-sans font-bold opacity-80">[← / A / J]</span>
+        </button>
+
+        <button id="btn-climb" class="arcade-btn btn-climb h-20 sm:h-24 rounded-2xl flex flex-col items-center justify-center gap-0.5">
+            <div class="flex items-center gap-1.5 text-2xl sm:text-3xl">
+                <span>⬆️</span>
+                <span>오르기</span>
+            </div>
+            <span class="text-[11px] font-sans font-bold opacity-90">[→ / Space / D]</span>
+        </button>
+    </div>
+</div>
+
+<script>
+/**
+ * 무한의 계단 (Infinite Stairs) 웹 아케이드 게임
+ * - 단일 파일 HTML/CSS/JS 구현
+ * - Web Audio API를 이용한 레트로 신디사이저 효과음 내장
+ */
+
+(function() {
+    // ==========================================
+    // 1. 사운드 시스템 (Web Audio API)
+    // ==========================================
+    class SoundManager {
+        constructor() {
+            this.ctx = null;
+            this.muted = localStorage.getItem('infinite_stairs_muted') === 'true';
+        }
+
+        init() {
+            if (!this.ctx) {
+                const AudioCtx = window.AudioContext || window.webkitAudioContext;
+                this.ctx = new AudioCtx();
+            }
+            if (this.ctx.state === 'suspended') {
+                this.ctx.resume();
+            }
+        }
+
+        toggleMute() {
+            this.muted = !this.muted;
+            localStorage.setItem('infinite_stairs_muted', this.muted);
+            return this.muted;
+        }
+
+        // 계단 오르기 경쾌한 8비트 음
+        playClimb(combo) {
+            if (this.muted) return;
+            this.init();
+            const now = this.ctx.currentTime;
+            const osc = this.ctx.createOscillator();
+            const gain = this.ctx.createGain();
+
+            // 콤보에 따라 미세하게 음정이 높아지는 효과
+            const pitchBoost = Math.min(combo * 6, 240);
+            osc.type = 'triangle';
+            osc.frequency.setValueAtTime(380 + pitchBoost, now);
+            osc.frequency.exponentialRampToValueAtTime(680 + pitchBoost, now + 0.075);
+
+            gain.gain.setValueAtTime(0.22, now);
+            gain.gain.exponentialRampToValueAtTime(0.01, now + 0.08);
+
+            osc.connect(gain);
+            gain.connect(this.ctx.destination);
+            osc.start(now);
+            osc.stop(now + 0.085);
+        }
+
+        // 방향 전환 효과음
+        playTurn(combo) {
+            if (this.muted) return;
+            this.init();
+            const now = this.ctx.currentTime;
+            const osc = this.ctx.createOscillator();
+            const gain = this.ctx.createGain();
+
+            const pitchBoost = Math.min(combo * 5, 200);
+            osc.type = 'square';
+            osc.frequency.setValueAtTime(320 + pitchBoost, now);
+            osc.frequency.setValueAtTime(520 + pitchBoost, now + 0.04);
+
+            gain.gain.setValueAtTime(0.14, now);
+            gain.gain.exponentialRampToValueAtTime(0.01, now + 0.09);
+
+            osc.connect(gain);
+            gain.connect(this.ctx.destination);
+            osc.start(now);
+            osc.stop(now + 0.095);
+        }
+
+        // 마일스톤(50층 단위) 달성 팡파르
+        playMilestone() {
+            if (this.muted) return;
+            this.init();
+            const notes = [523.25, 659.25, 783.99, 1046.50]; // C5, E5, G5, C6
+            notes.forEach((freq, idx) => {
+                const now = this.ctx.currentTime + idx * 0.06;
+                const osc = this.ctx.createOscillator();
+                const gain = this.ctx.createGain();
+                osc.type = 'triangle';
+                osc.frequency.setValueAtTime(freq, now);
+                gain.gain.setValueAtTime(0.2, now);
+                gain.gain.exponentialRampToValueAtTime(0.01, now + 0.18);
+                osc.connect(gain);
+                gain.connect(this.ctx.destination);
+                osc.start(now);
+                osc.stop(now + 0.19);
+            });
+        }
+
+        // 게임 오버 추락 효과음
+        playGameOver() {
+            if (this.muted) return;
+            this.init();
+            const now = this.ctx.currentTime;
+            const osc = this.ctx.createOscillator();
+            const gain = this.ctx.createGain();
+
+            osc.type = 'sawtooth';
+            osc.frequency.setValueAtTime(300, now);
+            osc.frequency.linearRampToValueAtTime(75, now + 0.45);
+
+            gain.gain.setValueAtTime(0.25, now);
+            gain.gain.exponentialRampToValueAtTime(0.01, now + 0.46);
+
+            osc.connect(gain);
+            gain.connect(this.ctx.destination);
+            osc.start(now);
+            osc.stop(now + 0.48);
+        }
+    }
+
+    const sound = new SoundManager();
+
+    // ==========================================
+    // 2. DOM 요소 및 캔버스 설정
+    // ==========================================
+    const canvas = document.getElementById('gameCanvas');
+    const ctx = canvas.getContext('2d');
+
+    const hudBestScore = document.getElementById('best-score-hud');
+    const muteBtn = document.getElementById('mute-btn');
+    const staminaContainer = document.getElementById('stamina-container');
+    const staminaBar = document.getElementById('stamina-bar');
+    const scoreDisplay = document.getElementById('score-display');
+    const currentScoreEl = document.getElementById('current-score');
+    const comboBadge = document.getElementById('combo-badge');
+
+    const startScreen = document.getElementById('start-screen');
+    const gameoverScreen = document.getElementById('gameover-screen');
+    const gameoverReasonEl = document.getElementById('gameover-reason');
+    const finalScoreEl = document.getElementById('final-score');
+    const finalBestEl = document.getElementById('final-best');
+    const newRecordBadge = document.getElementById('new-record-badge');
+
+    const startBtn = document.getElementById('start-btn');
+    const restartBtn = document.getElementById('restart-btn');
+    const btnTurn = document.getElementById('btn-turn');
+    const btnClimb = document.getElementById('btn-climb');
+
+    // 초기 음소거 아이콘 설정
+    muteBtn.textContent = sound.muted ? '🔇' : '🔊';
+
+    // ==========================================
+    // 3. 게임 상수 및 상태 변수
+    // ==========================================
+    const STEP_X = 56; // 계단 한 칸 가로 간격
+    const STEP_Y = 34; // 계단 한 칸 세로 높이
+    const STAIR_W = 64; // 계단 발판 너비
+    const STAIR_H = 18; // 계단 발판 두께
+
+    let gameState = 'IDLE'; // 'IDLE' | 'PLAYING' | 'FALLING' | 'GAMEOVER'
+    let stairs = []; // { index, x, y, type }
+    let player = {
+        stepIndex: 0,
+        dir: 1, // 1: 오른쪽, -1: 왼쪽
+        x: 0,
+        y: 0,
+        vy: 0,
+        vx: 0,
+        rotation: 0,
+        hopAnim: 0, // 점프 애니메이션 진행도 (0 ~ 1)
+        scaleX: 1,
+        scaleY: 1
+    };
+
+    let camera = { x: 0, y: 0 };
+    let score = 0;
+    let bestScore = parseInt(localStorage.getItem('infinite_stairs_best') || '0', 10);
+    let combo = 0;
+    let lastStepTime = 0;
+
+    // 체력(시간) 게이지 관련 (0 ~ 100)
+    let stamina = 100;
+    const MAX_STAMINA = 100;
+
+    // 파티클 및 떠오르는 텍스트 이펙트
+    let particles = [];
+    let floatingTexts = [];
+    let bgClouds = [];
+    let bgStars = [];
+    let screenShake = 0;
+    let lastFrameTime = 0;
+
+    hudBestScore.textContent = bestScore;
+
+    // ==========================================
+    // 4. 반응형 캔버스 리사이징
+    // ==========================================
+    function resizeCanvas() {
+        const rect = canvas.parentElement.getBoundingClientRect();
+        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+        canvas.width = rect.width * dpr;
+        canvas.height = rect.height * dpr;
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    }
+
+    window.addEventListener('resize', resizeCanvas);
+    resizeCanvas();
+
+    // 배경 구름 & 별 초기화
+    function initEnvironment() {
+        bgClouds = [];
+        for (let i = 0; i < 8; i++) {
+            bgClouds.push({
+                x: Math.random() * 500,
+                y: Math.random() * 600,
+                scale: 0.6 + Math.random() * 0.8,
+                speed: 8 + Math.random() * 14
+            });
+        }
+
+        bgStars = [];
+        for (let i = 0; i < 65; i++) {
+            bgStars.push({
+                x: Math.random() * 500,
+                y: Math.random() * 700,
+                size: 1 + Math.random() * 2.5,
+                blinkOffset: Math.random() * Math.PI * 2
+            });
+        }
+    }
+    initEnvironment();
+
+    // ==========================================
+    // 5. 계단 생성 및 게임 초기화 로직
+    // ==========================================
+    function generateStairs(count) {
+        if (stairs.length === 0) {
+            // 0번 계단 (시작 바닥)
+            stairs.push({ index: 0, x: 0, y: 0 });
+        }
+
+        let last = stairs[stairs.length - 1];
+        let currentDir = stairs.length > 1
+            ? Math.sign(last.x - stairs[stairs.length - 2].x)
+            : 1; // 첫 계단은 무조건 오른쪽
+
+        for (let i = 0; i < count; i++) {
+            const nextIndex = last.index + 1;
+            // 초반 3칸은 직진으로 몸풀기, 이후 확률적으로 방향 전환
+            if (nextIndex > 3) {
+                // 계단이 높아질수록 방향 전환 빈도가 조금씩 다채로워짐
+                const turnChance = Math.min(0.45, 0.32 + (nextIndex * 0.0005));
+                if (Math.random() < turnChance) {
+                    currentDir *= -1;
+                }
+            }
+
+            const nextStair = {
+                index: nextIndex,
+                x: last.x + currentDir * STEP_X,
+                y: last.y - STEP_Y
+            };
+            stairs.push(nextStair);
+            last = nextStair;
+        }
+    }
+
+    function resetGameData() {
+        stairs = [];
+        generateStairs(60);
+
+        player = {
+            stepIndex: 0,
+            dir: 1, // 처음에는 오른쪽을 바라봄
+            x: 0,
+            y: 0,
+            vy: 0,
+            vx: 0,
+            rotation: 0,
+            hopAnim: 0,
+            scaleX: 1,
+            scaleY: 1
+        };
+
+        camera.x = 0;
+        camera.y = 0;
+        score = 0;
+        combo = 0;
+        stamina = MAX_STAMINA;
+        particles = [];
+        floatingTexts = [];
+        screenShake = 0;
+
+        currentScoreEl.textContent = '0';
+        comboBadge.style.opacity = '0';
+        updateStaminaUI();
+    }
+
+    function startGame() {
+        sound.init();
+        resetGameData();
+        gameState = 'PLAYING';
+        lastStepTime = performance.now();
+
+        startScreen.classList.add('hidden');
+        gameoverScreen.classList.add('hidden');
+        gameoverScreen.classList.remove('flex');
+        staminaContainer.classList.remove('hidden');
+        scoreDisplay.classList.remove('hidden');
+    }
+
+    // ==========================================
+    // 6. 핵심 조작 로직 ('오르기' & '방향전환')
+    // ==========================================
+    function handleAction(actionType) {
+        if (gameState !== 'PLAYING') return;
+
+        // 1. 방향 결정
+        if (actionType === 'TURN') {
+            player.dir *= -1;
+        }
+
+        // 2. 다음 예상 좌표 계산
+        const nextIndex = player.stepIndex + 1;
+        const targetX = player.x + player.dir * STEP_X;
+        const targetY = player.y - STEP_Y;
+
+        // 계단 배열 충분히 확보
+        if (nextIndex + 25 >= stairs.length) {
+            generateStairs(40);
+        }
+
+        const expectedStair = stairs[nextIndex];
+
+        // 3. 정답 판정 (다음 계단의 X좌표와 일치하는지 확인)
+        if (expectedStair && Math.abs(expectedStair.x - targetX) < 1) {
+            // 성공!
+            player.stepIndex = nextIndex;
+            player.x = expectedStair.x;
+            player.y = expectedStair.y;
+            player.hopAnim = 1.0;
+            player.scaleX = 0.78;
+            player.scaleY = 1.25;
+
+            score++;
+            currentScoreEl.textContent = score;
+
+            // 콤보 판정 (0.85초 이내 연속 입력 시 콤보 증가)
+            const now = performance.now();
+            if (now - lastStepTime < 850) {
+                combo++;
+            } else {
+                combo = 1;
+            }
+            lastStepTime = now;
+
+            // 효과음 재생
+            if (score % 50 === 0) {
+                sound.playMilestone();
+                addFloatingText(player.x, player.y - 55, `${score}층 돌파!`, '#fde047', 22);
+                screenShake = 6;
+            } else if (actionType === 'TURN') {
+                sound.playTurn(combo);
+            } else {
+                sound.playClimb(combo);
+            }
+
+            // 체력 회복 (층수가 높아질수록 회복량 소폭 감소하여 긴장감 유지)
+            const recoverAmount = Math.max(4.5, 9.5 - score * 0.015);
+            stamina = Math.min(MAX_STAMINA, stamina + recoverAmount);
+            updateStaminaUI();
+
+            // 콤보 UI 갱신
+            if (combo >= 2) {
+                comboBadge.textContent = `${combo} COMBO!`;
+                comboBadge.style.opacity = '1';
+                comboBadge.classList.remove('combo-animate');
+                void comboBadge.offsetWidth; // 리플로우 트리거
+                comboBadge.classList.add('combo-animate');
+            } else {
+                comboBadge.style.opacity = '0';
+            }
+
+            // 먼지 파티클 생성
+            spawnStepParticles(player.x, player.y, actionType === 'TURN' ? '#fbbf24' : '#ffffff');
+
+            // 오래된 아래쪽 계단 메모리 정리
+            if (stairs.length > 120) {
+                // 인덱스 접근 유지를 위해 null 처리 대신 슬라이딩 대신 그대로 유지해도 가벼움
+            }
+        } else {
+            // 실패! 허공을 밟음 -> 추락 애니메이션 시작
+            player.x = targetX;
+            player.y = targetY;
+            triggerFall('계단을 헛디뎠습니다!');
+        }
+    }
+
+    function triggerFall(reason) {
+        gameState = 'FALLING';
+        sound.playGameOver();
+        screenShake = 12;
+
+        // 추락 물리 속도 부여
+        player.vx = player.dir * 90;
+        player.vy = -180;
+
+        setTimeout(() => {
+            showGameOver(reason);
+        }, 650);
+    }
+
+    function showGameOver(reason) {
+        gameState = 'GAMEOVER';
+        staminaContainer.classList.add('hidden');
+        scoreDisplay.classList.add('hidden');
+
+        gameoverReasonEl.textContent = reason;
+        finalScoreEl.textContent = score;
+
+        if (score > bestScore) {
+            bestScore = score;
+            localStorage.setItem('infinite_stairs_best', bestScore);
+            hudBestScore.textContent = bestScore;
+            newRecordBadge.classList.remove('hidden');
+        } else {
+            newRecordBadge.classList.add('hidden');
+        }
+
+        finalBestEl.textContent = bestScore;
+        gameoverScreen.classList.remove('hidden');
+        gameoverScreen.classList.add('flex');
+    }
+
+    // ==========================================
+    // 7. UI 및 파티클 헬퍼
+    // ==========================================
+    function updateStaminaUI() {
+        const pct = Math.max(0, Math.min(100, stamina));
+        staminaBar.style.width = `${pct}%`;
+
+        if (pct < 25) {
+            staminaBar.className = 'h-full rounded-full bg-gradient-to-r from-red-600 to-rose-500 gauge-danger';
+        } else if (pct < 55) {
+            staminaBar.className = 'h-full rounded-full bg-gradient-to-r from-amber-500 to-yellow-400';
+        } else {
+            staminaBar.className = 'h-full rounded-full bg-gradient-to-r from-lime-400 via-emerald-400 to-teal-400';
+        }
+    }
+
+    function spawnStepParticles(x, y, color) {
+        for (let i = 0; i < 7; i++) {
+            particles.push({
+                x: x + (Math.random() - 0.5) * 24,
+                y: y,
+                vx: (Math.random() - 0.5) * 140,
+                vy: -30 - Math.random() * 90,
+                size: 3 + Math.random() * 4,
+                alpha: 1,
+                color: color
+            });
+        }
+    }
+
+    function addFloatingText(x, y, text, color, size = 18) {
+        floatingTexts.push({
+            x, y, text, color, size,
+            vy: -55,
+            alpha: 1
+        });
+    }
+
+    // ==========================================
+    // 8. 배경 색상 보간 및 테마 렌더링 (도시 -> 하늘 -> 우주)
+    // ==========================================
+    function lerpColor(hex1, hex2, t) {
+        const c1 = parseInt(hex1.slice(1), 16);
+        const c2 = parseInt(hex2.slice(1), 16);
+        const r1 = (c1 >> 16) & 255, g1 = (c1 >> 8) & 255, b1 = c1 & 255;
+        const r2 = (c2 >> 16) & 255, g2 = (c2 >> 8) & 255, b2 = c2 & 255;
+        const r = Math.round(r1 + (r2 - r1) * t);
+        const g = Math.round(g1 + (g2 - g1) * t);
+        const b = Math.round(b1 + (b2 - b1) * t);
+        return `rgb(${r}, ${g}, ${b})`;
+    }
+
+    function getBackgroundTheme(currentScore) {
+        // 0 ~ 80층: 화창한 도시 하늘
+        // 80 ~ 200층: 노을 / 성층권
+        // 200층 이상: 깊은 우주
+        if (currentScore < 80) {
+            const t = currentScore / 80;
+            return {
+                top: lerpColor('#0284c7', '#1d4ed8', t),
+                bottom: lerpColor('#bae6fd', '#f472b6', t),
+                starAlpha: 0,
+                cloudAlpha: 0.85,
+                cityAlpha: Math.max(0, 1 - currentScore / 35)
+            };
+        } else if (currentScore < 200) {
+            const t = (currentScore - 80) / 120;
+            return {
+                top: lerpColor('#1d4ed8', '#090d16', t),
+                bottom: lerpColor('#f472b6', '#1e1b4b', t),
+                starAlpha: t,
+                cloudAlpha: Math.max(0, 0.85 * (1 - t * 1.5)),
+                cityAlpha: 0
+            };
+        } else {
+            return {
+                top: '#050811',
+                bottom: '#17153b',
+                starAlpha: 1,
+                cloudAlpha: 0,
+                cityAlpha: 0
+            };
+        }
+    }
+
+    // ==========================================
+    // 9. 게임 업데이트 및 그리기 루프
+    // ==========================================
+    function update(dt) {
+        // 카메라 부드러운 추적
+        const targetCamX = player.x;
+        const targetCamY = player.y;
+        camera.x += (targetCamX - camera.x) * Math.min(1, dt * 14);
+        camera.y += (targetCamY - camera.y) * Math.min(1, dt * 14);
+
+        // 캐릭터 스쿼시 & 스트레치 복원
+        player.scaleX += (1 - player.scaleX) * Math.min(1, dt * 18);
+        player.scaleY += (1 - player.scaleY) * Math.min(1, dt * 18);
+        if (player.hopAnim > 0) {
+            player.hopAnim = Math.max(0, player.hopAnim - dt * 7);
+        }
+
+        // 화면 흔들림 감쇠
+        if (screenShake > 0) {
+            screenShake = Math.max(0, screenShake - dt * 35);
+        }
+
+        // 구름 이동
+        const width = canvas.clientWidth;
+        bgClouds.forEach(c => {
+            c.x += c.speed * dt;
+            if (c.x > width + 80) c.x = -80;
+        });
+
+        // 파티클 업데이트
+        for (let i = particles.length - 1; i >= 0; i--) {
+            const p = particles[i];
+            p.x += p.vx * dt;
+            p.y += p.vy * dt;
+            p.vy += 320 * dt;
+            p.alpha -= dt * 2.4;
+            if (p.alpha <= 0) particles.splice(i, 1);
+        }
+
+        // 떠오르는 텍스트 업데이트
+        for (let i = floatingTexts.length - 1; i >= 0; i--) {
+            const ft = floatingTexts[i];
+            ft.y += ft.vy * dt;
+            ft.alpha -= dt * 1.1;
+            if (ft.alpha <= 0) floatingTexts.splice(i, 1);
+        }
+
+        // 플레이 중일 때 체력(시간) 감소
+        if (gameState === 'PLAYING') {
+            // 0층일 때는 시작 대기 배려로 아주 천천히 감소, 이후 층수에 비례해 빨라짐
+            const baseDrain = score === 0 ? 6 : 16;
+            const speedScaling = Math.min(34, score * 0.11);
+            const drainRate = baseDrain + speedScaling;
+
+            stamina -= drainRate * dt;
+            if (stamina <= 0) {
+                stamina = 0;
+                updateStaminaUI();
+                triggerFall('시간이 모두 초과되었습니다!');
+                return;
+            }
+            updateStaminaUI();
+        } else if (gameState === 'FALLING') {
+            player.x += player.vx * dt;
+            player.y += player.vy * dt;
+            player.vy += 1200 * dt; // 중력 가속도
+            player.rotation += player.dir * 8 * dt;
+        }
+    }
+
+    function draw() {
+        const w = canvas.clientWidth;
+        const h = canvas.clientHeight;
+
+        ctx.clearRect(0, 0, w, h);
+
+        // 1. 동적 그라데이션 배경
+        const theme = getBackgroundTheme(score);
+        const bgGrad = ctx.createLinearGradient(0, 0, 0, h);
+        bgGrad.addColorStop(0, theme.top);
+        bgGrad.addColorStop(1, theme.bottom);
+        ctx.fillStyle = bgGrad;
+        ctx.fillRect(0, 0, w, h);
+
+        // 2. 우주 구역 별빛 렌더링
+        if (theme.starAlpha > 0) {
+            const timeSec = performance.now() * 0.003;
+            bgStars.forEach(s => {
+                const twinkle = 0.4 + 0.6 * Math.abs(Math.sin(timeSec + s.blinkOffset));
+                ctx.fillStyle = `rgba(255, 255, 255, ${theme.starAlpha * twinkle})`;
+                ctx.beginPath();
+                ctx.arc(s.x % w, s.y % h, s.size, 0, Math.PI * 2);
+                ctx.fill();
+            });
+        }
+
+        // 3. 구름 렌더링
+        if (theme.cloudAlpha > 0) {
+            ctx.fillStyle = `rgba(255, 255, 255, ${theme.cloudAlpha * 0.7})`;
+            bgClouds.forEach(c => {
+                drawCloud(c.x, c.y % (h * 0.8), c.scale);
+            });
+        }
+
+        // 4. 도시 실루엣 배경 (초반 구간)
+        if (theme.cityAlpha > 0) {
+            drawCitySilhouette(w, h, theme.cityAlpha);
+        }
+
+        // 카메라 기준 월드 좌표 변환
+        ctx.save();
+        const shakeX = screenShake > 0 ? (Math.random() - 0.5) * screenShake : 0;
+        const shakeY = screenShake > 0 ? (Math.random() - 0.5) * screenShake : 0;
+
+        // 캐릭터를 화면 중앙 하단(62% 지점)에 배치
+        const originX = w / 2 - camera.x + shakeX;
+        const originY = h * 0.62 - camera.y + shakeY;
+        ctx.translate(originX, originY);
+
+        // 5. 계단 렌더링 (화면 뷰포트 내 계단만 최적화 렌더링)
+        const minVisibleIdx = Math.max(0, player.stepIndex - 12);
+        const maxVisibleIdx = Math.min(stairs.length - 1, player.stepIndex + 22);
+
+        for (let i = minVisibleIdx; i <= maxVisibleIdx; i++) {
+            const st = stairs[i];
+            drawStair(st);
+        }
+
+        // 6. 파티클 렌더링
+        particles.forEach(p => {
+            ctx.fillStyle = p.color;
+            ctx.globalAlpha = Math.max(0, p.alpha);
+            ctx.beginPath();
+            ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+            ctx.fill();
+        });
+        ctx.globalAlpha = 1;
+
+        // 7. 플레이어 캐릭터 렌더링
+        drawCharacter();
+
+        // 8. 떠오르는 텍스트 렌더링
+        floatingTexts.forEach(ft => {
+            ctx.save();
+            ctx.globalAlpha = Math.max(0, ft.alpha);
+            ctx.font = `900 ${ft.size}px 'Jua', sans-serif`;
+            ctx.textAlign = 'center';
+            ctx.strokeStyle = '#1e293b';
+            ctx.lineWidth = 4;
+            ctx.strokeText(ft.text, ft.x, ft.y);
+            ctx.fillStyle = ft.color;
+            ctx.fillText(ft.text, ft.x, ft.y);
+            ctx.restore();
+        });
+
+        ctx.restore();
+    }
+
+    function drawCloud(x, y, scale) {
+        ctx.save();
+        ctx.translate(x, y);
+        ctx.scale(scale, scale);
+        ctx.beginPath();
+        ctx.arc(0, 0, 22, 0, Math.PI * 2);
+        ctx.arc(20, -6, 26, 0, Math.PI * 2);
+        ctx.arc(44, 0, 20, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+    }
+
+    function drawCitySilhouette(w, h, alpha) {
+        ctx.save();
+        ctx.globalAlpha = alpha * 0.35;
+        ctx.fillStyle = '#0f172a';
+        const offsetY = Math.min(220, score * 4);
+        const baseY = h + offsetY;
+        const buildings = [
+            { x: 0, w: 65, h: 190 },
+            { x: 60, w: 55, h: 250 },
+            { x: 110, w: 75, h: 160 },
+            { x: 180, w: 60, h: 280 },
+            { x: 235, w: 80, h: 210 },
+            { x: 310, w: 65, h: 260 },
+            { x: 370, w: 70, h: 185 },
+            { x: 435, w: 65, h: 230 }
+        ];
+        buildings.forEach(b => {
+            ctx.fillRect(b.x, baseY - b.h, b.w, b.h);
+        });
+        ctx.restore();
+    }
+
+    function drawStair(st) {
+        const isMilestone = st.index > 0 && st.index % 50 === 0;
+        const isPassed = st.index < player.stepIndex;
+
+        // 계단 색상 테마 (100층 단위로 변주)
+        let topColor = '#f8fafc';
+        let sideColor = '#94a3b8';
+        let borderColor = '#1e293b';
+
+        if (isMilestone) {
+            topColor = '#fde047';
+            sideColor = '#ca8a04';
+        } else if (st.index >= 200) {
+            topColor = '#c084fc';
+            sideColor = '#7e22ce';
+        } else if (st.index >= 80) {
+            topColor = '#fdba74';
+            sideColor = '#c2410c';
+        }
+
+        if (isPassed) {
+            ctx.globalAlpha = 0.65;
+        }
+
+        const left = st.x - STAIR_W / 2;
+        const top = st.y;
+
+        // 계단 그림자/입체 옆면
+        ctx.fillStyle = sideColor;
+        ctx.beginPath();
+        ctx.roundRect(left, top + 5, STAIR_W, STAIR_H, 5);
+        ctx.fill();
+        ctx.lineWidth = 2.5;
+        ctx.strokeStyle = borderColor;
+        ctx.stroke();
+
+        // 계단 윗면
+        ctx.fillStyle = topColor;
+        ctx.beginPath();
+        ctx.roundRect(left, top, STAIR_W, STAIR_H - 4, 5);
+        ctx.fill();
+        ctx.stroke();
+
+        // 50층 단위 마일스톤 숫자 표시
+        if (isMilestone) {
+            ctx.fillStyle = '#422006';
+            ctx.font = '900 11px sans-serif';
+            ctx.textAlign = 'center';
+            ctx.fillText(`${st.index}F`, st.x, top + 11);
+        }
+
+        ctx.globalAlpha = 1;
+    }
+
+    function drawCharacter() {
+        ctx.save();
+        // 점프 포물선 오프셋
+        const hopOffset = Math.sin(player.hopAnim * Math.PI) * 14;
+        ctx.translate(player.x, player.y - hopOffset);
+        ctx.rotate(player.rotation);
+        // 바라보는 방향 반전 + 스쿼시 스트레치
+        ctx.scale(player.dir * player.scaleX, player.scaleY);
+
+        // 캐릭터 발바닥 그림자
+        if (gameState !== 'FALLING') {
+            ctx.fillStyle = 'rgba(15, 23, 42, 0.25)';
+            ctx.beginPath();
+            ctx.ellipse(0, hopOffset, 15, 5, 0, 0, Math.PI * 2);
+            ctx.fill();
+        }
+
+        // 다리 애니메이션 (오를 때마다 교차)
+        const stepSwing = (player.stepIndex % 2 === 0) ? 4 : -4;
+        ctx.lineWidth = 3;
+        ctx.strokeStyle = '#1e293b';
+        ctx.fillStyle = '#334155';
+
+        // 뒷다리
+        ctx.beginPath();
+        ctx.roundRect(-8 - stepSwing, -10, 7, 10, 3);
+        ctx.fill();
+        ctx.stroke();
+
+        // 앞다리
+        ctx.beginPath();
+        ctx.roundRect(2 + stepSwing, -10, 7, 10, 3);
+        ctx.fill();
+        ctx.stroke();
+
+        // 몸통 (귀여운 아케이드 후드티)
+        ctx.fillStyle = '#ef4444';
+        ctx.beginPath();
+        ctx.roundRect(-13, -28, 26, 20, 7);
+        ctx.fill();
+        ctx.stroke();
+
+        // 머리 (둥글고 큰 귀여운 비율)
+        ctx.fillStyle = '#fed7aa';
+        ctx.beginPath();
+        ctx.arc(0, -39, 14, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+
+        // 헤어밴드 / 모자 포인트
+        ctx.fillStyle = '#facc15';
+        ctx.beginPath();
+        ctx.roundRect(-14, -47, 28, 6, 3);
+        ctx.fill();
+        ctx.stroke();
+
+        // 눈 (바라보는 방향 앞쪽에 배치)
+        ctx.fillStyle = '#0f172a';
+        if (gameState === 'FALLING') {
+            // 추락 시 X 눈 표현
+            ctx.lineWidth = 2.5;
+            ctx.beginPath();
+            ctx.moveTo(4, -41); ctx.lineTo(9, -36);
+            ctx.moveTo(9, -41); ctx.lineTo(4, -36);
+            ctx.stroke();
+        } else {
+            ctx.beginPath();
+            ctx.arc(6, -38, 2.5, 0, Math.PI * 2);
+            ctx.fill();
+
+            // 볼터치
+            ctx.fillStyle = '#fb7185';
+            ctx.beginPath();
+            ctx.arc(3, -34, 2.5, 0, Math.PI * 2);
+            ctx.fill();
+        }
+
+        ctx.restore();
+    }
+
+    function gameLoop(timestamp) {
+        if (!lastFrameTime) lastFrameTime = timestamp;
+        const dt = Math.min(0.05, (timestamp - lastFrameTime) / 1000);
+        lastFrameTime = timestamp;
+
+        update(dt);
+        draw();
+
+        requestAnimationFrame(gameLoop);
+    }
+
+    // ==========================================
+    // 10. 입력 이벤트 바인딩 (터치, 마우스, 키보드)
+    // ==========================================
+    function bindControlButton(btnEl, actionType) {
+        const trigger = (e) => {
+            e.preventDefault();
+            btnEl.classList.add('pressed');
+            handleAction(actionType);
+        };
+        const release = () => {
+            btnEl.classList.remove('pressed');
+        };
+
+        btnEl.addEventListener('touchstart', trigger, { passive: false });
+        btnEl.addEventListener('touchend', release);
+        btnEl.addEventListener('touchcancel', release);
+        btnEl.addEventListener('mousedown', trigger);
+        btnEl.addEventListener('mouseup', release);
+        btnEl.addEventListener('mouseleave', release);
+    }
+
+    bindControlButton(btnTurn, 'TURN');
+    bindControlButton(btnClimb, 'CLIMB');
+
+    // 키보드 지원
+    window.addEventListener('keydown', (e) => {
+        if (e.repeat) return;
+
+        if (gameState === 'IDLE' || gameState === 'GAMEOVER') {
+            if (e.code === 'Space' || e.code === 'Enter') {
+                e.preventDefault();
+                startGame();
+            }
+            return;
+        }
+
+        if (gameState !== 'PLAYING') return;
+
+        // 방향전환 키: 왼쪽 화살표, A, J, Shift
+        if (['ArrowLeft', 'KeyA', 'KeyJ', 'ShiftLeft', 'ShiftRight'].includes(e.code)) {
+            e.preventDefault();
+            btnTurn.classList.add('pressed');
+            handleAction('TURN');
+        }
+        // 오르기 키: 오른쪽 화살표, 위쪽 화살표, Space, D, K
+        else if (['ArrowRight', 'ArrowUp', 'Space', 'KeyD', 'KeyK'].includes(e.code)) {
+            e.preventDefault();
+            btnClimb.classList.add('pressed');
+            handleAction('CLIMB');
+        }
+    });
+
+    window.addEventListener('keyup', (e) => {
+        if (['ArrowLeft', 'KeyA', 'KeyJ', 'ShiftLeft', 'ShiftRight'].includes(e.code)) {
+            btnTurn.classList.remove('pressed');
+        } else if (['ArrowRight', 'ArrowUp', 'Space', 'KeyD', 'KeyK'].includes(e.code)) {
+            btnClimb.classList.remove('pressed');
+        }
+    });
+
+    // 시작 / 재시작 / 음소거 버튼
+    startBtn.addEventListener('click', startGame);
+    restartBtn.addEventListener('click', startGame);
+
+    muteBtn.addEventListener('click', () => {
+        const isMuted = sound.toggleMute();
+        muteBtn.textContent = isMuted ? '🔇' : '🔊';
+    });
+
+    // 초기 대기 화면 데이터 세팅 및 루프 시작
+    resetGameData();
+    requestAnimationFrame(gameLoop);
+})();
+</script>
+</body>
+</html>
