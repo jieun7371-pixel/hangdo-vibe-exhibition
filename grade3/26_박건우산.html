@@ -1,0 +1,1634 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>가야벽산 3D 등굣길 대작전!</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Jua&family=Noto+Sans+KR:wght@400;700;900&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Noto Sans KR', sans-serif;
+            touch-action: none;
+            overflow: hidden;
+            background-color: #0f172a;
+            user-select: none;
+            -webkit-user-select: none;
+        }
+        .font-jua { font-family: 'Jua', sans-serif; }
+        #game-container {
+            position: relative;
+            width: 100%;
+            max-width: 560px;
+            height: 74vh;
+            max-height: 740px;
+            border-radius: 20px;
+            overflow: hidden;
+            box-shadow: 0 20px 50px rgba(0,0,0,0.6);
+            border: 4px solid #334155;
+            background: #7dd3fc;
+        }
+        canvas { display: block; width: 100%; height: 100%; }
+        .game-btn {
+            transition: all 0.1s ease;
+            box-shadow: 0 6px 0 #1d4ed8;
+        }
+        .game-btn:active {
+            transform: translateY(4px);
+            box-shadow: 0 2px 0 #1d4ed8;
+        }
+        .ctrl-btn {
+            transition: all 0.1s;
+            box-shadow: 0 4px 0 #475569;
+        }
+        .ctrl-btn:active {
+            transform: translateY(3px);
+            box-shadow: 0 1px 0 #475569;
+        }
+        @keyframes pulse-fast {
+            0%, 100% { transform: scale(1); }
+            50% { transform: scale(1.08); }
+        }
+        .urgent-time {
+            animation: pulse-fast 0.5s infinite;
+            color: #ef4444 !important;
+        }
+        /* 스킬 컷인 & 킬 이펙트 애니메이션 */
+        @keyframes skill-cutin-pop {
+            0% { transform: rotate(-14deg) scale(1.6); opacity: 0; }
+            15% { transform: rotate(-14deg) scale(1); opacity: 1; }
+            85% { transform: rotate(-14deg) scale(1.03); opacity: 1; }
+            100% { transform: rotate(-14deg) scale(0.9); opacity: 0; }
+        }
+        .skill-cutin-active {
+            animation: skill-cutin-pop 2s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+        }
+        @keyframes kill-banner-pop {
+            0% { transform: translate(-50%, -50%) scale(0.4); opacity: 0; }
+            18% { transform: translate(-50%, -50%) scale(1.15); opacity: 1; }
+            30% { transform: translate(-50%, -50%) scale(1); opacity: 1; }
+            85% { transform: translate(-50%, -50%) scale(1); opacity: 1; }
+            100% { transform: translate(-50%, -50%) scale(1.3); opacity: 0; }
+        }
+        .kill-banner-active {
+            animation: kill-banner-pop 1.5s ease-out forwards;
+        }
+    </style>
+</head>
+<body class="flex flex-col items-center justify-center min-h-screen p-2 sm:p-4 text-slate-800">
+
+    <!-- 상단 상태창 -->
+    <div class="w-full max-w-[560px] mb-2 flex items-center justify-between bg-slate-800 text-white px-4 py-2 rounded-2xl shadow-lg border border-slate-700">
+        <div>
+            <div class="text-xs text-slate-400 font-bold">출발: 가야벽산아파트 (3D)</div>
+            <div class="font-jua text-lg sm:text-xl text-amber-400 flex items-center gap-1">
+                <span>⏰</span>
+                <span id="clock-display">08:00:00</span>
+            </div>
+        </div>
+        <div class="text-right">
+            <div class="text-xs text-slate-400 font-bold" id="goal-label">목표: 08:10 버스 탑승</div>
+            <div class="font-jua text-lg sm:text-xl text-sky-400" id="distance-display">남은 거리: 1000m</div>
+        </div>
+    </div>
+
+    <!-- 진행도 바 -->
+    <div class="w-full max-w-[560px] bg-slate-700 h-4 rounded-full mb-2 overflow-hidden relative border border-slate-600 shadow-inner">
+        <div id="progress-bar" class="bg-gradient-to-r from-sky-400 to-emerald-400 h-full w-0 transition-all duration-100"></div>
+        <div class="absolute right-2 top-0 text-[10px] font-bold text-white leading-4" id="progress-end-label">🚌 정류장</div>
+        <div class="absolute left-2 top-0 text-[10px] font-bold text-white leading-4">🏢 아파트</div>
+    </div>
+
+    <!-- 3D 게임 캔버스 영역 -->
+    <div id="game-container">
+        <!-- Three.js 캔버스가 여기에 삽입됩니다 -->
+
+        <!-- 시작 화면 -->
+        <div id="start-screen" class="absolute inset-0 bg-slate-900/85 backdrop-blur-sm flex flex-col items-center justify-center p-5 text-center z-20">
+            <div class="text-4xl mb-2">🏃‍♂️💨🚌</div>
+            <h1 class="font-jua text-3xl sm:text-4xl text-amber-400 mb-2 drop-shadow-md">가야벽산 3D 등굣길 대작전</h1>
+            <p class="text-slate-200 text-sm mb-4 leading-relaxed">
+                <span class="text-amber-300 font-bold">오전 8시 00분 출발!</span> 8시 10분 전까지<br>
+                선명한 3D 장애물을 피해 버스정류장까지 달려가세요!
+            </p>
+            <div class="bg-slate-800/90 rounded-xl p-3.5 mb-5 text-left text-xs sm:text-sm text-slate-200 w-full max-w-xs border border-slate-700 space-y-1.5">
+                <div>📢 <b>선거유세 차량</b> (거대함! 옆 차선으로 피하세요)</div>
+                <div>🚚 <b>은숙배달 트럭</b> (대형화! 눈에 확 띄는 배달 트럭)</div>
+                <div>👵 <b>리어카 할머니</b> / 👦 <b>어린아이</b> / 🧢 <b>잼민이</b></div>
+                <div>🚧 <b>라바콘</b> (점프로 넘을 수 있어요!)</div>
+                <div>🥛 <b>바나나우유</b> (획득 시 무적 부스트!)</div>
+                <div>💊 <b>미스터리 캡슐</b> (슬로우모션 + 대각선 스킬 컷인!)</div>
+            </div>
+            <button id="start-btn" class="game-btn font-jua text-2xl bg-blue-600 hover:bg-blue-500 text-white px-10 py-3 rounded-2xl cursor-pointer">
+                출발하기! (START)
+            </button>
+            <p class="text-slate-400 text-xs mt-3">조작: 방향키(← → ↑/스페이스) 또는 하단 버튼/스와이프</p>
+        </div>
+
+        <!-- 결과 화면 -->
+        <div id="result-screen" class="hidden absolute inset-0 bg-slate-900/90 backdrop-blur-sm flex flex-col items-center justify-center p-6 text-center z-20">
+            <div id="result-emoji" class="text-6xl mb-3">🎉</div>
+            <h2 id="result-title" class="font-jua text-3xl sm:text-4xl text-white mb-2">버스 탑승 성공!</h2>
+            <p id="result-desc" class="text-slate-200 text-base mb-4">휴, 지각을 면했습니다!</p>
+            <div id="result-stats" class="bg-slate-800 rounded-xl p-4 mb-6 w-full max-w-xs text-slate-300 text-sm border border-slate-700"></div>
+            <button id="restart-btn" class="game-btn font-jua text-xl bg-blue-600 hover:bg-blue-500 text-white px-8 py-3 rounded-2xl cursor-pointer">
+                다시 도전하기
+            </button>
+        </div>
+
+        <!-- 토스트 알림 -->
+        <div id="toast-msg" class="hidden absolute top-14 left-1/2 -translate-x-1/2 bg-rose-600/95 text-white font-jua px-4 py-1.5 rounded-full text-sm shadow-lg z-10 whitespace-nowrap">
+            앗! 부딪혔다!
+        </div>
+
+        <!-- 킬 카운트 HUD -->
+        <div id="kill-hud" class="hidden absolute top-3 left-3 bg-slate-900/80 text-amber-300 font-jua px-3 py-1 rounded-full text-sm border border-amber-400/50 z-10">
+            💀 킬: <span id="kill-count-num">0</span>
+        </div>
+
+        <!-- 대각선 스킬 컷인 오버레이 (2초간 불투명 어두운 배경) -->
+        <div id="skill-cutin-overlay" class="hidden absolute inset-0 bg-black/90 flex items-center justify-center z-30 pointer-events-none overflow-hidden">
+            <div id="skill-cutin-banner" class="w-[140%] py-6 text-center shadow-[0_0_50px_rgba(255,255,255,0.6)] border-y-4 border-white">
+                <div id="skill-cutin-title" class="font-jua text-5xl sm:text-6xl text-white tracking-wider drop-shadow-[0_0_20px_rgba(255,255,255,0.95)]">
+                    쑥의 축복!
+                </div>
+                <div id="skill-cutin-sub" class="text-sm sm:text-base font-bold text-white/95 mt-1">
+                    장애물을 발로 차서 날려버린다!
+                </div>
+            </div>
+        </div>
+
+        <!-- 연속 킬 이펙트 배너 (1.5초) -->
+        <div id="kill-banner" class="hidden absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 z-40 pointer-events-none text-center whitespace-nowrap">
+            <div id="kill-banner-text" class="font-jua text-5xl sm:text-6xl text-amber-300 drop-shadow-[0_6px_0_rgba(0,0,0,0.9)]">
+                더블킬!
+            </div>
+        </div>
+    </div>
+
+    <!-- 하단 조작 버튼 -->
+    <div class="w-full max-w-[560px] mt-3 grid grid-cols-3 gap-3">
+        <button id="btn-left" class="ctrl-btn bg-slate-200 hover:bg-white text-slate-800 font-jua text-xl py-3 rounded-2xl flex items-center justify-center">
+            ⬅️ 왼쪽
+        </button>
+        <button id="btn-jump" class="ctrl-btn bg-amber-400 hover:bg-amber-300 text-slate-900 font-jua text-xl py-3 rounded-2xl flex items-center justify-center">
+            ⬆️ 점프
+        </button>
+        <button id="btn-right" class="ctrl-btn bg-slate-200 hover:bg-white text-slate-800 font-jua text-xl py-3 rounded-2xl flex items-center justify-center">
+            오른쪽 ➡️
+        </button>
+    </div>
+
+    <script>
+        // ==========================================
+        // DOM 및 게임 상수 설정
+        // ==========================================
+        const container = document.getElementById('game-container');
+        const startScreen = document.getElementById('start-screen');
+        const resultScreen = document.getElementById('result-screen');
+        const startBtn = document.getElementById('start-btn');
+        const restartBtn = document.getElementById('restart-btn');
+        const clockDisplay = document.getElementById('clock-display');
+        const distanceDisplay = document.getElementById('distance-display');
+        const goalLabel = document.getElementById('goal-label');
+        const progressEndLabel = document.getElementById('progress-end-label');
+        const progressBar = document.getElementById('progress-bar');
+        const toastMsg = document.getElementById('toast-msg');
+        const killHud = document.getElementById('kill-hud');
+        const killCountNum = document.getElementById('kill-count-num');
+        const skillCutinOverlay = document.getElementById('skill-cutin-overlay');
+        const skillCutinBanner = document.getElementById('skill-cutin-banner');
+        const skillCutinTitle = document.getElementById('skill-cutin-title');
+        const skillCutinSub = document.getElementById('skill-cutin-sub');
+        const killBanner = document.getElementById('kill-banner');
+        const killBannerText = document.getElementById('kill-banner-text');
+
+        const LANE_X = [-3.0, 0, 3.0]; // 3차선 3D X 좌표
+        const TOTAL_DISTANCE = 1000;   // 목표 거리 (m)
+        const TIME_LIMIT_GAME_SEC = 600; // 게임 내 10분 (08:00 ~ 08:10)
+        const GAME_TIME_RATE = 11.5;
+
+        let gameState = 'START';
+        let gamePhase = 'BUS'; // 'BUS' (버스정류장행) | 'SCHOOL' (리어카 타고 학교행)
+        let busStopDestroyed = false;
+        let lastTime = 0;
+        let distanceTraveled = 0;
+        let currentGoalDistance = TOTAL_DISTANCE;
+        let currentTimeLimit = TIME_LIMIT_GAME_SEC;
+        let gameTimeElapsed = 0;
+        let hitCount = 0;
+        let baseSpeed = 22;
+        let currentSpeed = baseSpeed;
+
+        let laneIndex = 1;
+        let playerX = 0;
+        let playerY = 0;
+        let jumpVel = 0;
+        let isJumping = false;
+        let invincibleTimer = 0;
+        let boostTimer = 0;
+        let runAnim = 0;
+
+        // 쑥 캡슐 능력 상태
+        let blessingTimer = 0;   // 쑥의 축복 (부딪히면 날려버림)
+        let slipperyTimer = 0;   // 쑥의 분'뇨' (조작 미끄러움)
+        let drivingTimer = 0;    // 쑥의 드라이빙 (할머니 2명이 5초간 밀어줌)
+        let crashTimer = 0;      // 쑥의 교통사고 (잼민이/어린아이 깔아뭉갬)
+        let jetDelayTimer = 0;   // 쑥의 분노: 스킬 이름 사라진 뒤 1초 후 전투기 출격
+        let flyingObstacles = []; // 발로 차여 날아가는 장애물
+        let jetAnim = null;       // 쑥의 분노 전투기 연출
+        let rainDrops = [];       // 하늘에서 내리는 노란 빗방울
+        let effects3D = [];       // 3D 폭발/충격파 이펙트
+        let slowMoTimer = 0;      // 캡슐 슬로우모션 타이머
+        let killCount = 0;        // 할머니/아이/잼민이 누적 킬
+        let cutinTimeout = null;
+        let killBannerTimeout = null;
+        let finalCapsuleSpawned = false; // 마지막 50m 확정 캡슐 스폰 여부
+
+        let obstacles = [];
+        let items = [];
+        let roadLines = [];
+        let sideProps = [];
+        let spawnTimer = 0.6;
+        let itemTimer = 5.0;
+
+        // ==========================================
+        // 캔버스 텍스트 텍스처 생성기 (트럭/선거차 간판용)
+        // ==========================================
+        function createTextTexture(text, bgColor, textColor, subText = '') {
+            const c = document.createElement('canvas');
+            c.width = 512;
+            c.height = 256;
+            const ctx = c.getContext('2d');
+            ctx.fillStyle = bgColor;
+            ctx.fillRect(0, 0, c.width, c.height);
+
+            // 테두리 강조
+            ctx.strokeStyle = '#ffffff';
+            ctx.lineWidth = 14;
+            ctx.strokeRect(10, 10, c.width - 20, c.height - 20);
+
+            ctx.fillStyle = textColor;
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            if (subText) {
+                ctx.font = 'bold 42px "Noto Sans KR", sans-serif';
+                ctx.fillText(subText, c.width / 2, 78);
+                ctx.font = '900 78px "Jua", "Noto Sans KR", sans-serif';
+                ctx.fillText(text, c.width / 2, 168);
+            } else {
+                ctx.font = '900 92px "Jua", "Noto Sans KR", sans-serif';
+                ctx.fillText(text, c.width / 2, c.height / 2);
+            }
+            const tex = new THREE.CanvasTexture(c);
+            tex.needsUpdate = true;
+            return tex;
+        }
+
+        // ==========================================
+        // Three.js 3D 씬 초기화
+        // ==========================================
+        const scene = new THREE.Scene();
+        scene.background = new THREE.Color(0x87ceeb);
+        scene.fog = new THREE.Fog(0x87ceeb, 55, 130);
+
+        const camera = new THREE.PerspectiveCamera(60, container.clientWidth / container.clientHeight, 0.1, 200);
+        // 캐릭터 후방 조금 위에서 바라보는 3인칭 시점
+        camera.position.set(0, 5.2, 9.2);
+        camera.lookAt(0, 1.4, -10);
+
+        const renderer = new THREE.WebGLRenderer({ antialias: true });
+        renderer.setSize(container.clientWidth, container.clientHeight);
+        renderer.shadowMap.enabled = true;
+        renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+        container.insertBefore(renderer.domElement, container.firstChild);
+
+        // 조명 설정 (선명하고 또렷한 낮 시간대)
+        const ambientLight = new THREE.AmbientLight(0xffffff, 0.65);
+        scene.add(ambientLight);
+
+        const dirLight = new THREE.DirectionalLight(0xffffff, 0.9);
+        dirLight.position.set(12, 24, 14);
+        dirLight.castShadow = true;
+        dirLight.shadow.mapSize.width = 1024;
+        dirLight.shadow.mapSize.height = 1024;
+        dirLight.shadow.camera.near = 2;
+        dirLight.shadow.camera.far = 80;
+        const d = 20;
+        dirLight.shadow.camera.left = -d;
+        dirLight.shadow.camera.right = d;
+        dirLight.shadow.camera.top = d;
+        dirLight.shadow.camera.bottom = -d;
+        scene.add(dirLight);
+
+        // 도로 및 인도 바닥 생성
+        const roadGeo = new THREE.PlaneGeometry(11.5, 220);
+        const roadMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.9 });
+        const road = new THREE.Mesh(roadGeo, roadMat);
+        road.rotation.x = -Math.PI / 2;
+        road.position.z = -90;
+        road.receiveShadow = true;
+        scene.add(road);
+
+        // 좌우 인도 (보도블럭)
+        const sidewalkGeo = new THREE.PlaneGeometry(24, 220);
+        const sidewalkMat = new THREE.MeshStandardMaterial({ color: 0xcbd5e1, roughness: 0.85 });
+        const leftSidewalk = new THREE.Mesh(sidewalkGeo, sidewalkMat);
+        leftSidewalk.rotation.x = -Math.PI / 2;
+        leftSidewalk.position.set(-17.75, 0.02, -90);
+        leftSidewalk.receiveShadow = true;
+        scene.add(leftSidewalk);
+
+        const rightSidewalk = leftSidewalk.clone();
+        rightSidewalk.position.x = 17.75;
+        scene.add(rightSidewalk);
+
+        // 차선 흰색 점선 생성
+        const lineGeo = new THREE.PlaneGeometry(0.22, 3.2);
+        const lineMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
+        for (let z = 10; z >= -140; z -= 7) {
+            [-1.5, 1.5].forEach(x => {
+                const line = new THREE.Mesh(lineGeo, lineMat);
+                line.rotation.x = -Math.PI / 2;
+                line.position.set(x, 0.03, z);
+                scene.add(line);
+                roadLines.push(line);
+            });
+        }
+
+        // 좌우 배경 건물(아파트) 및 가로수
+        function createSideProp(z) {
+            const group = new THREE.Group();
+            [-7.2, 7.2].forEach(x => {
+                // 가로수
+                const trunk = new THREE.Mesh(
+                    new THREE.CylinderGeometry(0.2, 0.25, 1.6, 8),
+                    new THREE.MeshStandardMaterial({ color: 0x78350f })
+                );
+                trunk.position.set(x, 0.8, 0);
+                trunk.castShadow = true;
+                group.add(trunk);
+
+                const foliage = new THREE.Mesh(
+                    new THREE.DodecahedronGeometry(1.1),
+                    new THREE.MeshStandardMaterial({ color: 0x16a34a })
+                );
+                foliage.position.set(x, 2.3, 0);
+                foliage.castShadow = true;
+                group.add(foliage);
+            });
+
+            // 아파트/상가 건물
+            [-13.5, 13.5].forEach(x => {
+                const h = 8 + Math.random() * 10;
+                const colors = [0xe2e8f0, 0xfef3c7, 0xdbeafe, 0xf1f5f9];
+                const bColor = colors[Math.floor(Math.random() * colors.length)];
+                const bldg = new THREE.Mesh(
+                    new THREE.BoxGeometry(7, h, 7),
+                    new THREE.MeshStandardMaterial({ color: bColor, roughness: 0.7 })
+                );
+                bldg.position.set(x, h / 2, 0);
+                bldg.castShadow = true;
+                bldg.receiveShadow = true;
+                group.add(bldg);
+            });
+
+            group.position.z = z;
+            scene.add(group);
+            return group;
+        }
+        for (let z = 0; z >= -140; z -= 14) {
+            sideProps.push(createSideProp(z));
+        }
+
+        // 버스정류장 도착 씬 (버스)
+        const busGroup = new THREE.Group();
+        const busBody = new THREE.Mesh(
+            new THREE.BoxGeometry(3.2, 3.2, 7.5),
+            new THREE.MeshStandardMaterial({ color: 0x2563eb, roughness: 0.4 })
+        );
+        busBody.position.y = 1.9;
+        busBody.castShadow = true;
+        busGroup.add(busBody);
+
+        const busSign = new THREE.Mesh(
+            new THREE.BoxGeometry(3.25, 0.9, 2.4),
+            new THREE.MeshBasicMaterial({ map: createTextTexture('가야 정류장', '#facc15', '#0f172a', '08:10 버스') })
+        );
+        busSign.position.set(0, 3.9, 0);
+        busGroup.add(busSign);
+        busGroup.position.set(0, 0, -140);
+        busGroup.visible = false;
+        scene.add(busGroup);
+
+        // ==========================================
+        // 플레이어 캐릭터 (3D 학생 + 책가방)
+        // ==========================================
+        const playerGroup = new THREE.Group();
+
+        // 다리
+        const legMat = new THREE.MeshStandardMaterial({ color: 0x1e293b });
+        const legL = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.8, 0.32), legMat);
+        legL.position.set(-0.22, 0.4, 0);
+        legL.castShadow = true;
+        playerGroup.add(legL);
+
+        const legR = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.8, 0.32), legMat);
+        legR.position.set(0.22, 0.4, 0);
+        legR.castShadow = true;
+        playerGroup.add(legR);
+
+        // 몸통 (교복/점퍼)
+        const torsoMat = new THREE.MeshStandardMaterial({ color: 0x3b82f6 });
+        const torso = new THREE.Mesh(new THREE.BoxGeometry(0.85, 0.95, 0.5), torsoMat);
+        torso.position.set(0, 1.25, 0);
+        torso.castShadow = true;
+        playerGroup.add(torso);
+
+        // 무적/축복 오라 링
+        const auraRing = new THREE.Mesh(
+            new THREE.TorusGeometry(1.15, 0.08, 10, 28),
+            new THREE.MeshBasicMaterial({ color: 0xfacc15, transparent: true, opacity: 0.85 })
+        );
+        auraRing.position.set(0, 1.2, 0);
+        auraRing.visible = false;
+        playerGroup.add(auraRing);
+
+        // 플레이어가 타는 리어카 (강탈 시 표시)
+        const playerCart = new THREE.Group();
+        const pcBody = new THREE.Mesh(
+            new THREE.BoxGeometry(1.4, 0.55, 1.7),
+            new THREE.MeshStandardMaterial({ color: 0x92400e })
+        );
+        pcBody.position.set(0, 0.4, 0.1);
+        playerCart.add(pcBody);
+        const pcWheelGeo = new THREE.CylinderGeometry(0.35, 0.35, 0.16, 12);
+        const pcWheelMat = new THREE.MeshStandardMaterial({ color: 0x0f172a });
+        [-0.75, 0.75].forEach(x => {
+            const w = new THREE.Mesh(pcWheelGeo, pcWheelMat);
+            w.rotation.z = Math.PI / 2;
+            w.position.set(x, 0.35, 0.1);
+            playerCart.add(w);
+        });
+        playerCart.visible = false;
+        playerGroup.add(playerCart);
+
+        // 쑥의 드라이빙: 주인공 리어카를 뒤에서 밀어주는 할머니 2명
+        const pusherGroup = new THREE.Group();
+        [-0.75, 0.75].forEach(x => {
+            const gmBody = new THREE.Mesh(
+                new THREE.CylinderGeometry(0.28, 0.36, 0.95, 10),
+                new THREE.MeshStandardMaterial({ color: 0x9333ea })
+            );
+            gmBody.position.set(x, 0.75, 1.45);
+            pusherGroup.add(gmBody);
+            const gmHead = new THREE.Mesh(
+                new THREE.SphereGeometry(0.26, 10, 10),
+                new THREE.MeshStandardMaterial({ color: 0xe2e8f0 })
+            );
+            gmHead.position.set(x, 1.4, 1.45);
+            pusherGroup.add(gmHead);
+        });
+        pusherGroup.visible = false;
+        playerGroup.add(pusherGroup);
+
+        playerGroup.position.set(0, 0, 0);
+        scene.add(playerGroup);
+
+        // ==========================================
+        // 선명한 3D 장애물 모델 생성기
+        // ==========================================
+        function createObstacleMesh(type) {
+            const g = new THREE.Group();
+
+            if (type === 'election') {
+                // 📢 선거유세 차량 (선명한 빨강/파랑 현수막 + 확성기 + 기호)
+                const chassis = new THREE.Mesh(
+                    new THREE.BoxGeometry(2.3, 1.1, 4.4),
+                    new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.4 })
+                );
+                chassis.position.y = 0.85;
+                chassis.castShadow = true;
+                g.add(chassis);
+
+                const cab = new THREE.Mesh(
+                    new THREE.BoxGeometry(2.2, 1.2, 1.4),
+                    new THREE.MeshStandardMaterial({ color: 0xdc2626, roughness: 0.4 })
+                );
+                cab.position.set(0, 1.9, -1.4);
+                cab.castShadow = true;
+                g.add(cab);
+
+                // 선거유세 대형 광고판 (뒤/앞 모두 잘 보이도록)
+                const bannerTex = createTextTexture('선거유세!', '#dc2626', '#fde047', '기호 1번 달려라!');
+                const banner = new THREE.Mesh(
+                    new THREE.BoxGeometry(2.25, 1.85, 2.6),
+                    new THREE.MeshStandardMaterial({ map: bannerTex, roughness: 0.5 })
+                );
+                banner.position.set(0, 2.3, 0.6);
+                banner.castShadow = true;
+                g.add(banner);
+
+                // 상단 확성기
+                const speakerMat = new THREE.MeshStandardMaterial({ color: 0xfacc15 });
+                [-0.65, 0.65].forEach(x => {
+                    const sp = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.42, 0.6, 12), speakerMat);
+                    sp.rotation.x = Math.PI / 2;
+                    sp.position.set(x, 3.5, 0.6);
+                    g.add(sp);
+                });
+
+                // 바퀴 4개
+                const wGeo = new THREE.CylinderGeometry(0.45, 0.45, 0.3, 12);
+                const wMat = new THREE.MeshStandardMaterial({ color: 0x0f172a });
+                [[-1.1, -1.3], [1.1, -1.3], [-1.1, 1.3], [1.1, 1.3]].forEach(([x, z]) => {
+                    const w = new THREE.Mesh(wGeo, wMat);
+                    w.rotation.z = Math.PI / 2;
+                    w.position.set(x, 0.45, z);
+                    g.add(w);
+                });
+            } else if (type === 'eunsuk') {
+                // 🚚 대형 '은숙배달' 트럭 (눈에 잘 띄게 크게 제작)
+                const tex = createTextTexture('은숙배달', '#0284c7', '#ffffff', '초대형·신속·정확');
+                const cargo = new THREE.Mesh(
+                    new THREE.BoxGeometry(2.65, 3.0, 4.8),
+                    new THREE.MeshStandardMaterial({ map: tex, roughness: 0.35 })
+                );
+                cargo.position.set(0, 2.35, 0.5);
+                cargo.castShadow = true;
+                g.add(cargo);
+
+                const cab = new THREE.Mesh(
+                    new THREE.BoxGeometry(2.5, 2.0, 1.6),
+                    new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.3 })
+                );
+                cab.position.set(0, 1.7, -2.5);
+                cab.castShadow = true;
+                g.add(cab);
+
+                const wGeo = new THREE.CylinderGeometry(0.55, 0.55, 0.38, 12);
+                const wMat = new THREE.MeshStandardMaterial({ color: 0x0f172a });
+                [[-1.3, -2.0], [1.3, -2.0], [-1.3, 1.5], [1.3, 1.5]].forEach(([x, z]) => {
+                    const w = new THREE.Mesh(wGeo, wMat);
+                    w.rotation.z = Math.PI / 2;
+                    w.position.set(x, 0.55, z);
+                    g.add(w);
+                });
+            } else if (type === 'grandma') {
+                // 👵 리어카 끄는 할머니
+                const cart = new THREE.Mesh(
+                    new THREE.BoxGeometry(1.7, 0.65, 1.8),
+                    new THREE.MeshStandardMaterial({ color: 0x92400e })
+                );
+                cart.position.set(0, 0.75, 0.4);
+                cart.castShadow = true;
+                g.add(cart);
+
+                const boxLoad = new THREE.Mesh(
+                    new THREE.BoxGeometry(1.5, 0.9, 1.4),
+                    new THREE.MeshStandardMaterial({ color: 0xd97706 })
+                );
+                boxLoad.position.set(0, 1.5, 0.4);
+                boxLoad.castShadow = true;
+                g.add(boxLoad);
+
+                // 할머니 몸통 & 머리
+                const body = new THREE.Mesh(
+                    new THREE.CylinderGeometry(0.35, 0.45, 1.1, 10),
+                    new THREE.MeshStandardMaterial({ color: 0x9333ea })
+                );
+                body.position.set(0, 0.9, -0.8);
+                body.castShadow = true;
+                g.add(body);
+
+                const hHead = new THREE.Mesh(
+                    new THREE.SphereGeometry(0.3, 12, 12),
+                    new THREE.MeshStandardMaterial({ color: 0xe2e8f0 })
+                );
+                hHead.position.set(0, 1.65, -0.8);
+                g.add(hHead);
+            } else if (type === 'kid') {
+                // 👦 뛰어노는 어린아이
+                const body = new THREE.Mesh(
+                    new THREE.BoxGeometry(0.75, 0.9, 0.5),
+                    new THREE.MeshStandardMaterial({ color: 0xfacc15 })
+                );
+                body.position.y = 0.75;
+                body.castShadow = true;
+                g.add(body);
+
+                const kHead = new THREE.Mesh(
+                    new THREE.SphereGeometry(0.32, 12, 12),
+                    new THREE.MeshStandardMaterial({ color: 0xfde68a })
+                );
+                kHead.position.y = 1.45;
+                kHead.castShadow = true;
+                g.add(kHead);
+
+                const balloon = new THREE.Mesh(
+                    new THREE.SphereGeometry(0.35, 12, 12),
+                    new THREE.MeshStandardMaterial({ color: 0xef4444 })
+                );
+                balloon.position.set(0.45, 2.2, 0);
+                g.add(balloon);
+            } else if (type === 'jammin') {
+                // 🧢 잼민이 (초록 롱패딩 + 캡모자 + 스마트폰)
+                const padding = new THREE.Mesh(
+                    new THREE.BoxGeometry(0.95, 1.35, 0.72),
+                    new THREE.MeshStandardMaterial({ color: 0x22c55e, roughness: 0.6 })
+                );
+                padding.position.y = 0.9;
+                padding.castShadow = true;
+                g.add(padding);
+
+                const jHead = new THREE.Mesh(
+                    new THREE.SphereGeometry(0.34, 12, 12),
+                    new THREE.MeshStandardMaterial({ color: 0xfde68a })
+                );
+                jHead.position.y = 1.78;
+                jHead.castShadow = true;
+                g.add(jHead);
+
+                // 캡모자
+                const cap = new THREE.Mesh(
+                    new THREE.CylinderGeometry(0.36, 0.36, 0.16, 12),
+                    new THREE.MeshStandardMaterial({ color: 0x0f172a })
+                );
+                cap.position.set(0, 2.02, 0);
+                g.add(cap);
+                const brim = new THREE.Mesh(
+                    new THREE.BoxGeometry(0.55, 0.06, 0.35),
+                    new THREE.MeshStandardMaterial({ color: 0xef4444 })
+                );
+                brim.position.set(0, 1.98, 0.28);
+                g.add(brim);
+
+                // 손에 든 스마트폰 (빛남)
+                const phone = new THREE.Mesh(
+                    new THREE.BoxGeometry(0.22, 0.36, 0.05),
+                    new THREE.MeshStandardMaterial({ color: 0x38bdf8, emissive: 0x0284c7, emissiveIntensity: 0.8 })
+                );
+                phone.position.set(0.32, 1.3, 0.45);
+                g.add(phone);
+            } else if (type === 'cone') {
+                // 🚧 공사장 라바콘 (점프로 넘기 가능)
+                const base = new THREE.Mesh(
+                    new THREE.BoxGeometry(1.1, 0.18, 1.1),
+                    new THREE.MeshStandardMaterial({ color: 0x1e293b })
+                );
+                base.position.y = 0.09;
+                g.add(base);
+
+                const cone = new THREE.Mesh(
+                    new THREE.ConeGeometry(0.45, 1.2, 12),
+                    new THREE.MeshStandardMaterial({ color: 0xf97316 })
+                );
+                cone.position.y = 0.75;
+                cone.castShadow = true;
+                g.add(cone);
+            }
+            return g;
+        }
+
+        // 바나나우유 아이템 3D 모델
+        function createItemMesh() {
+            const g = new THREE.Group();
+            const bottle = new THREE.Mesh(
+                new THREE.CylinderGeometry(0.38, 0.42, 0.95, 12),
+                new THREE.MeshStandardMaterial({ color: 0xfde047, emissive: 0xca8a04, emissiveIntensity: 0.35 })
+            );
+            bottle.position.y = 1.1;
+            bottle.castShadow = true;
+            g.add(bottle);
+
+            const cap = new THREE.Mesh(
+                new THREE.CylinderGeometry(0.28, 0.28, 0.18, 12),
+                new THREE.MeshStandardMaterial({ color: 0x16a34a })
+            );
+            cap.position.y = 1.66;
+            g.add(cap);
+            return g;
+        }
+
+        // 미스터리 캡슐 3D 모델 (쑥의 축복/분노/분'뇨')
+        function createCapsuleMesh() {
+            const g = new THREE.Group();
+            const topHalf = new THREE.Mesh(
+                new THREE.SphereGeometry(0.52, 16, 12, 0, Math.PI * 2, 0, Math.PI / 2),
+                new THREE.MeshStandardMaterial({ color: 0xec4899, emissive: 0x9d174d, emissiveIntensity: 0.4 })
+            );
+            topHalf.position.y = 1.25;
+            topHalf.castShadow = true;
+            g.add(topHalf);
+
+            const bottomHalf = new THREE.Mesh(
+                new THREE.SphereGeometry(0.52, 16, 12, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2),
+                new THREE.MeshStandardMaterial({ color: 0xfacc15, emissive: 0xa16207, emissiveIntensity: 0.4 })
+            );
+            bottomHalf.position.y = 1.25;
+            bottomHalf.castShadow = true;
+            g.add(bottomHalf);
+
+            const ring = new THREE.Mesh(
+                new THREE.TorusGeometry(0.56, 0.06, 8, 24),
+                new THREE.MeshBasicMaterial({ color: 0xffffff })
+            );
+            ring.rotation.x = Math.PI / 2;
+            ring.position.y = 1.25;
+            g.add(ring);
+
+            g.rotation.z = Math.PI / 6;
+            return g;
+        }
+
+        // 3D 전투기 모델 (쑥의 분노 연출용)
+        const jetGroup = new THREE.Group();
+        const jetBody = new THREE.Mesh(
+            new THREE.ConeGeometry(0.7, 3.8, 8),
+            new THREE.MeshStandardMaterial({ color: 0x475569, metalness: 0.6, roughness: 0.3 })
+        );
+        jetBody.rotation.x = -Math.PI / 2;
+        jetGroup.add(jetBody);
+        const jetWings = new THREE.Mesh(
+            new THREE.BoxGeometry(5.2, 0.15, 1.4),
+            new THREE.MeshStandardMaterial({ color: 0xef4444, metalness: 0.4 })
+        );
+        jetWings.position.set(0, 0, 0.4);
+        jetGroup.add(jetWings);
+        const jetTail = new THREE.Mesh(
+            new THREE.BoxGeometry(1.8, 0.12, 0.8),
+            new THREE.MeshStandardMaterial({ color: 0x334155 })
+        );
+        jetTail.position.set(0, 0.5, 1.6);
+        jetGroup.add(jetTail);
+        jetGroup.visible = false;
+        scene.add(jetGroup);
+
+        // 하늘에서 내리는 노란 빗방울 (쑥의 분'뇨' 연출용)
+        const dropGeo = new THREE.CylinderGeometry(0.04, 0.06, 1.1, 6);
+        const dropMat = new THREE.MeshBasicMaterial({ color: 0xeab308, transparent: true, opacity: 0.85 });
+        for (let i = 0; i < 60; i++) {
+            const drop = new THREE.Mesh(dropGeo, dropMat);
+            drop.position.set((Math.random() - 0.5) * 14, Math.random() * 14 + 2, -Math.random() * 45 + 5);
+            drop.visible = false;
+            scene.add(drop);
+            rainDrops.push(drop);
+        }
+
+        // 효과음 (Web Audio API)
+        let audioCtx = null;
+        let bgmInterval = null;
+        let bgmStep = 0;
+
+        function ensureAudio() {
+            if (!audioCtx) {
+                const AudioContext = window.AudioContext || window.webkitAudioContext;
+                if (AudioContext) audioCtx = new AudioContext();
+            }
+            if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume();
+            return audioCtx;
+        }
+
+        // 기본 등굣길 배경음 (신나는 8비트 멜로디)
+        function startBGM() {
+            stopBGM();
+            const melody = [392, 440, 523.25, 587.33, 523.25, 440, 392, 329.63];
+            bgmStep = 0;
+            bgmInterval = setInterval(() => {
+                if (gameState !== 'PLAYING') return;
+                try {
+                    const ctx = ensureAudio();
+                    if (!ctx) return;
+                    const osc = ctx.createOscillator();
+                    const gain = ctx.createGain();
+                    osc.type = 'square';
+                    osc.frequency.setValueAtTime(melody[bgmStep % melody.length], ctx.currentTime);
+                    gain.gain.setValueAtTime(0.025, ctx.currentTime);
+                    gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.16);
+                    osc.connect(gain);
+                    gain.connect(ctx.destination);
+                    osc.start(ctx.currentTime);
+                    osc.stop(ctx.currentTime + 0.17);
+                    bgmStep++;
+                } catch (e) {}
+            }, 220);
+        }
+
+        function stopBGM() {
+            if (bgmInterval) {
+                clearInterval(bgmInterval);
+                bgmInterval = null;
+            }
+        }
+
+        function playSound(type) {
+            try {
+                const ctx = ensureAudio();
+                if (!ctx) return;
+                const osc = ctx.createOscillator();
+                const gain = ctx.createGain();
+                osc.connect(gain);
+                gain.connect(ctx.destination);
+                const now = ctx.currentTime;
+                if (type === 'move') {
+                    osc.frequency.setValueAtTime(320, now);
+                    osc.frequency.exponentialRampToValueAtTime(480, now + 0.06);
+                    gain.gain.setValueAtTime(0.08, now);
+                    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.07);
+                    osc.start(now); osc.stop(now + 0.07);
+                } else if (type === 'jump') {
+                    osc.frequency.setValueAtTime(260, now);
+                    osc.frequency.exponentialRampToValueAtTime(560, now + 0.14);
+                    gain.gain.setValueAtTime(0.1, now);
+                    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.15);
+                    osc.start(now); osc.stop(now + 0.15);
+                } else if (type === 'item') {
+                    osc.type = 'triangle';
+                    osc.frequency.setValueAtTime(520, now);
+                    osc.frequency.exponentialRampToValueAtTime(980, now + 0.18);
+                    gain.gain.setValueAtTime(0.12, now);
+                    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.2);
+                    osc.start(now); osc.stop(now + 0.2);
+                } else if (type === 'hit') {
+                    osc.type = 'sawtooth';
+                    osc.frequency.setValueAtTime(160, now);
+                    osc.frequency.exponentialRampToValueAtTime(55, now + 0.22);
+                    gain.gain.setValueAtTime(0.12, now);
+                    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.24);
+                    osc.start(now); osc.stop(now + 0.24);
+                } else if (type === 'blessing') {
+                    // 쑥의 축복: 상승하는 팡파르 효과음
+                    osc.type = 'triangle';
+                    osc.frequency.setValueAtTime(523.25, now);
+                    osc.frequency.setValueAtTime(659.25, now + 0.08);
+                    osc.frequency.setValueAtTime(783.99, now + 0.16);
+                    osc.frequency.setValueAtTime(1046.5, now + 0.24);
+                    gain.gain.setValueAtTime(0.14, now);
+                    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.45);
+                    osc.start(now); osc.stop(now + 0.46);
+                } else if (type === 'rage') {
+                    // 쑥의 분노: 전투기 굉음 + 묵직한 폭발음
+                    osc.type = 'sawtooth';
+                    osc.frequency.setValueAtTime(140, now);
+                    osc.frequency.exponentialRampToValueAtTime(38, now + 0.55);
+                    gain.gain.setValueAtTime(0.18, now);
+                    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.6);
+                    osc.start(now); osc.stop(now + 0.62);
+                } else if (type === 'pee') {
+                    // 쑥의 분'뇨': 주르륵 내려가는 미끄러운 효과음
+                    osc.type = 'sine';
+                    osc.frequency.setValueAtTime(680, now);
+                    osc.frequency.linearRampToValueAtTime(320, now + 0.22);
+                    osc.frequency.linearRampToValueAtTime(480, now + 0.34);
+                    osc.frequency.linearRampToValueAtTime(210, now + 0.55);
+                    gain.gain.setValueAtTime(0.12, now);
+                    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.58);
+                    osc.start(now); osc.stop(now + 0.6);
+                }
+            } catch (e) {}
+        }
+
+        let toastTimeout = null;
+        function showToast(msg, colorClass = 'bg-rose-600/95') {
+            toastMsg.textContent = msg;
+            toastMsg.className = `absolute top-14 left-1/2 -translate-x-1/2 ${colorClass} text-white font-jua px-4 py-1.5 rounded-full text-sm shadow-lg z-10 whitespace-nowrap`;
+            toastMsg.classList.remove('hidden');
+            clearTimeout(toastTimeout);
+            toastTimeout = setTimeout(() => {
+                toastMsg.classList.add('hidden');
+            }, 1600);
+        }
+
+        // 대각선 스킬 컷인 연출 (불투명 어두운 배경 + 슬로우모션)
+        function triggerSkillCutin(title, sub, gradientClass, durationMs = 2000) {
+            slowMoTimer = durationMs / 1000;
+            skillCutinTitle.textContent = title;
+            skillCutinSub.textContent = sub;
+            skillCutinBanner.className = `w-[140%] py-6 text-center shadow-[0_0_50px_rgba(255,255,255,0.6)] border-y-4 border-white ${gradientClass}`;
+            skillCutinOverlay.classList.remove('hidden');
+            skillCutinBanner.classList.remove('skill-cutin-active');
+            void skillCutinBanner.offsetWidth; // 리플로우로 애니메이션 재시작
+            skillCutinBanner.style.animationDuration = `${durationMs / 1000}s`;
+            skillCutinBanner.classList.add('skill-cutin-active');
+            clearTimeout(cutinTimeout);
+            cutinTimeout = setTimeout(() => {
+                skillCutinOverlay.classList.add('hidden');
+                skillCutinBanner.classList.remove('skill-cutin-active');
+            }, durationMs);
+        }
+
+        // 버스정류장 파괴 처리 (3초간 슬로우모션 + 어두운 화면 + 큰 글자 + 9시까지 학교로 뛰어가기 & 리어카 할머니 확정 등장!)
+        function destroyBusStop() {
+            if (busStopDestroyed || gamePhase !== 'BUS') return;
+            busStopDestroyed = true;
+            currentTimeLimit = 3600; // 오전 9시 00분까지 학교 도착!
+            goalLabel.textContent = '목표: 09:00 학교 도착 (뛰어!)';
+            progressEndLabel.textContent = '🏫 학교';
+            playSound('rage');
+            spawnExplosion(busGroup.position.x, 2.0, busGroup.position.z);
+            busGroup.visible = false;
+
+            // 할머니 리어카가 바로 앞에 확정적으로 등장하도록 생성!
+            const grandmaMesh = createObstacleMesh('grandma');
+            grandmaMesh.position.set(LANE_X[laneIndex], 0, -52);
+            scene.add(grandmaMesh);
+            obstacles.push({
+                type: 'grandma',
+                lane: laneIndex,
+                mesh: grandmaMesh,
+                speedFactor: 0.7,
+                halfZ: 1.6,
+                moveTimer: 0
+            });
+
+            triggerSkillCutin(
+                '어이쿠! 버스정류장을 부서버렸네요',
+                '9시까지 뛰어가자! 앞의 할머니 리어카에 부딪히면 강탈!',
+                'bg-gradient-to-r from-red-800 via-amber-600 to-red-800',
+                3000
+            );
+        }
+
+        // 3D 폭발 이펙트 (전투기 폭격용)
+        function spawnExplosion(x, y, z) {
+            const sphere = new THREE.Mesh(
+                new THREE.SphereGeometry(1.1, 14, 14),
+                new THREE.MeshBasicMaterial({ color: 0xf97316, transparent: true, opacity: 0.95 })
+            );
+            sphere.position.set(x, y, z);
+            scene.add(sphere);
+            effects3D.push({ type: 'explosion', mesh: sphere, life: 0.55, maxLife: 0.55 });
+
+            // 불꽃 파편
+            for (let i = 0; i < 6; i++) {
+                const spark = new THREE.Mesh(
+                    new THREE.BoxGeometry(0.4, 0.4, 0.4),
+                    new THREE.MeshBasicMaterial({ color: i % 2 === 0 ? 0xfacc15 : 0xef4444 })
+                );
+                spark.position.set(x, y, z);
+                scene.add(spark);
+                effects3D.push({
+                    type: 'spark',
+                    mesh: spark,
+                    vx: (Math.random() - 0.5) * 18,
+                    vy: 8 + Math.random() * 12,
+                    vz: (Math.random() - 0.5) * 18,
+                    life: 0.6,
+                    maxLife: 0.6
+                });
+            }
+        }
+
+        // 3D 발차기 충격파 이펙트 (쑥의 축복용)
+        function spawnKickEffect(x, y, z) {
+            const ring = new THREE.Mesh(
+                new THREE.TorusGeometry(0.8, 0.18, 10, 24),
+                new THREE.MeshBasicMaterial({ color: 0x34d399, transparent: true, opacity: 0.95 })
+            );
+            ring.position.set(x, y + 1.0, z);
+            scene.add(ring);
+            effects3D.push({ type: 'kickRing', mesh: ring, life: 0.4, maxLife: 0.4 });
+        }
+
+        // 킬 카운트 적립 (할머니, 어린아이, 잼민이 대상)
+        function registerKill(obstacleType) {
+            if (obstacleType !== 'grandma' && obstacleType !== 'kid' && obstacleType !== 'jammin') return;
+            killCount++;
+            killHud.classList.remove('hidden');
+            killCountNum.textContent = killCount;
+
+            let label = '';
+            let colorClass = 'text-amber-300';
+            if (killCount === 2) { label = '🔥 더블킬!'; colorClass = 'text-orange-400'; }
+            else if (killCount === 4) { label = '⚡ 쿼드라킬!'; colorClass = 'text-sky-400'; }
+            else if (killCount === 5) { label = '👑 펜타킬!'; colorClass = 'text-rose-400'; }
+
+            if (label) {
+                playSound('item');
+                killBannerText.textContent = label;
+                killBannerText.className = `font-jua text-5xl sm:text-6xl ${colorClass} drop-shadow-[0_6px_0_rgba(0,0,0,0.9)]`;
+                killBanner.classList.remove('hidden', 'kill-banner-active');
+                void killBanner.offsetWidth; // 리플로우로 애니메이션 재시작
+                killBanner.classList.add('kill-banner-active');
+                clearTimeout(killBannerTimeout);
+                killBannerTimeout = setTimeout(() => {
+                    killBanner.classList.add('hidden');
+                    killBanner.classList.remove('kill-banner-active');
+                }, 1500);
+            }
+        }
+
+        function formatClock(sec) {
+            const total = Math.min(Math.floor(sec), currentTimeLimit);
+            const mins = String(Math.floor(total / 60)).padStart(2, '0');
+            const secs = String(total % 60).padStart(2, '0');
+            return `08:${mins}:${secs}`;
+        }
+
+        // 장애물 스폰
+        function spawnObstacle() {
+            const types = ['election', 'eunsuk', 'grandma', 'kid', 'jammin', 'cone'];
+            const type = types[Math.floor(Math.random() * types.length)];
+            const lane = Math.floor(Math.random() * 3);
+
+            // 너무 가까이 겹치지 않도록 체크
+            if (obstacles.some(o => o.lane === lane && o.mesh.position.z < -85)) return;
+
+            const mesh = createObstacleMesh(type);
+            mesh.position.set(LANE_X[lane], 0, -108);
+            scene.add(mesh);
+
+            let speedFactor = 1.0;
+            let halfZ = 1.0;
+            if (type === 'election') { speedFactor = 0.92; halfZ = 2.4; }
+            if (type === 'eunsuk') { speedFactor = 1.05; halfZ = 2.9; }
+            if (type === 'grandma') { speedFactor = 0.85; halfZ = 1.3; }
+            if (type === 'kid') { speedFactor = 0.95; halfZ = 0.7; }
+            if (type === 'jammin') { speedFactor = 1.02; halfZ = 0.75; }
+            if (type === 'cone') { speedFactor = 1.0; halfZ = 0.6; }
+
+            obstacles.push({
+                type,
+                lane,
+                mesh,
+                speedFactor,
+                halfZ,
+                moveTimer: Math.random() * 6
+            });
+        }
+
+        function spawnItem() {
+            const lane = Math.floor(Math.random() * 3);
+            const isCapsule = Math.random() < 0.8; // 80% 확률로 미스터리 캡슐 등장 (빈도 대폭 상향)
+            const mesh = isCapsule ? createCapsuleMesh() : createItemMesh();
+            mesh.position.set(LANE_X[lane], 0, -108);
+            scene.add(mesh);
+            items.push({ lane, mesh, itemType: isCapsule ? 'capsule' : 'milk' });
+        }
+
+        // 게임 시작/재시작
+        function initGame() {
+            obstacles.forEach(o => scene.remove(o.mesh));
+            items.forEach(it => scene.remove(it.mesh));
+            flyingObstacles.forEach(fo => scene.remove(fo.mesh));
+            effects3D.forEach(ef => scene.remove(ef.mesh));
+            obstacles = [];
+            items = [];
+            flyingObstacles = [];
+            effects3D = [];
+
+            distanceTraveled = 0;
+            gameTimeElapsed = 0;
+            gamePhase = 'BUS';
+            busStopDestroyed = false;
+            currentGoalDistance = TOTAL_DISTANCE;
+            currentTimeLimit = TIME_LIMIT_GAME_SEC;
+            goalLabel.textContent = '목표: 08:10 버스 탑승';
+            progressEndLabel.textContent = '🚌 정류장';
+            hitCount = 0;
+            currentSpeed = baseSpeed;
+            laneIndex = 1;
+            playerX = LANE_X[1];
+            playerY = 0;
+            jumpVel = 0;
+            isJumping = false;
+            invincibleTimer = 0;
+            boostTimer = 0;
+            blessingTimer = 0;
+            slipperyTimer = 0;
+            drivingTimer = 0;
+            crashTimer = 0;
+            jetDelayTimer = 0;
+            slowMoTimer = 0;
+            finalCapsuleSpawned = false;
+            playerCart.visible = false;
+            pusherGroup.visible = false;
+            killCount = 0;
+            killCountNum.textContent = '0';
+            killHud.classList.add('hidden');
+            skillCutinOverlay.classList.add('hidden');
+            killBanner.classList.add('hidden');
+            jetAnim = null;
+            jetGroup.visible = false;
+            rainDrops.forEach(d => d.visible = false);
+            spawnTimer = 0.5;
+            itemTimer = 2.0;
+            startScreen.classList.add('hidden');
+            resultScreen.classList.add('hidden');
+            gameState = 'PLAYING';
+            lastTime = performance.now();
+            startBGM();
+        }
+
+        function endGame(isWin) {
+            gameState = isWin ? 'WIN' : 'LOSE';
+            stopBGM();
+            const rEmoji = document.getElementById('result-emoji');
+            const rTitle = document.getElementById('result-title');
+            const rDesc = document.getElementById('result-desc');
+            const rStats = document.getElementById('result-stats');
+            const finalClock = formatClock(gameTimeElapsed);
+
+            if (isWin) {
+                playSound('item');
+                rEmoji.textContent = gamePhase === 'SCHOOL' ? '🏫🛒' : (busStopDestroyed ? '🏫🏃‍♂️' : '🎉🚌');
+                rTitle.textContent = gamePhase === 'SCHOOL' || busStopDestroyed ? '학교 등교 성공!' : '버스 탑승 성공!';
+                rTitle.className = 'font-jua text-3xl sm:text-4xl text-emerald-400 mb-2';
+                rDesc.textContent = gamePhase === 'SCHOOL'
+                    ? '할머니 리어카로 8시 30분 전에 학교 도착!'
+                    : (busStopDestroyed ? '9시 전에 뛰어서 학교 도착 성공!' : '와우! 지각하지 않고 무사히 등교합니다!');
+                rStats.innerHTML = `
+                    <div class="flex justify-between mb-1"><span>도착 시간:</span><span class="text-amber-300 font-bold">${finalClock}</span></div>
+                    <div class="flex justify-between mb-1"><span>장애물 충돌:</span><span class="text-white font-bold">${hitCount}회</span></div>
+                    <div class="flex justify-between"><span>남은 시간:</span><span class="text-emerald-300 font-bold">${Math.max(0, Math.floor(currentTimeLimit - gameTimeElapsed))}초</span></div>
+                `;
+            } else {
+                playSound('hit');
+                rEmoji.textContent = '😭💨';
+                rTitle.textContent = gamePhase === 'SCHOOL' || busStopDestroyed ? '학교 지각!' : '아쉽게 버스 놓침!';
+                rTitle.className = 'font-jua text-3xl sm:text-4xl text-rose-400 mb-2';
+                rDesc.textContent = gamePhase === 'SCHOOL'
+                    ? '8시 30분 등교 시간을 넘겨버렸어요...'
+                    : (busStopDestroyed ? '9시 등교 시간을 넘겨버렸어요...' : '8시 10분 버스가 눈앞에서 출발해버렸어요...');
+                rStats.innerHTML = `
+                    <div class="flex justify-between mb-1"><span>도달 거리:</span><span class="text-sky-300 font-bold">${Math.floor(distanceTraveled)}m / ${currentGoalDistance}m</span></div>
+                    <div class="flex justify-between"><span>장애물 충돌:</span><span class="text-rose-300 font-bold">${hitCount}회</span></div>
+                `;
+            }
+            resultScreen.classList.remove('hidden');
+        }
+
+        // 메인 업데이트 & 렌더링 루프
+        function animate(timestamp) {
+            requestAnimationFrame(animate);
+            const rawDt = Math.min((timestamp - lastTime) / 1000 || 0.016, 0.05);
+            lastTime = timestamp;
+
+            // 캡슐 발동 시 2초간 슬로우모션 적용
+            let dt = rawDt;
+            if (slowMoTimer > 0) {
+                slowMoTimer -= rawDt;
+                dt = rawDt * 0.25;
+            }
+
+            if (gameState === 'PLAYING') {
+                // 시계 업데이트
+                gameTimeElapsed += dt * GAME_TIME_RATE;
+                clockDisplay.textContent = formatClock(gameTimeElapsed);
+                if (gameTimeElapsed >= currentTimeLimit - 120) clockDisplay.classList.add('urgent-time');
+                if (gameTimeElapsed >= currentTimeLimit) {
+                    endGame(false);
+                    renderer.render(scene, camera);
+                    return;
+                }
+
+                // 속도 및 부스트 관리
+                let targetSpeed = baseSpeed;
+                if (drivingTimer > 0) {
+                    drivingTimer -= dt;
+                    targetSpeed = baseSpeed * 1.95; // 쑥의 드라이빙: 할머니 2명이 초고속으로 밀어줌!
+                    pusherGroup.visible = true;
+                } else {
+                    pusherGroup.visible = false;
+                }
+                if (crashTimer > 0) crashTimer -= dt;
+                if (boostTimer > 0) {
+                    boostTimer -= dt;
+                    targetSpeed = Math.max(targetSpeed, baseSpeed * 1.65);
+                    auraRing.visible = true;
+                    auraRing.rotation.z += dt * 8;
+                } else if (blessingTimer <= 0) {
+                    auraRing.visible = false;
+                    if (invincibleTimer > 1.0) targetSpeed = baseSpeed * 0.5;
+                }
+                currentSpeed += (targetSpeed - currentSpeed) * 6 * dt;
+
+                // 거리 및 진행바
+                distanceTraveled += currentSpeed * dt;
+                const moveZ = currentSpeed * dt;
+                const remaining = Math.max(0, Math.ceil(currentGoalDistance - distanceTraveled));
+                distanceDisplay.textContent = gamePhase === 'SCHOOL' ? `학교까지: ${remaining}m` : `남은 거리: ${remaining}m`;
+                progressBar.style.width = `${Math.min(100, (distanceTraveled / currentGoalDistance) * 100)}%`;
+
+                // 도착 버스 연출 (파괴되지 않았을 때만)
+                if (gamePhase === 'BUS' && !busStopDestroyed && remaining < 90) {
+                    busGroup.visible = true;
+                    busGroup.position.z = -remaining * 1.05;
+                    // 쑥의 축복이 있는 상태로 버스정류장에 가까이 가면 정류장도 날려버림!
+                    if (blessingTimer > 0 && Math.abs(busGroup.position.z) < 12) {
+                        spawnKickEffect(busGroup.position.x, playerY, busGroup.position.z);
+                        destroyBusStop();
+                    }
+                }
+                // 마지막 50m 지점에 확정 캡슐 1개 생성 (쑥의 축복 or 쑥의 분노 전용)
+                if (gamePhase === 'BUS' && !busStopDestroyed && !finalCapsuleSpawned && remaining <= 50) {
+                    finalCapsuleSpawned = true;
+                    const mesh = createCapsuleMesh();
+                    mesh.position.set(LANE_X[laneIndex], 0, -remaining * 0.85);
+                    scene.add(mesh);
+                    items.push({ lane: laneIndex, mesh, itemType: 'capsule', isFinal: true });
+                }
+                if (distanceTraveled >= currentGoalDistance) {
+                    if (gamePhase === 'BUS' && busStopDestroyed) {
+                        // 버스정류장을 부쉈다면 강제로 할머니 찾으러 계속 진행
+                        currentGoalDistance += 200;
+                    } else {
+                        endGame(true);
+                        renderer.render(scene, camera);
+                        return;
+                    }
+                }
+
+                // 도로 차선 및 배경 이동
+                roadLines.forEach(line => {
+                    line.position.z += moveZ;
+                    if (line.position.z > 14) line.position.z -= 154;
+                });
+                sideProps.forEach(prop => {
+                    prop.position.z += moveZ;
+                    if (prop.position.z > 14) prop.position.z -= 154;
+                });
+
+                // 장애물 및 아이템 스폰 타이머
+                spawnTimer -= dt;
+                if (spawnTimer <= 0) {
+                    spawnObstacle();
+                    spawnTimer = 0.75 + Math.random() * 0.65;
+                }
+                itemTimer -= dt;
+                if (itemTimer <= 0) {
+                    spawnItem();
+                    itemTimer = 2.6 + Math.random() * 2.0;
+                }
+
+                // 플레이어 좌우 이동 (쑥의 분'뇨' 시 미끄러짐 적용)
+                const targetX = LANE_X[laneIndex];
+                const steerSpeed = slipperyTimer > 0 ? 3.5 : 14;
+                playerX += (targetX - playerX) * Math.min(1, steerSpeed * dt);
+
+                // 점프 물리
+                if (isJumping) {
+                    playerY += jumpVel * dt;
+                    jumpVel -= 34 * dt;
+                    if (playerY <= 0) {
+                        playerY = 0;
+                        jumpVel = 0;
+                        isJumping = false;
+                    }
+                }
+
+                // 타이머 감소
+                if (invincibleTimer > 0) invincibleTimer -= dt;
+                if (blessingTimer > 0) {
+                    blessingTimer -= dt;
+                    auraRing.visible = true;
+                }
+                if (slipperyTimer > 0) {
+                    slipperyTimer -= dt;
+                    rainDrops.forEach(drop => {
+                        drop.visible = true;
+                        drop.position.y -= 18 * dt;
+                        if (drop.position.y < 0) drop.position.y = 14 + Math.random() * 4;
+                    });
+                } else {
+                    rainDrops.forEach(drop => { drop.visible = false; });
+                }
+
+                playerGroup.position.set(playerX, playerY, 0);
+
+                // 달리기 애니메이션 (다리 흔들기)
+                runAnim += dt * (boostTimer > 0 ? 18 : 13);
+                legL.rotation.x = isJumping ? 0.5 : Math.sin(runAnim) * 0.7;
+                legR.rotation.x = isJumping ? -0.5 : -Math.sin(runAnim) * 0.7;
+                // 쑥의 분노 지연 출격: 스킬 컷인 사라지고 1초 후 전투기 출격 및 폭격!
+                if (jetDelayTimer > 0) {
+                    jetDelayTimer -= rawDt;
+                    if (jetDelayTimer <= 0) {
+                        playSound('rage');
+                        jetAnim = { t: 0 };
+                        // 앞에 버스정류장이 보이면 같이 폭파!
+                        if (gamePhase === 'BUS' && !busStopDestroyed && busGroup.visible) {
+                            destroyBusStop();
+                        }
+                        const ahead = obstacles
+                            .filter(o => o.mesh.position.z < 2)
+                            .sort((a, b) => b.mesh.position.z - a.mesh.position.z)
+                            .slice(0, 3);
+                        ahead.forEach(target => {
+                            const idx = obstacles.indexOf(target);
+                            if (idx !== -1) {
+                                spawnExplosion(target.mesh.position.x, target.mesh.position.y + 1.2, target.mesh.position.z);
+                                registerKill(target.type);
+                                flyingObstacles.push({
+                                    mesh: target.mesh,
+                                    vx: (Math.random() - 0.5) * 20,
+                                    vy: 18,
+                                    vz: -15,
+                                    rx: 10,
+                                    rz: 10,
+                                    life: 1.0
+                                });
+                                obstacles.splice(idx, 1);
+                            }
+                        });
+                    }
+                }
+
+                // 쑥의 분노 전투기 연출
+                if (jetAnim) {
+                    jetAnim.t += dt;
+                    jetGroup.visible = true;
+                    jetGroup.position.set(0, 8.5, -95 + jetAnim.t * 150);
+                    if (jetAnim.t > 0.78) {
+                        jetGroup.visible = false;
+                        jetAnim = null;
+                    }
+                }
+
+                // 발로 차서 날아가는 장애물 물리 업데이트
+                for (let i = flyingObstacles.length - 1; i >= 0; i--) {
+                    const fo = flyingObstacles[i];
+                    fo.mesh.position.x += fo.vx * dt;
+                    fo.mesh.position.y += fo.vy * dt;
+                    fo.mesh.position.z += fo.vz * dt;
+                    fo.mesh.rotation.x += fo.rx * dt;
+                    fo.mesh.rotation.z += fo.rz * dt;
+                    fo.vy -= 28 * dt;
+                    fo.life -= dt;
+                    if (fo.life <= 0) {
+                        scene.remove(fo.mesh);
+                        flyingObstacles.splice(i, 1);
+                    }
+                }
+
+                // 3D 폭발/발차기 충격파 이펙트 업데이트
+                for (let i = effects3D.length - 1; i >= 0; i--) {
+                    const ef = effects3D[i];
+                    ef.life -= dt;
+                    const ratio = Math.max(0, ef.life / ef.maxLife);
+                    if (ef.type === 'explosion') {
+                        const s = 1 + (1 - ratio) * 3.8;
+                        ef.mesh.scale.set(s, s, s);
+                        ef.mesh.material.opacity = ratio;
+                    } else if (ef.type === 'kickRing') {
+                        const s = 1 + (1 - ratio) * 3.2;
+                        ef.mesh.scale.set(s, s, s);
+                        ef.mesh.material.opacity = ratio;
+                    } else if (ef.type === 'spark') {
+                        ef.mesh.position.x += ef.vx * dt;
+                        ef.mesh.position.y += ef.vy * dt;
+                        ef.mesh.position.z += ef.vz * dt;
+                        ef.vy -= 28 * dt;
+                    }
+                    if (ef.life <= 0) {
+                        scene.remove(ef.mesh);
+                        effects3D.splice(i, 1);
+                    }
+                }
+
+                // 장애물 이동 및 충돌 판정
+                for (let i = obstacles.length - 1; i >= 0; i--) {
+                    const o = obstacles[i];
+                    o.mesh.position.z += moveZ * o.speedFactor;
+
+                    if (o.type === 'kid') {
+                        o.moveTimer += dt * 3.5;
+                        o.mesh.position.x = LANE_X[o.lane] + Math.sin(o.moveTimer) * 0.55;
+                    } else if (o.type === 'jammin') {
+                        o.moveTimer += dt * 4.5;
+                        o.mesh.position.x = LANE_X[o.lane] + Math.sin(o.moveTimer) * 0.95;
+                    }
+
+                    const dx = Math.abs(playerX - o.mesh.position.x);
+                    const dz = Math.abs(o.mesh.position.z);
+                    const jumpedOver = playerY > 1.15 && (o.type === 'cone' || o.type === 'kid' || o.type === 'grandma' || o.type === 'jammin');
+
+                    if (dx < 1.35 && dz < o.halfZ + 0.5 && !jumpedOver) {
+                        // 버스정류장 파괴 후 할머니와 부딪히면 리어카 강탈!
+                        if (gamePhase === 'BUS' && busStopDestroyed && o.type === 'grandma') {
+                            gamePhase = 'SCHOOL';
+                            currentTimeLimit = 1800; // 오전 8시 30분까지 학교 도착 목표!
+                            goalLabel.textContent = '목표: 08:30 학교 도착 (리어카!)';
+                            progressEndLabel.textContent = '🏫 학교';
+                            distanceTraveled = 0;
+                            currentGoalDistance = 1200;
+                            playerCart.visible = true;
+                            baseSpeed = 28; // 내리막길 가속!
+                            playSound('rage');
+                            spawnExplosion(o.mesh.position.x, o.mesh.position.y + 1.2, o.mesh.position.z);
+                            flyingObstacles.push({
+                                mesh: o.mesh,
+                                vx: (Math.random() > 0.5 ? 1 : -1) * 18,
+                                vy: 22,
+                                vz: -40,
+                                rx: 12,
+                                rz: 10,
+                                life: 1.5
+                            });
+                            obstacles.splice(i, 1);
+                            triggerSkillCutin(
+                                '할머니의 리어카를 강탈했다.!',
+                                '내리막길을 타고 8시 30분까지 학교로 가자!',
+                                'bg-gradient-to-r from-purple-700 via-fuchsia-500 to-purple-700',
+                                3000
+                            );
+                            continue;
+                        }
+                        // 쑥의 교통사고: 잼민이나 어린아이에게 닿으면 깔아뭉개서 즉사!
+                        if (crashTimer > 0 && (o.type === 'jammin' || o.type === 'kid')) {
+                            playSound('hit');
+                            spawnExplosion(o.mesh.position.x, 0.5, o.mesh.position.z);
+                            registerKill(o.type);
+                            showToast('💥 쑥의 교통사고! 깔아뭉개버렸다!', 'bg-red-700/95');
+                            scene.remove(o.mesh);
+                            obstacles.splice(i, 1);
+                            continue;
+                        }
+                        if (blessingTimer > 0) {
+                            // 쑥의 축복: 발차기 충격파 이펙트 + 장애물 날려버림 + 킬 적립!
+                            playSound('jump');
+                            spawnKickEffect(o.mesh.position.x, playerY, o.mesh.position.z);
+                            registerKill(o.type);
+                            if (gamePhase === 'BUS' && !busStopDestroyed && busGroup.visible && Math.abs(busGroup.position.z) < 35) {
+                                destroyBusStop();
+                            }
+                            showToast('🦵 쑥의 축복! 장애물을 날려버렸다!', 'bg-emerald-500/95');
+                            flyingObstacles.push({
+                                mesh: o.mesh,
+                                vx: (Math.random() > 0.5 ? 1 : -1) * (14 + Math.random() * 10),
+                                vy: 16 + Math.random() * 6,
+                                vz: -45,
+                                rx: 9,
+                                rz: 7,
+                                life: 1.6
+                            });
+                            obstacles.splice(i, 1);
+                            continue;
+                        } else if (boostTimer > 0) {
+                            registerKill(o.type);
+                            scene.remove(o.mesh);
+                            obstacles.splice(i, 1);
+                            continue;
+                        } else if (invincibleTimer <= 0) {
+                            hitCount++;
+                            invincibleTimer = 1.5;
+                            gameTimeElapsed += 18;
+                            playSound('hit');
+                            scene.remove(o.mesh);
+                            obstacles.splice(i, 1);
+
+                            const msgs = {
+                                'election': '선거유세 차량에 막혔다! (+18초)',
+                                'eunsuk': '은숙배달 트럭이다! 조심! (+18초)',
+                                'grandma': '앗! 할머니 죄송합니다! (+18초)',
+                                'kid': '으악! 꼬마야 조심해! (+18초)',
+                                'jammin': '아악! 잼민이가 폰 보며 막았다! (+18초)',
+                                'cone': '아야! 라바콘에 걸렸다! (+18초)'
+                            };
+                            showToast(msgs[o.type] || '앗! 부딪혔다!');
+                            continue;
+                        }
+                    }
+
+                    if (o.mesh.position.z > 14) {
+                        scene.remove(o.mesh);
+                        obstacles.splice(i, 1);
+                    }
+                }
+
+                // 아이템 획득 판정
+                for (let i = items.length - 1; i >= 0; i--) {
+                    const it = items[i];
+                    it.mesh.position.z += moveZ * 0.9;
+                    it.mesh.rotation.y += dt * 3;
+
+                    const dx = Math.abs(playerX - it.mesh.position.x);
+                    const dz = Math.abs(it.mesh.position.z);
+                    if (dx < 1.3 && dz < 1.2) {
+                        if (it.itemType === 'capsule') {
+                            if (gamePhase === 'SCHOOL') {
+                                // 리어카 모드 전용 스킬 2종: 쑥의 드라이빙 / 쑥의 교통사고
+                                if (Math.random() < 0.5) {
+                                    drivingTimer = 5.0;
+                                    playSound('blessing');
+                                    triggerSkillCutin(
+                                        '쑥의 드라이빙!',
+                                        '할머니 2명이 5초간 리어카를 밀어준다!',
+                                        'bg-gradient-to-r from-indigo-600 via-sky-500 to-indigo-600',
+                                        2000
+                                    );
+                                } else {
+                                    crashTimer = 5.0;
+                                    playSound('rage');
+                                    triggerSkillCutin(
+                                        '쑥의 교통사고!',
+                                        '잼민이나 어린아이에게 닿으면 깔아뭉개버린다! (5초)',
+                                        'bg-gradient-to-r from-red-700 via-rose-500 to-red-700',
+                                        2000
+                                    );
+                                }
+                            } else {
+                                // 마지막 50m 확정 캡슐은 무조건 쑥의 축복 or 쑥의 분노!
+                                const r = it.isFinal ? (Math.random() < 0.5 ? 0.1 : 0.5) : Math.random();
+                                if (r < 1 / 3) {
+                                    blessingTimer = 6.0;
+                                    playSound('blessing');
+                                    triggerSkillCutin('쑥의 축복!', '부딪히면 발로 차서 날려버린다! (6초)', 'bg-gradient-to-r from-emerald-600 via-teal-500 to-emerald-600', 2000);
+                                } else if (r < 2 / 3) {
+                                    playSound('rage');
+                                    triggerSkillCutin('쑥의 분노!', '1초 후 전투기 폭격! 앞 장애물 3개 폭파!', 'bg-gradient-to-r from-rose-700 via-orange-500 to-rose-700', 2000);
+                                    // 스킬 이름(2초)이 사라진 뒤 1초 후 => 총 3초 뒤 전투기 출격!
+                                    jetDelayTimer = 3.0;
+                                } else {
+                                    slipperyTimer = 6.0;
+                                    playSound('pee');
+                                    triggerSkillCutin("쑥의 분'뇨'!", '하늘에서 오줌이 내려 조작이 미끄러워짐! (6초)', 'bg-gradient-to-r from-yellow-600 via-amber-400 to-yellow-600', 2000);
+                                }
+                            }
+                        } else {
+                            boostTimer = 3.5;
+                            playSound('item');
+                            showToast('바나나우유 파워! 무적 질주! ⚡', 'bg-amber-500/95');
+                        }
+                        scene.remove(it.mesh);
+                        items.splice(i, 1);
+                        continue;
+                    }
+                    if (it.mesh.position.z > 14) {
+                        scene.remove(it.mesh);
+                        items.splice(i, 1);
+                    }
+                }
+            }
+
+            renderer.render(scene, camera);
+        }
+
+        // 조작 함수
+        function moveLeft() {
+            if (gameState === 'PLAYING' && laneIndex > 0) {
+                laneIndex--;
+                playSound('move');
+            }
+        }
+        function moveRight() {
+            if (gameState === 'PLAYING' && laneIndex < 2) {
+                laneIndex++;
+                playSound('move');
+            }
+        }
+        function doJump() {
+            if (gameState === 'PLAYING' && !isJumping) {
+                isJumping = true;
+                jumpVel = 13.5;
+                playSound('jump');
+            }
+        }
+
+        window.addEventListener('keydown', (e) => {
+            if (e.key === 'ArrowLeft' || e.key === 'a' || e.key === 'A') moveLeft();
+            if (e.key === 'ArrowRight' || e.key === 'd' || e.key === 'D') moveRight();
+            if (e.key === 'ArrowUp' || e.key === ' ' || e.key === 'w' || e.key === 'W') {
+                e.preventDefault();
+                doJump();
+            }
+        });
+
+        startBtn.addEventListener('click', initGame);
+        restartBtn.addEventListener('click', initGame);
+        document.getElementById('btn-left').addEventListener('click', moveLeft);
+        document.getElementById('btn-right').addEventListener('click', moveRight);
+        document.getElementById('btn-jump').addEventListener('click', doJump);
+
+        // 터치 스와이프 지원
+        let touchStartX = 0, touchStartY = 0;
+        renderer.domElement.addEventListener('touchstart', (e) => {
+            touchStartX = e.touches[0].clientX;
+            touchStartY = e.touches[0].clientY;
+        }, { passive: true });
+        renderer.domElement.addEventListener('touchend', (e) => {
+            if (gameState !== 'PLAYING') return;
+            const dx = e.changedTouches[0].clientX - touchStartX;
+            const dy = e.changedTouches[0].clientY - touchStartY;
+            if (Math.abs(dx) > Math.abs(dy)) {
+                if (dx > 25) moveRight();
+                else if (dx < -25) moveLeft();
+            } else if (dy < -25) {
+                doJump();
+            }
+        }, { passive: true });
+
+        window.addEventListener('resize', () => {
+            camera.aspect = container.clientWidth / container.clientHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(container.clientWidth, container.clientHeight);
+        });
+
+        window.onload = function() {
+            lastTime = performance.now();
+            requestAnimationFrame(animate);
+        };
+    </script>
+</body>
+</html>
