@@ -1,0 +1,1519 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>달려라! 말 서퍼</title>
+
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Jua&display=swap" rel="stylesheet">
+
+    <style>
+        body {
+            font-family: 'Jua', sans-serif;
+            background: linear-gradient(180deg, #38bdf8 0%, #bae6fd 55%, #dcfce7 100%);
+            min-height: 100vh;
+            margin: 0;
+            overflow-x: hidden;
+            touch-action: manipulation;
+        }
+
+        canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+            border-radius: 1.25rem;
+        }
+
+        .arcade-btn {
+            background: linear-gradient(180deg, #ffffff 0%, #f1f5f9 100%);
+            border: 3px solid #cbd5e1;
+            box-shadow: 0 5px 0 #94a3b8, 0 8px 15px rgba(0, 0, 0, 0.12);
+            transition: all 0.1s ease;
+            user-select: none;
+            -webkit-tap-highlight-color: transparent;
+        }
+        .arcade-btn:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 7px 0 #94a3b8, 0 10px 18px rgba(0, 0, 0, 0.15);
+            background: linear-gradient(180deg, #ffffff 0%, #e0f2fe 100%);
+        }
+        .arcade-btn:active, .arcade-btn.pressed {
+            transform: translateY(4px);
+            box-shadow: 0 1px 0 #94a3b8, 0 3px 6px rgba(0, 0, 0, 0.1);
+            background: #bae6fd;
+        }
+
+        .play-btn {
+            background: linear-gradient(180deg, #fb923c 0%, #f97316 100%);
+            border: 3px solid #ea580c;
+            box-shadow: 0 6px 0 #c2410c, 0 10px 20px rgba(234, 88, 12, 0.3);
+            transition: all 0.12s ease;
+        }
+        .play-btn:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 8px 0 #c2410c, 0 12px 24px rgba(234, 88, 12, 0.35);
+        }
+        .play-btn:active {
+            transform: translateY(4px);
+            box-shadow: 0 2px 0 #c2410c;
+        }
+
+        .gacha-btn {
+            background: linear-gradient(180deg, #c084fc 0%, #9333ea 100%);
+            border: 3px solid #7e22ce;
+            box-shadow: 0 6px 0 #6b21a8, 0 10px 20px rgba(147, 51, 234, 0.3);
+            transition: all 0.12s ease;
+        }
+        .gacha-btn:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 8px 0 #6b21a8, 0 12px 24px rgba(147, 51, 234, 0.35);
+        }
+        .gacha-btn:active {
+            transform: translateY(4px);
+            box-shadow: 0 2px 0 #6b21a8;
+        }
+
+        @keyframes popReveal {
+            0% { transform: scale(0.6) rotate(-4deg); opacity: 0; }
+            70% { transform: scale(1.06) rotate(2deg); opacity: 1; }
+            100% { transform: scale(1) rotate(0deg); opacity: 1; }
+        }
+        .animate-reveal {
+            animation: popReveal 0.4s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+        }
+
+        @keyframes shakeWarn {
+            0%, 100% { transform: translateX(0); }
+            25% { transform: translateX(-6px); }
+            50% { transform: translateX(6px); }
+            75% { transform: translateX(-4px); }
+        }
+        .animate-shake {
+            animation: shakeWarn 0.3s ease;
+        }
+
+        /* 피버 모드 활성화 시 캔버스 황금빛 테두리 */
+        .fever-border {
+            border-color: #facc15 !important;
+            box-shadow: 0 0 28px rgba(250, 204, 21, 0.85), 0 0 55px rgba(249, 115, 22, 0.5) !important;
+        }
+
+        /* 화면 중앙 플로팅 텍스트 알림 애니메이션 */
+        @keyframes floatToast {
+            0% { transform: translate(-50%, 10px) scale(0.8); opacity: 0; }
+            20% { transform: translate(-50%, -8px) scale(1.1); opacity: 1; }
+            100% { transform: translate(-50%, -48px) scale(1); opacity: 0; }
+        }
+        .floating-toast {
+            position: absolute;
+            top: 38%;
+            left: 50%;
+            pointer-events: none;
+            z-index: 25;
+            font-weight: bold;
+            text-shadow: 0 2px 6px rgba(0, 0, 0, 0.45);
+            animation: floatToast 0.85s ease-out forwards;
+            white-space: nowrap;
+        }
+    </style>
+</head>
+<body class="flex flex-col items-center justify-center p-3 sm:p-5 select-none">
+
+    <div class="w-full max-w-4xl flex flex-col items-center">
+        <!-- 1. 상단 점수판 및 기능 버튼 영역 -->
+        <header class="w-full flex flex-wrap items-center justify-between gap-2 bg-white/90 backdrop-blur-sm px-4 py-2.5 rounded-2xl shadow-md border-2 border-white mb-3">
+            <div class="flex items-center gap-2">
+                <span class="text-2xl sm:text-3xl">🐴</span>
+                <h1 class="text-xl sm:text-2xl text-sky-700 font-bold">달려라! 말 서퍼</h1>
+            </div>
+
+            <div class="flex flex-wrap items-center gap-2 sm:gap-2.5 text-base sm:text-lg">
+                <div class="bg-sky-100 text-sky-800 px-3 py-1 rounded-xl border border-sky-300">
+                    🏃 점수: <span id="score-display" class="font-bold text-sky-600">0</span>
+                </div>
+
+                <div class="bg-orange-100 text-orange-800 px-3 py-1 rounded-xl border border-orange-300">
+                    🥕 당근: <span id="wallet-carrot-display" class="font-bold text-orange-600">0</span>개
+                </div>
+
+                <button type="button" onclick="openSkinModal()"
+                        class="arcade-btn bg-purple-50 border-purple-300 text-purple-700 px-3 py-1 rounded-xl text-sm sm:text-base cursor-pointer font-bold">
+                    🎨 스킨 뽑기
+                </button>
+
+                <button type="button" onclick="resetCameraAngle()"
+                        class="arcade-btn px-2.5 py-1 rounded-xl text-sm sm:text-base text-slate-700 cursor-pointer hidden md:inline-block"
+                        title="카메라 각도를 원래대로 되돌립니다">
+                    🎥 시점 초기화
+                </button>
+
+                <button id="sound-btn" type="button" onclick="toggleSound()"
+                        class="arcade-btn px-2.5 py-1 rounded-xl text-base cursor-pointer"
+                        title="효과음 켜기/끄기">
+                    🔊
+                </button>
+            </div>
+        </header>
+
+        <!-- 2. 3D 게임 화면(캔버스) -->
+        <div id="canvas-wrapper" class="relative w-full h-[54vh] sm:h-[60vh] bg-sky-300 rounded-3xl shadow-2xl border-4 border-white overflow-hidden transition-all duration-300">
+            <div id="game-container" class="w-full h-full cursor-grab active:cursor-grabbing"></div>
+
+            <!-- 현재 장착 중인 스킨 뱃지 -->
+            <div class="absolute top-3 left-3 bg-black/45 text-white text-xs sm:text-sm px-3 py-1.5 rounded-xl pointer-events-none backdrop-blur-xs z-10">
+                🐎 <strong id="hud-skin-name" class="text-amber-300">기본 갈색 말</strong> | F1: 당근 치트
+            </div>
+
+            <!-- 오른쪽 상단 콤보 / 피버 / 아이템 상태 뱃지 -->
+            <div class="absolute top-3 right-3 flex flex-col items-end gap-1.5 pointer-events-none z-10">
+                <div id="combo-badge" class="hidden bg-orange-500/95 text-white px-3 py-1 rounded-xl text-sm sm:text-base font-bold shadow-md border-2 border-amber-200">
+                    🔥 <span id="combo-count">0</span> 콤보!
+                </div>
+                <div id="fever-badge" class="hidden bg-gradient-to-r from-yellow-400 to-orange-500 text-slate-900 px-3 py-1 rounded-xl text-sm sm:text-base font-bold shadow-lg border-2 border-white animate-pulse">
+                    ⚡ 피버 무적! (<span id="fever-time">0</span>s)
+                </div>
+                <div id="magnet-badge" class="hidden bg-indigo-500/95 text-white px-3 py-1 rounded-xl text-sm sm:text-base font-bold shadow-md border-2 border-indigo-200">
+                    🧲 자석 활성 (<span id="magnet-time">0</span>s)
+                </div>
+                <div id="shield-badge" class="hidden bg-cyan-500/95 text-white px-3 py-1 rounded-xl text-sm sm:text-base font-bold shadow-md border-2 border-cyan-200">
+                    🛡️ 방패 활성!
+                </div>
+                <div id="booster-badge" class="hidden bg-rose-500/95 text-white px-3 py-1 rounded-xl text-sm sm:text-base font-bold shadow-lg border-2 border-rose-200 animate-pulse">
+                    🚀 슈퍼 부스터 (<span id="booster-time">0</span>s)
+                </div>
+            </div>
+
+            <!-- [실시간 미션 카드] -->
+            <div id="mission-card" class="hidden absolute bottom-3 left-3 bg-white/90 backdrop-blur-xs text-slate-800 px-3 py-1.5 rounded-2xl shadow-md border-2 border-amber-300 text-xs sm:text-sm pointer-events-none z-10">
+                🎯 미션: <span id="mission-text" class="font-bold text-sky-700">당근 5개 먹기</span>
+                <span id="mission-progress" class="ml-1 text-orange-600 font-bold">(0/5)</span>
+            </div>
+
+            <!-- [1000점 돌파 김천고 등장 경고 배너] -->
+            <div id="boss-warning-banner" class="hidden absolute top-12 left-1/2 -translate-x-1/2 bg-rose-600/95 text-white px-4 py-1.5 rounded-2xl shadow-lg border-2 border-amber-300 text-sm sm:text-base font-bold pointer-events-none animate-bounce whitespace-nowrap z-10">
+                🏫 1000점 돌파! 김천고가 0점 시험지를 던집니다! 피하세요!
+            </div>
+
+            <!-- [시작 안내 화면] -->
+            <div id="start-overlay" class="absolute inset-0 bg-sky-950/55 backdrop-blur-xs flex flex-col items-center justify-center p-4 sm:p-6 text-center z-20">
+                <div class="bg-white/95 rounded-3xl p-5 sm:p-7 max-w-md w-full shadow-2xl border-4 border-sky-200">
+                    <div class="text-5xl mb-1">🐎💨</div>
+                    <h2 class="text-3xl sm:text-4xl text-slate-800 mb-1">달려라! 말 서퍼!</h2>
+                    <p class="text-slate-600 text-base mb-4">
+                        당근을 모아 <span class="text-purple-600 font-bold">말 스킨 뽑기</span>에 도전하고 1000점 김천고를 피하세요!
+                    </p>
+
+                    <div class="grid grid-cols-2 gap-2 bg-sky-50 p-3 rounded-2xl border border-sky-200 text-slate-700 text-base mb-4">
+                        <div class="bg-white py-1.5 px-2 rounded-xl shadow-xs"><span class="text-sky-600 font-bold">[A]</span> 왼쪽 이동</div>
+                        <div class="bg-white py-1.5 px-2 rounded-xl shadow-xs"><span class="text-sky-600 font-bold">[D]</span> 오른쪽 이동</div>
+                        <div class="bg-white py-1.5 px-2 rounded-xl shadow-xs"><span class="text-emerald-600 font-bold">[W]</span> 점프 / 2단점프</div>
+                        <div class="bg-white py-1.5 px-2 rounded-xl shadow-xs"><span class="text-amber-600 font-bold">[S]</span> 슬라이딩</div>
+                    </div>
+
+                    <div class="flex flex-col sm:flex-row gap-2.5">
+                        <button type="button" onclick="openSkinModal()"
+                                class="gacha-btn flex-1 text-white text-lg sm:text-xl py-3 px-4 rounded-2xl cursor-pointer">
+                            🎨 스킨 뽑기 (<span id="start-carrot-count">0</span>🥕)
+                        </button>
+                        <button type="button" onclick="startGame()"
+                                class="play-btn flex-1 text-white text-xl sm:text-2xl py-3 px-4 rounded-2xl cursor-pointer">
+                            🚀 출발하기!
+                        </button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- [게임 오버 화면] -->
+            <div id="gameover-overlay" class="hidden absolute inset-0 bg-slate-900/65 backdrop-blur-xs flex flex-col items-center justify-center p-4 sm:p-6 text-center z-20">
+                <div class="bg-white rounded-3xl p-5 sm:p-7 max-w-md w-full shadow-2xl border-4 border-amber-300">
+                    <div class="text-4xl sm:text-5xl mb-1">💥🐴</div>
+                    <h2 class="text-2xl sm:text-3xl text-rose-600 mb-1">앗, 말이 부딪혔어요!</h2>
+                    <p id="new-record-badge" class="hidden inline-block bg-amber-100 text-amber-700 px-3 py-0.5 rounded-full text-sm mb-2">
+                        🎉 최고 점수 신기록!
+                    </p>
+
+                    <div class="bg-sky-50 rounded-2xl p-3.5 my-3 border-2 border-sky-200">
+                        <p class="text-slate-500 text-base">이번 달리기 점수</p>
+                        <p class="text-3xl sm:text-4xl text-sky-600 font-bold my-0.5"><span id="final-score">0</span>점</p>
+                        <div class="flex justify-center gap-4 text-sm sm:text-base mt-1">
+                            <span class="text-slate-600">이번 획득: <strong class="text-orange-500">+<span id="final-carrots">0</span>🥕</strong></span>
+                            <span class="text-slate-600">보유 당근: <strong class="text-purple-600"><span id="gameover-total-carrots">0</span>🥕</strong></span>
+                        </div>
+                    </div>
+
+                    <div class="flex flex-col sm:flex-row gap-2.5">
+                        <button type="button" onclick="openSkinModal()"
+                                class="gacha-btn flex-1 text-white text-lg sm:text-xl py-3 px-4 rounded-2xl cursor-pointer">
+                            🎨 스킨 뽑기 (🥕10)
+                        </button>
+                        <button type="button" onclick="startGame()"
+                                class="play-btn flex-1 text-white text-xl sm:text-2xl py-3 px-4 rounded-2xl cursor-pointer">
+                            🔄 다시 달리기
+                        </button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- [말 스킨 뽑기 & 옷장 모달] -->
+            <div id="skin-modal" class="hidden absolute inset-0 bg-slate-900/70 backdrop-blur-xs flex items-center justify-center p-3 sm:p-5 z-30">
+                <div class="bg-white rounded-3xl p-5 sm:p-6 max-w-lg w-full max-h-[92%] overflow-y-auto shadow-2xl border-4 border-purple-300 text-center">
+                    <div class="flex items-center justify-between mb-3">
+                        <div class="flex items-center gap-2">
+                            <span class="text-2xl">🎁</span>
+                            <h3 class="text-2xl text-purple-800 font-bold">말 스킨 뽑기</h3>
+                        </div>
+                        <button type="button" onclick="closeSkinModal()"
+                                class="bg-slate-100 hover:bg-slate-200 text-slate-600 px-3 py-1 rounded-xl text-base cursor-pointer">
+                            ✖ 닫기
+                        </button>
+                    </div>
+
+                    <div class="bg-gradient-to-b from-purple-50 to-pink-50 border-2 border-purple-200 rounded-2xl p-4 mb-4">
+                        <p class="text-slate-700 text-base sm:text-lg mb-2">
+                            현재 보유 당근: <span class="text-orange-600 font-bold text-xl">🥕 <span id="modal-carrot-count">0</span>개</span>
+                        </p>
+
+                        <div id="gacha-result-box" class="hidden bg-white border-2 border-amber-300 rounded-2xl p-3 mb-3 shadow-sm">
+                            <p id="gacha-result-badge" class="text-xs font-bold text-purple-600 mb-0.5">✨ 새로운 스킨 획득! ✨</p>
+                            <p id="gacha-result-text" class="text-xl sm:text-2xl text-slate-800 font-bold">👑 백마 왕자 말</p>
+                        </div>
+
+                        <p id="gacha-hint-text" class="text-sm text-slate-500 mb-3">
+                            당근 10개를 사용하면 새로운 스킨을 뽑을 수 있어요! (F1: 치트)
+                        </p>
+
+                        <button id="draw-gacha-btn" type="button" onclick="drawHorseSkin()"
+                                class="gacha-btn w-full text-white text-xl sm:text-2xl py-3 px-6 rounded-2xl cursor-pointer">
+                            🎲 당근 10개로 스킨 뽑기!
+                        </button>
+                    </div>
+
+                    <div class="text-left">
+                        <div class="flex items-center justify-between mb-2">
+                            <h4 class="text-lg text-slate-700 font-bold">🐴 말 스킨 옷장 (클릭해서 장착)</h4>
+                            <span id="skin-collection-count" class="text-sm text-purple-600 font-bold">1 / 12 보유</span>
+                        </div>
+                        <div id="skin-grid" class="grid grid-cols-2 sm:grid-cols-3 gap-2.5"></div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- 3. 하단 조작 버튼 -->
+        <div class="w-full flex flex-wrap items-center justify-center gap-3 sm:gap-4 mt-4 mb-1">
+            <button id="btn-left" type="button" onclick="moveLeft()"
+                    class="arcade-btn px-5 py-3 rounded-2xl text-lg sm:text-xl text-slate-800 flex items-center gap-1.5 cursor-pointer">
+                <span>⬅️</span> <span>왼쪽 (A)</span>
+            </button>
+            <button id="btn-jump" type="button" onclick="jump()"
+                    class="arcade-btn px-5 py-3 rounded-2xl text-lg sm:text-xl text-emerald-700 flex items-center gap-1.5 cursor-pointer">
+                <span>⬆️</span> <span>점프 (W)</span>
+            </button>
+            <button id="btn-slide" type="button" onclick="slide()"
+                    class="arcade-btn px-5 py-3 rounded-2xl text-lg sm:text-xl text-amber-700 flex items-center gap-1.5 cursor-pointer">
+                <span>⬇️</span> <span>슬라이딩 (S)</span>
+            </button>
+            <button id="btn-right" type="button" onclick="moveRight()"
+                    class="arcade-btn px-5 py-3 rounded-2xl text-lg sm:text-xl text-slate-800 flex items-center gap-1.5 cursor-pointer">
+                <span>오른쪽 (D)</span> <span>➡️</span>
+            </button>
+        </div>
+    </div>
+
+    <script>
+        const LANE_WIDTH = 2.8;
+        const LANES = [-LANE_WIDTH, 0, LANE_WIDTH];
+        const GRAVITY = -36;
+        const JUMP_FORCE = 14.5;
+        const SLIDE_DURATION = 0.65;
+        const GACHA_COST = 10;
+        const BOSS_TRIGGER_SCORE = 1000;
+        const CHEAT_AMOUNT = 10000000000000; // F1 치트키 지급량
+
+        // 총 12종의 말 스킨 목록
+        const HORSE_SKINS = [
+            { id: "classic", name: "기본 갈색 말", emoji: "🐴", rarity: "기본", coatColor: 0xb45309, snoutColor: 0xfde68a, maneColor: 0x451a03, accessory: "none", cardBg: "bg-amber-50 border-amber-300" },
+            { id: "white_prince", name: "백마 왕자 말", emoji: "👑", rarity: "희귀", coatColor: 0xf8fafc, snoutColor: 0xfbcfe8, maneColor: 0xfef08a, accessory: "crown", cardBg: "bg-sky-50 border-sky-300" },
+            { id: "black_knight", name: "흑기사 말", emoji: "😎", rarity: "희귀", coatColor: 0x1e293b, snoutColor: 0x94a3b8, maneColor: 0xef4444, accessory: "glasses", cardBg: "bg-slate-100 border-slate-400" },
+            { id: "strawberry", name: "딸기우유 말", emoji: "🎀", rarity: "희귀", coatColor: 0xf9a8d4, snoutColor: 0xfff1f2, maneColor: 0xec4899, accessory: "ribbon", cardBg: "bg-pink-50 border-pink-300" },
+            { id: "mint_choco", name: "민트초코 말", emoji: "🌱", rarity: "희귀", coatColor: 0x5eead4, snoutColor: 0x92400e, maneColor: 0x451a03, accessory: "sprout", cardBg: "bg-teal-50 border-teal-300" },
+            { id: "gimcheon_student", name: "김천고 모범생 말", emoji: "🎓", rarity: "특별", coatColor: 0x3b82f6, snoutColor: 0xe0f2fe, maneColor: 0x1e3a8a, accessory: "glasses", cardBg: "bg-blue-50 border-blue-400" },
+            { id: "cyber_neon", name: "사이버 네온 말", emoji: "🤖", rarity: "전설", coatColor: 0x22d3ee, snoutColor: 0x06b6d4, maneColor: 0xf43f5e, accessory: "glasses", cardBg: "bg-cyan-50 border-cyan-400" },
+            { id: "fire_dragon", name: "화염 드래곤 말", emoji: "🔥", rarity: "전설", coatColor: 0xef4444, snoutColor: 0xf97316, maneColor: 0xfacc15, accessory: "horn", cardBg: "bg-red-50 border-red-400" },
+            { id: "alien_horse", name: "외계인 말", emoji: "👽", rarity: "희귀", coatColor: 0x84cc16, snoutColor: 0xd9f99d, maneColor: 0x3f6212, accessory: "sprout", cardBg: "bg-lime-50 border-lime-400" },
+            { id: "zombie_pumpkin", name: "호박 좀비 말", emoji: "🎃", rarity: "특별", coatColor: 0xea580c, snoutColor: 0xfdba74, maneColor: 0x166534, accessory: "crown", cardBg: "bg-orange-50 border-orange-400" },
+            { id: "unicorn", name: "무지개 유니콘 말", emoji: "🦄", rarity: "전설", coatColor: 0xe9d5ff, snoutColor: 0xf5d0fe, maneColor: 0xa855f7, accessory: "horn", cardBg: "bg-purple-50 border-purple-300" },
+            { id: "golden_legend", name: "황금 전설 말", emoji: "😇", rarity: "신화", coatColor: 0xfacc15, snoutColor: 0xfef08a, maneColor: 0xf97316, accessory: "halo", cardBg: "bg-yellow-50 border-yellow-400" }
+        ];
+
+        let isPlaying = false;
+        let isPausedByModal = false;
+        let currentLane = 1;
+        let targetX = 0;
+        let horseY = 0;
+        let velocityY = 0;
+        let isJumping = false;
+        let jumpCount = 0;
+        let isSliding = false;
+        let slideTimer = 0;
+
+        let gameSpeed = 18;
+        let distanceScore = 0;
+        let runCarrotCount = 0;
+        let totalCarrots = 0;
+        let bestScore = 0;
+        let soundEnabled = true;
+
+        let comboCount = 0;
+        let comboTimer = 0;
+        let feverActive = false;
+        let feverTimer = 0;
+        let magnetActive = false;
+        let magnetTimer = 0;
+        let hasShield = false;
+        let boosterActive = false;
+        let boosterTimer = 0;
+        let shieldMesh;
+
+        let unlockedSkins = ["classic"];
+        let equippedSkinId = "classic";
+
+        // 실시간 미션 시스템
+        let currentMission = { id: "carrots", label: "당근 5개 먹기", target: 5, progress: 0, reward: 10 };
+        const MISSION_POOL = [
+            { id: "carrots", label: "당근 5개 먹기", target: 5, reward: 10 },
+            { id: "carrots_10", label: "당근 10개 먹기", target: 10, reward: 20 },
+            { id: "fever", label: "피버 1회 발동", target: 1, reward: 15 },
+            { id: "score_500", label: "500점 돌파하기", target: 500, reward: 15 },
+            { id: "score_1000", label: "1000점 돌파하기", target: 1000, reward: 30 }
+        ];
+
+        let scene, camera, renderer;
+        let horseGroup, horseBodyGroup, legFL, legFR, legBL, legBR, horseTail;
+        let coatMat, snoutMat, darkMat;
+        let skinAccessories = {};
+        let nameSprite;
+
+        let obstacles = [];
+        let carrots = [];
+        let powerups = [];
+        let exams = [];
+        let particles = [];
+        let sceneryItems = [];
+        let trackStripes = [];
+        let spawnTimer = 0;
+        let clock;
+
+        // 김천고 보스 관련 변수
+        let bossActive = false;
+        let bossGroup, targetIndicator;
+        let bossTargetLane = 1;
+        let bossAttackTimer = 0;
+        let bossIsAiming = false;
+
+        let isMouseDown = false;
+        let prevMouseX = 0;
+        let prevMouseY = 0;
+        let camOffsetYaw = 0;
+        let camOffsetPitch = 0;
+
+        function loadPlayerData() {
+            try {
+                bestScore = parseInt(localStorage.getItem("horseSurferBest") || "0", 10);
+                totalCarrots = parseInt(localStorage.getItem("horseSurferCarrots") || "0", 10);
+                const savedSkins = JSON.parse(localStorage.getItem("horseSurferSkins") || '["classic"]');
+                if (Array.isArray(savedSkins) && savedSkins.length > 0) unlockedSkins = savedSkins;
+                const savedEquip = localStorage.getItem("horseSurferEquipped");
+                if (savedEquip && unlockedSkins.includes(savedEquip)) equippedSkinId = savedEquip;
+            } catch (e) {}
+            updateCarrotDisplays();
+        }
+
+        function savePlayerData() {
+            try {
+                localStorage.setItem("horseSurferBest", String(bestScore));
+                localStorage.setItem("horseSurferCarrots", String(totalCarrots));
+                localStorage.setItem("horseSurferSkins", JSON.stringify(unlockedSkins));
+                localStorage.setItem("horseSurferEquipped", equippedSkinId);
+            } catch (e) {}
+        }
+
+        function formatNum(num) {
+            return Number(num).toLocaleString("ko-KR");
+        }
+
+        function updateCarrotDisplays() {
+            const text = formatNum(totalCarrots);
+            document.getElementById("wallet-carrot-display").textContent = text;
+            document.getElementById("start-carrot-count").textContent = text;
+            document.getElementById("gameover-total-carrots").textContent = text;
+            document.getElementById("modal-carrot-count").textContent = text;
+        }
+
+        function playSound(type) {
+            if (!soundEnabled) return;
+            try {
+                const AudioCtx = window.AudioContext || window.webkitAudioContext;
+                const ctx = new AudioCtx();
+                const osc = ctx.createOscillator();
+                const gain = ctx.createGain();
+                osc.connect(gain);
+                gain.connect(ctx.destination);
+                const now = ctx.currentTime;
+
+                if (type === "move") {
+                    osc.type = "sine";
+                    osc.frequency.setValueAtTime(320, now);
+                    osc.frequency.exponentialRampToValueAtTime(480, now + 0.08);
+                    gain.gain.setValueAtTime(0.12, now);
+                    gain.gain.exponentialRampToValueAtTime(0.01, now + 0.08);
+                    osc.start(now); osc.stop(now + 0.08);
+                } else if (type === "jump") {
+                    osc.type = "sine";
+                    osc.frequency.setValueAtTime(280, now);
+                    osc.frequency.exponentialRampToValueAtTime(620, now + 0.18);
+                    gain.gain.setValueAtTime(0.18, now);
+                    gain.gain.exponentialRampToValueAtTime(0.01, now + 0.18);
+                    osc.start(now); osc.stop(now + 0.18);
+                } else if (type === "slide") {
+                    osc.type = "triangle";
+                    osc.frequency.setValueAtTime(350, now);
+                    osc.frequency.exponentialRampToValueAtTime(140, now + 0.22);
+                    gain.gain.setValueAtTime(0.16, now);
+                    gain.gain.exponentialRampToValueAtTime(0.01, now + 0.22);
+                    osc.start(now); osc.stop(now + 0.22);
+                } else if (type === "carrot") {
+                    osc.type = "sine";
+                    osc.frequency.setValueAtTime(587.33, now);
+                    osc.frequency.setValueAtTime(880.00, now + 0.07);
+                    gain.gain.setValueAtTime(0.18, now);
+                    gain.gain.exponentialRampToValueAtTime(0.01, now + 0.2);
+                    osc.start(now); osc.stop(now + 0.2);
+                } else if (type === "powerup" || type === "gacha") {
+                    osc.type = "triangle";
+                    osc.frequency.setValueAtTime(523.25, now);
+                    osc.frequency.setValueAtTime(659.25, now + 0.09);
+                    osc.frequency.setValueAtTime(783.99, now + 0.18);
+                    osc.frequency.setValueAtTime(1046.5, now + 0.27);
+                    gain.gain.setValueAtTime(0.2, now);
+                    gain.gain.exponentialRampToValueAtTime(0.01, now + 0.45);
+                    osc.start(now); osc.stop(now + 0.45);
+                } else if (type === "boss") {
+                    osc.type = "sawtooth";
+                    osc.frequency.setValueAtTime(440, now);
+                    osc.frequency.setValueAtTime(330, now + 0.2);
+                    osc.frequency.setValueAtTime(440, now + 0.4);
+                    gain.gain.setValueAtTime(0.18, now);
+                    gain.gain.exponentialRampToValueAtTime(0.01, now + 0.65);
+                    osc.start(now); osc.stop(now + 0.65);
+                } else if (type === "throw") {
+                    osc.type = "triangle";
+                    osc.frequency.setValueAtTime(320, now);
+                    osc.frequency.exponentialRampToValueAtTime(120, now + 0.2);
+                    gain.gain.setValueAtTime(0.16, now);
+                    gain.gain.exponentialRampToValueAtTime(0.01, now + 0.2);
+                    osc.start(now); osc.stop(now + 0.2);
+                } else if (type === "crash") {
+                    osc.type = "sawtooth";
+                    osc.frequency.setValueAtTime(160, now);
+                    osc.frequency.exponentialRampToValueAtTime(55, now + 0.35);
+                    gain.gain.setValueAtTime(0.25, now);
+                    gain.gain.exponentialRampToValueAtTime(0.01, now + 0.35);
+                    osc.start(now); osc.stop(now + 0.35);
+                }
+            } catch (e) {}
+        }
+
+        function toggleSound() {
+            soundEnabled = !soundEnabled;
+            document.getElementById("sound-btn").textContent = soundEnabled ? "🔊" : "🔇";
+        }
+
+        function showFloatingText(text, colorClass = "text-amber-300") {
+            const wrapper = document.getElementById("canvas-wrapper");
+            if (!wrapper) return;
+            const el = document.createElement("div");
+            el.className = `floating-toast text-2xl sm:text-3xl ${colorClass}`;
+            el.textContent = text;
+            wrapper.appendChild(el);
+            setTimeout(() => el.remove(), 880);
+        }
+
+        function spawnBurstParticles(pos, colorHex, count = 10) {
+            const geo = new THREE.BoxGeometry(0.18, 0.18, 0.18);
+            const mat = new THREE.MeshBasicMaterial({ color: colorHex });
+            for (let i = 0; i < count; i++) {
+                const p = new THREE.Mesh(geo, mat);
+                p.position.copy(pos);
+                p.userData = {
+                    vx: (Math.random() - 0.5) * 9,
+                    vy: Math.random() * 7 + 2,
+                    vz: (Math.random() - 0.5) * 9,
+                    life: 0.55
+                };
+                scene.add(p);
+                particles.push(p);
+            }
+        }
+
+        function assignNextMission() {
+            const picked = MISSION_POOL[Math.floor(Math.random() * MISSION_POOL.length)];
+            currentMission = { ...picked, progress: 0 };
+            updateMissionHUD();
+        }
+
+        function updateMissionHUD() {
+            const card = document.getElementById("mission-card");
+            if (!card) return;
+            if (!isPlaying) {
+                card.classList.add("hidden");
+                return;
+            }
+            card.classList.remove("hidden");
+            document.getElementById("mission-text").textContent = currentMission.label;
+            document.getElementById("mission-progress").textContent = `(${Math.min(currentMission.progress, currentMission.target)}/${currentMission.target})`;
+        }
+
+        function progressMission(type, value = 1) {
+            if (!isPlaying) return;
+            if (currentMission.id.startsWith(type)) {
+                if (type === "score") currentMission.progress = Math.max(currentMission.progress, value);
+                else currentMission.progress += value;
+
+                if (currentMission.progress >= currentMission.target) {
+                    totalCarrots += currentMission.reward;
+                    savePlayerData();
+                    updateCarrotDisplays();
+                    playSound("gacha");
+                    showFloatingText(`🎉 미션 성공! 당근 +${currentMission.reward}🥕`, "text-emerald-300");
+                    assignNextMission();
+                } else {
+                    updateMissionHUD();
+                }
+            }
+        }
+
+        function updateBuffHUD() {
+            const wrapper = document.getElementById("canvas-wrapper");
+            const comboBadge = document.getElementById("combo-badge");
+            if (comboCount >= 2 && comboTimer > 0) {
+                comboBadge.classList.remove("hidden");
+                document.getElementById("combo-count").textContent = comboCount;
+            } else {
+                comboBadge.classList.add("hidden");
+            }
+
+            const feverBadge = document.getElementById("fever-badge");
+            if (feverActive) {
+                feverBadge.classList.remove("hidden");
+                document.getElementById("fever-time").textContent = feverTimer.toFixed(1);
+                wrapper.classList.add("fever-border");
+            } else {
+                feverBadge.classList.add("hidden");
+                wrapper.classList.remove("fever-border");
+            }
+
+            const magnetBadge = document.getElementById("magnet-badge");
+            if (magnetActive) {
+                magnetBadge.classList.remove("hidden");
+                document.getElementById("magnet-time").textContent = magnetTimer.toFixed(1);
+            } else {
+                magnetBadge.classList.add("hidden");
+            }
+
+            const shieldBadge = document.getElementById("shield-badge");
+            if (hasShield) shieldBadge.classList.remove("hidden");
+            else shieldBadge.classList.add("hidden");
+
+            const boosterBadge = document.getElementById("booster-badge");
+            if (boosterActive) {
+                boosterBadge.classList.remove("hidden");
+                document.getElementById("booster-time").textContent = boosterTimer.toFixed(1);
+            } else {
+                boosterBadge.classList.add("hidden");
+            }
+
+            if (shieldMesh) shieldMesh.visible = hasShield;
+        }
+
+        function initThreeJS() {
+            const container = document.getElementById("game-container");
+            clock = new THREE.Clock();
+
+            scene = new THREE.Scene();
+            scene.background = new THREE.Color(0x7dd3fc);
+            scene.fog = new THREE.Fog(0x7dd3fc, 35, 95);
+
+            camera = new THREE.PerspectiveCamera(60, container.clientWidth / container.clientHeight, 0.1, 150);
+            camera.position.set(0, 5.2, 8.5);
+            camera.lookAt(0, 1.5, -8);
+
+            renderer = new THREE.WebGLRenderer({ antialias: true });
+            renderer.setSize(container.clientWidth, container.clientHeight);
+            renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+            renderer.shadowMap.enabled = true;
+            container.appendChild(renderer.domElement);
+
+            const ambientLight = new THREE.AmbientLight(0xffffff, 0.78);
+            scene.add(ambientLight);
+
+            const dirLight = new THREE.DirectionalLight(0xfffbeb, 0.85);
+            dirLight.position.set(12, 24, 15);
+            dirLight.castShadow = true;
+            scene.add(dirLight);
+
+            createGroundAndTracks();
+            createHorse();
+            createGimcheonBoss();
+            applyHorseSkin(equippedSkinId);
+
+            for (let i = 0; i < 18; i++) spawnScenery(-i * 6 + 10);
+
+            window.addEventListener("resize", onWindowResize);
+            setupCameraDragEvents(renderer.domElement);
+            setupTouchSwipeEvents(renderer.domElement);
+        }
+
+        function createGroundAndTracks() {
+            const grass = new THREE.Mesh(
+                new THREE.PlaneGeometry(140, 220),
+                new THREE.MeshLambertMaterial({ color: 0x4ade80 })
+            );
+            grass.rotation.x = -Math.PI / 2;
+            grass.position.set(0, -0.02, -60);
+            grass.receiveShadow = true;
+            scene.add(grass);
+
+            const road = new THREE.Mesh(
+                new THREE.PlaneGeometry(LANE_WIDTH * 3 + 1.4, 220),
+                new THREE.MeshLambertMaterial({ color: 0xfde68a })
+            );
+            road.rotation.x = -Math.PI / 2;
+            road.position.set(0, 0, -60);
+            road.receiveShadow = true;
+            scene.add(road);
+
+            const lineMat = new THREE.MeshBasicMaterial({ color: 0xfef3c7 });
+            for (let z = 10; z > -110; z -= 4) {
+                [-LANE_WIDTH / 2, LANE_WIDTH / 2].forEach(lx => {
+                    const stripe = new THREE.Mesh(new THREE.PlaneGeometry(0.16, 2.0), lineMat);
+                    stripe.rotation.x = -Math.PI / 2;
+                    stripe.position.set(lx, 0.01, z);
+                    scene.add(stripe);
+                    trackStripes.push(stripe);
+                });
+            }
+        }
+
+        function createHorse() {
+            horseGroup = new THREE.Group();
+            horseBodyGroup = new THREE.Group();
+            horseGroup.add(horseBodyGroup);
+
+            coatMat = new THREE.MeshLambertMaterial({ color: 0xb45309 });
+            snoutMat = new THREE.MeshLambertMaterial({ color: 0xfde68a });
+            darkMat = new THREE.MeshLambertMaterial({ color: 0x451a03 });
+
+            const torso = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.85, 1.75), coatMat);
+            torso.position.set(0, 1.15, 0);
+            torso.castShadow = true;
+            horseBodyGroup.add(torso);
+
+            const neck = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.85, 0.55), coatMat);
+            neck.position.set(0, 1.65, -0.75);
+            neck.rotation.x = 0.35;
+            horseBodyGroup.add(neck);
+
+            const head = new THREE.Mesh(new THREE.BoxGeometry(0.58, 0.52, 0.85), coatMat);
+            head.position.set(0, 2.0, -1.05);
+            horseBodyGroup.add(head);
+
+            const snout = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.38, 0.35), snoutMat);
+            snout.position.set(0, 1.93, -1.52);
+            horseBodyGroup.add(snout);
+
+            const earGeo = new THREE.ConeGeometry(0.11, 0.28, 4);
+            const earL = new THREE.Mesh(earGeo, coatMat); earL.position.set(-0.18, 2.36, -0.82);
+            const earR = new THREE.Mesh(earGeo, coatMat); earR.position.set(0.18, 2.36, -0.82);
+            horseBodyGroup.add(earL, earR);
+
+            const mane = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.85, 0.25), darkMat);
+            mane.position.set(0, 1.75, -0.45);
+            mane.rotation.x = 0.35;
+            horseBodyGroup.add(mane);
+
+            horseTail = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.75, 0.22), darkMat);
+            horseTail.position.set(0, 1.15, 0.98);
+            horseTail.rotation.x = 0.4;
+            horseBodyGroup.add(horseTail);
+
+            // 스킨 악세서리
+            const crown = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.18, 0.26, 6), new THREE.MeshLambertMaterial({ color: 0xfacc15 }));
+            crown.position.set(0, 2.42, -1.05); horseBodyGroup.add(crown); skinAccessories.crown = crown;
+
+            const glasses = new THREE.Mesh(new THREE.BoxGeometry(0.64, 0.16, 0.22), new THREE.MeshLambertMaterial({ color: 0x09090b }));
+            glasses.position.set(0, 2.06, -1.42); horseBodyGroup.add(glasses); skinAccessories.glasses = glasses;
+
+            const ribbon = new THREE.Group();
+            const ribMat = new THREE.MeshLambertMaterial({ color: 0xf43f5e });
+            const ribL = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.18, 0.1), ribMat); ribL.position.x = -0.13;
+            const ribR = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.18, 0.1), ribMat); ribR.position.x = 0.13;
+            ribbon.add(ribL, ribR); ribbon.position.set(0, 2.38, -0.95); horseBodyGroup.add(ribbon); skinAccessories.ribbon = ribbon;
+
+            const sprout = new THREE.Group();
+            const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.25, 6), new THREE.MeshLambertMaterial({ color: 0x16a34a }));
+            const leaf = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.08, 0.12), new THREE.MeshLambertMaterial({ color: 0x22c55e }));
+            leaf.position.set(0.1, 0.12, 0); sprout.add(stem, leaf); sprout.position.set(0, 2.4, -1.05);
+            horseBodyGroup.add(sprout); skinAccessories.sprout = sprout;
+
+            const horn = new THREE.Mesh(new THREE.ConeGeometry(0.1, 0.52, 8), new THREE.MeshLambertMaterial({ color: 0xfde047 }));
+            horn.position.set(0, 2.46, -1.25); horn.rotation.x = -0.35; horseBodyGroup.add(horn); skinAccessories.horn = horn;
+
+            const halo = new THREE.Mesh(new THREE.TorusGeometry(0.26, 0.045, 8, 20), new THREE.MeshBasicMaterial({ color: 0xfef08a }));
+            halo.rotation.x = Math.PI / 2; halo.position.set(0, 2.6, -1.05); horseBodyGroup.add(halo); skinAccessories.halo = halo;
+
+            // 무적 방패 구체
+            shieldMesh = new THREE.Mesh(
+                new THREE.SphereGeometry(1.55, 16, 16),
+                new THREE.MeshBasicMaterial({ color: 0x22d3ee, transparent: true, opacity: 0.28, wireframe: true })
+            );
+            shieldMesh.position.set(0, 1.35, -0.1);
+            shieldMesh.visible = false;
+            horseBodyGroup.add(shieldMesh);
+
+            function makeLeg(x, z) {
+                const pivot = new THREE.Group();
+                pivot.position.set(x, 0.85, z);
+                const legMesh = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.72, 0.24), coatMat);
+                legMesh.position.y = -0.36;
+                const hoof = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.16, 0.26), darkMat);
+                hoof.position.y = -0.76;
+                pivot.add(legMesh, hoof);
+                horseBodyGroup.add(pivot);
+                return pivot;
+            }
+
+            legFL = makeLeg(-0.3, -0.62);
+            legFR = makeLeg(0.3, -0.62);
+            legBL = makeLeg(-0.3, 0.62);
+            legBR = makeLeg(0.3, 0.62);
+
+            nameSprite = new THREE.Sprite(new THREE.SpriteMaterial({ transparent: true }));
+            nameSprite.position.set(0, 3.12, -0.65);
+            nameSprite.scale.set(2.1, 0.78, 1);
+            horseBodyGroup.add(nameSprite);
+
+            scene.add(horseGroup);
+        }
+
+        // 1000점 보스 '김천고' 건물 생성
+        function createGimcheonBoss() {
+            bossGroup = new THREE.Group();
+
+            const building = new THREE.Mesh(
+                new THREE.BoxGeometry(3.6, 2.5, 1.6),
+                new THREE.MeshLambertMaterial({ color: 0xe2e8f0 })
+            );
+            const roof = new THREE.Mesh(
+                new THREE.BoxGeometry(3.9, 0.35, 1.8),
+                new THREE.MeshLambertMaterial({ color: 0x1e40af })
+            );
+            roof.position.y = 1.4;
+            bossGroup.add(building, roof);
+
+            // '김천고' 간판 스프라이트
+            const signCanvas = document.createElement("canvas");
+            signCanvas.width = 256; signCanvas.height = 96;
+            const ctx = signCanvas.getContext("2d");
+            ctx.fillStyle = "#1d4ed8";
+            ctx.fillRect(10, 12, 236, 72);
+            ctx.strokeStyle = "#facc15";
+            ctx.lineWidth = 6;
+            ctx.strokeRect(10, 12, 236, 72);
+            ctx.fillStyle = "#ffffff";
+            ctx.font = "bold 46px 'Jua', sans-serif";
+            ctx.textAlign = "center";
+            ctx.textBaseline = "middle";
+            ctx.fillText("🏫 김천고", 128, 50);
+
+            const signSprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(signCanvas) }));
+            signSprite.position.set(0, 0.25, 0.92);
+            signSprite.scale.set(2.8, 1.05, 1);
+            bossGroup.add(signSprite);
+
+            bossGroup.position.set(0, 5.8, -24);
+            bossGroup.visible = false;
+            scene.add(bossGroup);
+
+            targetIndicator = new THREE.Mesh(
+                new THREE.RingGeometry(0.65, 1.05, 20),
+                new THREE.MeshBasicMaterial({ color: 0xef4444, side: THREE.DoubleSide })
+            );
+            targetIndicator.rotation.x = -Math.PI / 2;
+            targetIndicator.position.set(0, 0.04, -9);
+            targetIndicator.visible = false;
+            scene.add(targetIndicator);
+        }
+
+        function createExamTexture() {
+            const c = document.createElement("canvas");
+            c.width = 128; c.height = 160;
+            const ctx = c.getContext("2d");
+            ctx.fillStyle = "#ffffff";
+            ctx.fillRect(0, 0, 128, 160);
+            ctx.strokeStyle = "#334155";
+            ctx.lineWidth = 4;
+            ctx.strokeRect(4, 4, 120, 152);
+            ctx.fillStyle = "#ef4444";
+            ctx.font = "bold 36px 'Jua', sans-serif";
+            ctx.textAlign = "center";
+            ctx.fillText("0점", 64, 52);
+            ctx.fillStyle = "#64748b";
+            ctx.font = "bold 20px 'Jua', sans-serif";
+            ctx.fillText("시험지", 64, 92);
+            ctx.fillRect(20, 114, 88, 6);
+            ctx.fillRect(20, 130, 70, 6);
+            return new THREE.CanvasTexture(c);
+        }
+        const examTexture = createExamTexture();
+
+        function throwExamPaper(laneIndex) {
+            playSound("throw");
+            const examMesh = new THREE.Mesh(
+                new THREE.BoxGeometry(1.15, 1.45, 0.12),
+                new THREE.MeshBasicMaterial({ map: examTexture })
+            );
+            examMesh.position.set(LANES[laneIndex], 4.8, -23);
+            examMesh.userData = { lane: laneIndex, rotSpeed: 4 + Math.random() * 2 };
+            scene.add(examMesh);
+            exams.push(examMesh);
+        }
+
+        function updateNameTagTexture(emoji) {
+            if (!nameSprite) return;
+            const nameCanvas = document.createElement("canvas");
+            nameCanvas.width = 256; nameCanvas.height = 96;
+            const ctx = nameCanvas.getContext("2d");
+            ctx.fillStyle = "rgba(255, 255, 255, 0.92)";
+            ctx.beginPath();
+            if (ctx.roundRect) ctx.roundRect(24, 16, 208, 64, 32);
+            else ctx.rect(24, 16, 208, 64);
+            ctx.fill();
+            ctx.lineWidth = 6;
+            ctx.strokeStyle = "#f59e0b";
+            ctx.stroke();
+
+            ctx.fillStyle = "#1e293b";
+            ctx.font = "bold 38px 'Jua', sans-serif";
+            ctx.textAlign = "center";
+            ctx.textBaseline = "middle";
+            ctx.fillText(`${emoji} 말`, 128, 50);
+
+            if (nameSprite.material.map) nameSprite.material.map.dispose();
+            nameSprite.material.map = new THREE.CanvasTexture(nameCanvas);
+            nameSprite.material.needsUpdate = true;
+        }
+
+        function applyHorseSkin(skinId) {
+            const skin = HORSE_SKINS.find(s => s.id === skinId) || HORSE_SKINS[0];
+            equippedSkinId = skin.id;
+            savePlayerData();
+
+            if (coatMat && snoutMat && darkMat) {
+                coatMat.color.setHex(skin.coatColor);
+                snoutMat.color.setHex(skin.snoutColor);
+                darkMat.color.setHex(skin.maneColor);
+            }
+            Object.keys(skinAccessories).forEach(key => {
+                if (skinAccessories[key]) skinAccessories[key].visible = (key === skin.accessory);
+            });
+
+            document.getElementById("hud-skin-name").textContent = `${skin.emoji} ${skin.name}`;
+            updateNameTagTexture(skin.emoji);
+            renderSkinGrid();
+        }
+
+        function openSkinModal() {
+            if (isPlaying) isPausedByModal = true;
+            updateCarrotDisplays();
+            renderSkinGrid();
+            document.getElementById("gacha-result-box").classList.add("hidden");
+            document.getElementById("gacha-hint-text").textContent = "당근 10개를 사용하면 새로운 스킨을 뽑을 수 있어요! (F1: 치트)";
+            document.getElementById("gacha-hint-text").className = "text-sm text-slate-500 mb-3";
+            document.getElementById("skin-modal").classList.remove("hidden");
+        }
+
+        function closeSkinModal() {
+            document.getElementById("skin-modal").classList.add("hidden");
+            if (isPausedByModal) {
+                isPausedByModal = false;
+                if (clock) clock.getDelta();
+            }
+        }
+
+        function drawHorseSkin() {
+            const hintEl = document.getElementById("gacha-hint-text");
+            const resultBox = document.getElementById("gacha-result-box");
+            const btn = document.getElementById("draw-gacha-btn");
+
+            if (totalCarrots < GACHA_COST) {
+                hintEl.textContent = `🥕 당근이 부족해요! (${GACHA_COST - totalCarrots}개 더 필요)`;
+                hintEl.className = "text-sm text-rose-600 font-bold mb-3";
+                btn.classList.remove("animate-shake");
+                void btn.offsetWidth;
+                btn.classList.add("animate-shake");
+                return;
+            }
+
+            totalCarrots -= GACHA_COST;
+            updateCarrotDisplays();
+            playSound("gacha");
+
+            const lockedList = HORSE_SKINS.filter(s => !unlockedSkins.includes(s.id));
+            let drawnSkin;
+            let isNew = false;
+
+            if (lockedList.length > 0) {
+                drawnSkin = lockedList[Math.floor(Math.random() * lockedList.length)];
+                unlockedSkins.push(drawnSkin.id);
+                isNew = true;
+            } else {
+                drawnSkin = HORSE_SKINS[Math.floor(Math.random() * HORSE_SKINS.length)];
+                totalCarrots += 5;
+                updateCarrotDisplays();
+            }
+
+            applyHorseSkin(drawnSkin.id);
+            savePlayerData();
+
+            resultBox.classList.remove("hidden", "animate-reveal");
+            void resultBox.offsetWidth;
+            resultBox.classList.add("animate-reveal");
+            document.getElementById("gacha-result-badge").textContent = isNew
+                ? `✨ [${drawnSkin.rarity}] 새로운 스킨 획득 & 자동 장착! ✨`
+                : `🎉 모든 스킨 수집 완료! 보너스 당근 +5개 환급!`;
+            document.getElementById("gacha-result-text").textContent = `${drawnSkin.emoji} ${drawnSkin.name}`;
+        }
+
+        function renderSkinGrid() {
+            const grid = document.getElementById("skin-grid");
+            if (!grid) return;
+            document.getElementById("skin-collection-count").textContent = `${unlockedSkins.length} / ${HORSE_SKINS.length} 보유`;
+            grid.innerHTML = "";
+
+            HORSE_SKINS.forEach(skin => {
+                const isUnlocked = unlockedSkins.includes(skin.id);
+                const isEquipped = equippedSkinId === skin.id;
+                const card = document.createElement("button");
+                card.type = "button";
+
+                if (isUnlocked) {
+                    card.className = `${skin.cardBg} border-2 ${isEquipped ? "ring-4 ring-purple-500 border-purple-600" : ""} rounded-2xl p-2.5 flex flex-col items-center justify-center transition cursor-pointer hover:scale-[1.03]`;
+                    card.onclick = () => { applyHorseSkin(skin.id); playSound("move"); };
+                    card.innerHTML = `
+                        <span class="text-3xl mb-1">${skin.emoji}</span>
+                        <span class="text-sm text-slate-800 font-bold leading-tight">${skin.name}</span>
+                        <span class="mt-1 text-xs px-2 py-0.5 rounded-full ${isEquipped ? "bg-purple-600 text-white" : "bg-white text-slate-600"}">
+                            ${isEquipped ? "장착 중" : "입히기"}
+                        </span>`;
+                } else {
+                    card.className = "bg-slate-100 border-2 border-slate-200 rounded-2xl p-2.5 flex flex-col items-center justify-center opacity-70 cursor-not-allowed";
+                    card.disabled = true;
+                    card.innerHTML = `
+                        <span class="text-3xl mb-1 grayscale">🔒</span>
+                        <span class="text-sm text-slate-500 font-bold leading-tight">??? 스킨</span>
+                        <span class="mt-1 text-xs px-2 py-0.5 rounded-full bg-slate-200 text-slate-500">미보유</span>`;
+                }
+                grid.appendChild(card);
+            });
+        }
+
+        function spawnScenery(zPos) {
+            const group = new THREE.Group();
+            [-1, 1].forEach(side => {
+                const xOffset = side * (LANE_WIDTH * 2.2 + Math.random() * 5);
+                const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.25, 0.35, 1.8, 6), new THREE.MeshLambertMaterial({ color: 0x78350f }));
+                trunk.position.set(xOffset, 0.9, 0);
+                const leaves = new THREE.Mesh(new THREE.ConeGeometry(1.35, 2.8, 7), new THREE.MeshLambertMaterial({ color: 0x16a34a }));
+                leaves.position.set(xOffset, 2.7, 0);
+                group.add(trunk, leaves);
+            });
+            group.position.z = zPos;
+            scene.add(group);
+            sceneryItems.push(group);
+        }
+
+        function spawnObstacleWave(zPos) {
+            const blockedLane = Math.floor(Math.random() * 3);
+            const types = ["low_fence", "high_gate", "hay_bale"];
+            const chosenType = types[Math.floor(Math.random() * types.length)];
+
+            const obsGroup = new THREE.Group();
+            obsGroup.position.set(LANES[blockedLane], 0, zPos);
+
+            if (chosenType === "low_fence") {
+                const woodMat = new THREE.MeshLambertMaterial({ color: 0xd97706 });
+                const postL = new THREE.Mesh(new THREE.BoxGeometry(0.22, 1.1, 0.22), woodMat); postL.position.set(-0.9, 0.55, 0);
+                const postR = new THREE.Mesh(new THREE.BoxGeometry(0.22, 1.1, 0.22), woodMat); postR.position.set(0.9, 0.55, 0);
+                const barTop = new THREE.Mesh(new THREE.BoxGeometry(2.1, 0.22, 0.18), woodMat); barTop.position.set(0, 0.9, 0);
+                obsGroup.add(postL, postR, barTop);
+            } else if (chosenType === "high_gate") {
+                const gateMat = new THREE.MeshLambertMaterial({ color: 0xe11d48 });
+                const pillarMat = new THREE.MeshLambertMaterial({ color: 0x9f1239 });
+                const pL = new THREE.Mesh(new THREE.BoxGeometry(0.28, 2.7, 0.28), pillarMat); pL.position.set(-1.05, 1.35, 0);
+                const pR = new THREE.Mesh(new THREE.BoxGeometry(0.28, 2.7, 0.28), pillarMat); pR.position.set(1.05, 1.35, 0);
+                const topBeam = new THREE.Mesh(new THREE.BoxGeometry(2.4, 1.25, 0.35), gateMat); topBeam.position.set(0, 2.05, 0);
+                obsGroup.add(pL, pR, topBeam);
+            } else {
+                const hay = new THREE.Mesh(new THREE.BoxGeometry(2.0, 2.2, 1.4), new THREE.MeshLambertMaterial({ color: 0xeab308 }));
+                hay.position.set(0, 1.1, 0);
+                obsGroup.add(hay);
+            }
+            obsGroup.userData = { type: chosenType, lane: blockedLane };
+            scene.add(obsGroup);
+            obstacles.push(obsGroup);
+
+            const safeLanes = [0, 1, 2].filter(l => l !== blockedLane);
+            const carrotLane = safeLanes[Math.floor(Math.random() * safeLanes.length)];
+            spawnCarrot(LANES[carrotLane], zPos);
+
+            if (Math.random() < 0.22) {
+                const powerLane = safeLanes.find(l => l !== carrotLane);
+                if (powerLane !== undefined) {
+                    const roll = Math.random();
+                    const pType = roll < 0.4 ? "magnet" : (roll < 0.78 ? "shield" : "booster");
+                    spawnPowerup(LANES[powerLane], zPos - 5, pType);
+                }
+            }
+        }
+
+        function spawnCarrot(xPos, zPos) {
+            const carrotGroup = new THREE.Group();
+            const body = new THREE.Mesh(new THREE.ConeGeometry(0.22, 0.85, 8), new THREE.MeshLambertMaterial({ color: 0xf97316 }));
+            body.rotation.x = Math.PI;
+            const leaf = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.24, 0.24), new THREE.MeshLambertMaterial({ color: 0x22c55e }));
+            leaf.position.y = 0.48;
+            carrotGroup.add(body, leaf);
+            carrotGroup.position.set(xPos, 1.15, zPos);
+            scene.add(carrotGroup);
+            carrots.push(carrotGroup);
+        }
+
+        function spawnPowerup(xPos, zPos, type) {
+            const pGroup = new THREE.Group();
+            let color = 0x06b6d4;
+            let geo = new THREE.OctahedronGeometry(0.42, 0);
+            if (type === "magnet") { color = 0x6366f1; geo = new THREE.TorusGeometry(0.36, 0.13, 8, 16); }
+            else if (type === "booster") { color = 0xf43f5e; geo = new THREE.ConeGeometry(0.34, 0.85, 6); }
+            const mesh = new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ color, emissive: color, emissiveIntensity: 0.35 }));
+            pGroup.add(mesh);
+            pGroup.position.set(xPos, 1.25, zPos);
+            pGroup.userData = { type };
+            scene.add(pGroup);
+            powerups.push(pGroup);
+        }
+
+        function triggerButtonFeedback(btnId) {
+            const btn = document.getElementById(btnId);
+            if (!btn) return;
+            btn.classList.add("pressed");
+            setTimeout(() => btn.classList.remove("pressed"), 140);
+        }
+
+        function moveLeft() {
+            triggerButtonFeedback("btn-left");
+            if (!isPlaying || isPausedByModal) return;
+            if (currentLane > 0) {
+                currentLane--;
+                targetX = LANES[currentLane];
+                playSound("move");
+            }
+        }
+
+        function moveRight() {
+            triggerButtonFeedback("btn-right");
+            if (!isPlaying || isPausedByModal) return;
+            if (currentLane < 2) {
+                currentLane++;
+                targetX = LANES[currentLane];
+                playSound("move");
+            }
+        }
+
+        function jump() {
+            triggerButtonFeedback("btn-jump");
+            if (!isPlaying || isPausedByModal) return;
+            if (!isJumping) {
+                isJumping = true;
+                jumpCount = 1;
+                velocityY = JUMP_FORCE;
+                if (isSliding) { isSliding = false; slideTimer = 0; horseBodyGroup.scale.y = 1; }
+                playSound("jump");
+            } else if (jumpCount < 2 && !boosterActive) {
+                jumpCount = 2;
+                velocityY = JUMP_FORCE * 0.92;
+                spawnBurstParticles(horseGroup.position.clone(), 0x38bdf8, 8);
+                showFloatingText("더블 점프! ⬆️", "text-sky-300");
+                playSound("jump");
+            }
+        }
+
+        function slide() {
+            triggerButtonFeedback("btn-slide");
+            if (!isPlaying || isPausedByModal) return;
+            if (isJumping) velocityY = -24;
+            isSliding = true;
+            slideTimer = SLIDE_DURATION;
+            horseBodyGroup.scale.y = 0.52;
+            playSound("slide");
+        }
+
+        // 키보드 이벤트 (F1 치트키 포함)
+        window.addEventListener("keydown", (e) => {
+            if (e.code === "F1") {
+                e.preventDefault();
+                totalCarrots += CHEAT_AMOUNT;
+                savePlayerData();
+                updateCarrotDisplays();
+                playSound("gacha");
+                showFloatingText("💰 당근 10,000,000,000,000개 획득!", "text-yellow-300");
+                return;
+            }
+            if (e.repeat) return;
+            if (e.code === "KeyA" || e.code === "ArrowLeft") moveLeft();
+            else if (e.code === "KeyD" || e.code === "ArrowRight") moveRight();
+            else if (e.code === "KeyW" || e.code === "ArrowUp" || e.code === "Space") { e.preventDefault(); jump(); }
+            else if (e.code === "KeyS" || e.code === "ArrowDown") { e.preventDefault(); slide(); }
+        });
+
+        function setupTouchSwipeEvents(element) {
+            let startX = 0, startY = 0;
+            element.addEventListener("touchstart", (e) => {
+                if (e.touches.length > 0) { startX = e.touches[0].clientX; startY = e.touches[0].clientY; }
+            }, { passive: true });
+            element.addEventListener("touchend", (e) => {
+                if (e.changedTouches.length === 0) return;
+                const dx = e.changedTouches[0].clientX - startX;
+                const dy = e.changedTouches[0].clientY - startY;
+                if (Math.abs(dx) < 25 && Math.abs(dy) < 25) return;
+                if (Math.abs(dx) > Math.abs(dy)) { dx < 0 ? moveLeft() : moveRight(); }
+                else { dy < 0 ? jump() : slide(); }
+            }, { passive: true });
+        }
+
+        function setupCameraDragEvents(element) {
+            element.addEventListener("mousedown", (e) => { isMouseDown = true; prevMouseX = e.clientX; prevMouseY = e.clientY; });
+            window.addEventListener("mouseup", () => { isMouseDown = false; });
+            window.addEventListener("mousemove", (e) => {
+                if (!isMouseDown) return;
+                camOffsetYaw = Math.max(-0.55, Math.min(0.55, camOffsetYaw - (e.clientX - prevMouseX) * 0.005));
+                camOffsetPitch = Math.max(-1.5, Math.min(3.0, camOffsetPitch + (e.clientY - prevMouseY) * 0.015));
+                prevMouseX = e.clientX; prevMouseY = e.clientY;
+            });
+        }
+
+        function resetCameraAngle() { camOffsetYaw = 0; camOffsetPitch = 0; }
+
+        function startGame() {
+            document.getElementById("start-overlay").classList.add("hidden");
+            document.getElementById("gameover-overlay").classList.add("hidden");
+            document.getElementById("skin-modal").classList.add("hidden");
+
+            [...obstacles, ...carrots, ...powerups, ...exams, ...particles].forEach(obj => scene.remove(obj));
+            obstacles = []; carrots = []; powerups = []; exams = []; particles = [];
+
+            bossActive = false; bossIsAiming = false; bossAttackTimer = 0;
+            if (bossGroup) { bossGroup.visible = false; bossGroup.position.set(0, 5.8, -24); }
+            if (targetIndicator) targetIndicator.visible = false;
+            document.getElementById("boss-warning-banner").classList.add("hidden");
+            if (scene) { scene.background.setHex(0x7dd3fc); scene.fog.color.setHex(0x7dd3fc); }
+
+            currentLane = 1; targetX = 0; horseY = 0; velocityY = 0;
+            isJumping = false; isSliding = false; slideTimer = 0; jumpCount = 0;
+            isPausedByModal = false;
+            horseGroup.position.set(0, 0, 0);
+            horseBodyGroup.scale.y = 1;
+
+            comboCount = 0; comboTimer = 0;
+            feverActive = false; feverTimer = 0;
+            magnetActive = false; magnetTimer = 0;
+            hasShield = false; boosterActive = false; boosterTimer = 0;
+            updateBuffHUD();
+            assignNextMission();
+
+            gameSpeed = 18; distanceScore = 0; runCarrotCount = 0; spawnTimer = 0;
+            document.getElementById("score-display").textContent = "0";
+            updateCarrotDisplays();
+
+            for (let i = 1; i <= 4; i++) spawnObstacleWave(-i * 22 - 15);
+
+            isPlaying = true;
+            if (clock) clock.getDelta();
+        }
+
+        function endGame() {
+            isPlaying = false;
+            playSound("crash");
+            const finalTotalScore = Math.floor(distanceScore) + runCarrotCount * 10;
+            document.getElementById("final-score").textContent = finalTotalScore;
+            document.getElementById("final-carrots").textContent = runCarrotCount;
+            updateCarrotDisplays();
+
+            const badge = document.getElementById("new-record-badge");
+            if (finalTotalScore > bestScore) {
+                bestScore = finalTotalScore;
+                savePlayerData();
+                badge.classList.remove("hidden");
+            } else {
+                badge.classList.add("hidden");
+            }
+            document.getElementById("gameover-overlay").classList.remove("hidden");
+        }
+
+        function animateLoop() {
+            requestAnimationFrame(animateLoop);
+            const dt = Math.min(clock ? clock.getDelta() : 0.016, 0.05);
+            const elapsed = clock ? clock.getElapsedTime() : 0;
+
+            camera.position.set(Math.sin(camOffsetYaw) * 9.5, 5.2 + camOffsetPitch, Math.cos(camOffsetYaw) * 8.5);
+            camera.lookAt(0, 1.5, -8);
+
+            // 파티클 업데이트
+            for (let i = particles.length - 1; i >= 0; i--) {
+                const p = particles[i];
+                p.position.x += p.userData.vx * dt;
+                p.position.y += p.userData.vy * dt;
+                p.position.z += p.userData.vz * dt;
+                p.userData.vy -= 18 * dt;
+                p.userData.life -= dt;
+                if (p.userData.life <= 0) { scene.remove(p); particles.splice(i, 1); }
+            }
+
+            if (isPlaying && !isPausedByModal) {
+                if (comboTimer > 0) { comboTimer -= dt; if (comboTimer <= 0) comboCount = 0; }
+                if (feverActive) { feverTimer -= dt; if (feverTimer <= 0) feverActive = false; }
+                if (magnetActive) { magnetTimer -= dt; if (magnetTimer <= 0) magnetActive = false; }
+                if (boosterActive) { boosterTimer -= dt; if (boosterTimer <= 0) boosterActive = false; }
+                updateBuffHUD();
+
+                const effectiveSpeed = boosterActive ? 46 : (feverActive ? Math.min(44, gameSpeed * 1.45) : gameSpeed);
+                gameSpeed = Math.min(34, gameSpeed + dt * 0.35);
+                distanceScore += effectiveSpeed * dt * 0.6;
+
+                const currentTotalScore = Math.floor(distanceScore) + runCarrotCount * 10;
+                document.getElementById("score-display").textContent = currentTotalScore;
+                progressMission("score", currentTotalScore);
+
+                if (!bossActive && currentTotalScore >= BOSS_TRIGGER_SCORE) {
+                    bossActive = true; bossAttackTimer = 0; bossIsAiming = false;
+                    if (bossGroup) bossGroup.visible = true;
+                    scene.background.setHex(0xfdba74);
+                    scene.fog.color.setHex(0xfdba74);
+                    document.getElementById("boss-warning-banner").classList.remove("hidden");
+                    playSound("boss");
+                }
+
+                if (bossActive && bossGroup) {
+                    bossGroup.position.y = 5.8 + Math.sin(elapsed * 3.5) * 0.3;
+                    bossAttackTimer += dt;
+                    if (bossAttackTimer < 1.3) {
+                        bossIsAiming = false;
+                        targetIndicator.visible = false;
+                        bossGroup.position.x += (Math.sin(elapsed * 2.2) * LANE_WIDTH - bossGroup.position.x) * Math.min(1, dt * 5);
+                    } else if (bossAttackTimer < 2.25) {
+                        if (!bossIsAiming) {
+                            bossIsAiming = true;
+                            bossTargetLane = Math.random() < 0.75 ? currentLane : Math.floor(Math.random() * 3);
+                            targetIndicator.visible = true;
+                            targetIndicator.position.x = LANES[bossTargetLane];
+                        }
+                        bossGroup.position.x += (LANES[bossTargetLane] - bossGroup.position.x) * Math.min(1, dt * 10);
+                        const pulse = 1 + Math.sin(elapsed * 20) * 0.2;
+                        targetIndicator.scale.set(pulse, pulse, 1);
+                    } else {
+                        throwExamPaper(bossTargetLane);
+                        bossAttackTimer = 0; bossIsAiming = false; targetIndicator.visible = false;
+                    }
+                }
+
+                // 좌우 이동 + 몸 기울기
+                const dx = targetX - horseGroup.position.x;
+                horseGroup.position.x += dx * Math.min(1, dt * 15);
+                horseBodyGroup.rotation.z = Math.max(-0.22, Math.min(0.22, -dx * 0.14));
+
+                if (boosterActive) {
+                    horseY += (3.8 - horseY) * Math.min(1, dt * 8);
+                    velocityY = 0; isJumping = false; jumpCount = 0;
+                } else if (isJumping) {
+                    horseY += velocityY * dt;
+                    velocityY += GRAVITY * dt;
+                    if (horseY <= 0) { horseY = 0; velocityY = 0; isJumping = false; jumpCount = 0; }
+                }
+                horseGroup.position.y = horseY;
+
+                if (isSliding) {
+                    slideTimer -= dt;
+                    if (slideTimer <= 0) { isSliding = false; horseBodyGroup.scale.y = 1; }
+                }
+
+                const runCycle = elapsed * (effectiveSpeed * 0.75);
+                if (!isJumping && !isSliding && !boosterActive) {
+                    legFL.rotation.x = Math.sin(runCycle) * 0.7;
+                    legFR.rotation.x = -Math.sin(runCycle) * 0.7;
+                    legBL.rotation.x = -Math.sin(runCycle) * 0.7;
+                    legBR.rotation.x = Math.sin(runCycle) * 0.7;
+                    horseBodyGroup.position.y = Math.abs(Math.cos(runCycle)) * 0.12;
+                } else {
+                    legFL.rotation.x = 0.4; legFR.rotation.x = 0.4;
+                    legBL.rotation.x = -0.4; legBR.rotation.x = -0.4;
+                    horseBodyGroup.position.y = 0;
+                }
+                horseTail.rotation.z = Math.sin(runCycle * 1.2) * 0.25;
+
+                trackStripes.forEach(s => { s.position.z += effectiveSpeed * dt; if (s.position.z > 12) s.position.z -= 120; });
+                sceneryItems.forEach(item => { item.position.z += effectiveSpeed * dt; if (item.position.z > 14) item.position.z -= 108; });
+
+                spawnTimer += effectiveSpeed * dt;
+                if (spawnTimer >= 21) { spawnTimer = 0; spawnObstacleWave(-95); }
+
+                for (let i = obstacles.length - 1; i >= 0; i--) {
+                    const obs = obstacles[i];
+                    obs.position.z += effectiveSpeed * dt;
+
+                    const sameLane = Math.abs(horseGroup.position.x - obs.position.x) < 0.85;
+                    const inZRange = obs.position.z > -0.95 && obs.position.z < 0.95;
+
+                    if (sameLane && inZRange) {
+                        const type = obs.userData.type;
+                        const hit = (type === "low_fence" && horseY < 0.85) || (type === "high_gate" && !isSliding && horseY < 1.8) || (type === "hay_bale" && horseY < 1.85);
+                        if (hit) {
+                            if (feverActive || boosterActive) {
+                                distanceScore += 25;
+                                spawnBurstParticles(obs.position.clone(), 0xfacc15, 10);
+                                showFloatingText("💥 격파! +25", "text-yellow-300");
+                                scene.remove(obs); obstacles.splice(i, 1); continue;
+                            } else if (hasShield) {
+                                hasShield = false; updateBuffHUD();
+                                spawnBurstParticles(obs.position.clone(), 0x22d3ee, 10);
+                                showFloatingText("🛡️ 방어!", "text-cyan-300");
+                                scene.remove(obs); obstacles.splice(i, 1); continue;
+                            } else {
+                                endGame(); break;
+                            }
+                        }
+                    }
+                    if (obs.position.z > 14) { scene.remove(obs); obstacles.splice(i, 1); }
+                }
+
+                for (let i = exams.length - 1; i >= 0; i--) {
+                    const ex = exams[i];
+                    ex.position.z += (effectiveSpeed * 1.18) * dt;
+                    ex.rotation.z += ex.userData.rotSpeed * dt;
+                    if (ex.position.y > 0.95) ex.position.y = Math.max(0.95, ex.position.y - 10.5 * dt);
+
+                    const sameLane = Math.abs(horseGroup.position.x - ex.position.x) < 0.85;
+                    const inZRange = ex.position.z > -0.95 && ex.position.z < 0.95;
+                    if (sameLane && inZRange && horseY < ex.position.y + 0.6) {
+                        if (feverActive || boosterActive) {
+                            distanceScore += 30;
+                            spawnBurstParticles(ex.position.clone(), 0xffffff, 10);
+                            showFloatingText("📄 시험지 격파! +30", "text-yellow-300");
+                            scene.remove(ex); exams.splice(i, 1); continue;
+                        } else if (hasShield) {
+                            hasShield = false; updateBuffHUD();
+                            showFloatingText("🛡️ 시험지 방어!", "text-cyan-300");
+                            scene.remove(ex); exams.splice(i, 1); continue;
+                        } else {
+                            endGame(); break;
+                        }
+                    }
+                    if (ex.position.z > 14) { scene.remove(ex); exams.splice(i, 1); }
+                }
+
+                for (let i = powerups.length - 1; i >= 0; i--) {
+                    const p = powerups[i];
+                    p.position.z += effectiveSpeed * dt;
+                    p.rotation.y += dt * 4;
+                    const sameLane = Math.abs(horseGroup.position.x - p.position.x) < 1.0;
+                    const inZRange = p.position.z > -1.1 && p.position.z < 1.1;
+                    if (sameLane && inZRange) {
+                        if (p.userData.type === "magnet") {
+                            magnetActive = true; magnetTimer = 6.0;
+                            spawnBurstParticles(p.position.clone(), 0x6366f1, 12);
+                            showFloatingText("🧲 자석 ON!", "text-indigo-300");
+                        } else if (p.userData.type === "booster") {
+                            boosterActive = true; boosterTimer = 3.2;
+                            spawnBurstParticles(p.position.clone(), 0xf43f5e, 16);
+                            showFloatingText("🚀 슈퍼 부스터!!", "text-rose-300");
+                        } else {
+                            hasShield = true;
+                            spawnBurstParticles(p.position.clone(), 0x22d3ee, 12);
+                            showFloatingText("🛡️ 방패 획득!", "text-cyan-300");
+                        }
+                        playSound("powerup"); updateBuffHUD();
+                        scene.remove(p); powerups.splice(i, 1); continue;
+                    }
+                    if (p.position.z > 14) { scene.remove(p); powerups.splice(i, 1); }
+                }
+
+                for (let i = carrots.length - 1; i >= 0; i--) {
+                    const c = carrots[i];
+                    c.position.z += effectiveSpeed * dt;
+                    c.rotation.y += dt * 3.5;
+
+                    if (magnetActive && c.position.z > -20 && c.position.z < 2) {
+                        c.position.x += (horseGroup.position.x - c.position.x) * Math.min(1, dt * 12);
+                        c.position.y += ((horseY + 1.1) - c.position.y) * Math.min(1, dt * 12);
+                    }
+
+                    const sameLane = Math.abs(horseGroup.position.x - c.position.x) < 1.05;
+                    const inZRange = c.position.z > -1.15 && c.position.z < 1.15;
+                    if (sameLane && inZRange) {
+                        runCarrotCount += 1;
+                        totalCarrots += 1;
+                        comboCount += 1;
+                        comboTimer = 3.5;
+
+                        if (comboCount % 5 === 0) {
+                            feverActive = true; feverTimer = 4.0;
+                            playSound("gacha");
+                            showFloatingText("⚡ 피버 무적 발동!", "text-yellow-300");
+                            progressMission("fever", 1);
+                        } else {
+                            playSound("carrot");
+                        }
+                        progressMission("carrots", 1);
+                        spawnBurstParticles(c.position.clone(), 0xf97316, 8);
+                        savePlayerData(); updateCarrotDisplays(); updateBuffHUD();
+                        scene.remove(c); carrots.splice(i, 1); continue;
+                    }
+                    if (c.position.z > 14) { scene.remove(c); carrots.splice(i, 1); }
+                }
+            } else {
+                if (horseBodyGroup) horseBodyGroup.position.y = Math.sin(elapsed * 3) * 0.05;
+            }
+
+            renderer.render(scene, camera);
+        }
+
+        function onWindowResize() {
+            const container = document.getElementById("game-container");
+            if (!container || !camera || !renderer) return;
+            camera.aspect = container.clientWidth / container.clientHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(container.clientWidth, container.clientHeight);
+        }
+
+        window.onload = function () {
+            loadPlayerData();
+            initThreeJS();
+            animateLoop();
+        };
+    </script>
+</body>
+</html>
