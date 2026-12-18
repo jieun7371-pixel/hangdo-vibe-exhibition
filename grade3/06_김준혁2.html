@@ -1,0 +1,1082 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SHADOW BOXING AI - 1인칭 웹캠 복싱</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Google Fonts -->
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;800&family=Orbitron:wght@600;800;900&display=swap" rel="stylesheet">
+  <!-- MediaPipe Holistic (얼굴 + 양손 동시 인식) -->
+  <script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils/camera_utils.js" crossorigin="anonymous"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@mediapipe/holistic/holistic.js" crossorigin="anonymous"></script>
+
+  <style>
+    * { box-sizing: border-box; user-select: none; }
+    body {
+      margin: 0;
+      padding: 0;
+      background: #09090b;
+      color: #f8fafc;
+      font-family: 'Inter', sans-serif;
+      overflow: hidden;
+      height: 100vh;
+      width: 100vw;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .font-orbitron { font-family: 'Orbitron', sans-serif; }
+    #game-wrapper {
+      position: relative;
+      width: 100%;
+      height: 100vh;
+      max-width: 1100px;
+      max-height: 760px;
+      background: #0f172a;
+      overflow: hidden;
+      box-shadow: 0 0 60px rgba(239, 68, 68, 0.25);
+    }
+    canvas#gameCanvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
+    #webcamVideo {
+      transform: scaleX(-1);
+      object-fit: cover;
+    }
+    .hit-flash {
+      animation: flashRed 0.25s ease-out;
+    }
+    @keyframes flashRed {
+      0% { box-shadow: inset 0 0 120px rgba(239, 68, 68, 0.9); }
+      100% { box-shadow: inset 0 0 0 rgba(239, 68, 68, 0); }
+    }
+    .neon-red { text-shadow: 0 0 14px rgba(239, 68, 68, 0.85); }
+    .neon-blue { text-shadow: 0 0 14px rgba(56, 189, 248, 0.85); }
+  </style>
+</head>
+<body>
+
+  <div id="game-wrapper" class="sm:rounded-2xl sm:h-[92vh] sm:border border-slate-700/80">
+    <!-- 1인칭 복싱 캔버스 -->
+    <canvas id="gameCanvas"></canvas>
+
+    <!-- 상단 체력 바 & 점수 HUD -->
+    <div class="absolute top-3 left-3 right-3 flex justify-between items-start gap-3 pointer-events-none z-10">
+      <!-- 플레이어 HP -->
+      <div class="w-[38%] max-w-xs bg-slate-950/75 backdrop-blur-md border border-sky-500/40 rounded-xl p-2.5">
+        <div class="flex justify-between items-center mb-1">
+          <span class="font-orbitron text-xs sm:text-sm font-bold text-sky-400">YOU</span>
+          <span id="playerHpText" class="font-orbitron text-xs font-bold text-white">100</span>
+        </div>
+        <div class="w-full h-3 bg-slate-800 rounded-full overflow-hidden">
+          <div id="playerHpBar" class="h-full bg-gradient-to-r from-sky-500 to-cyan-300 transition-all duration-150" style="width: 100%;"></div>
+        </div>
+      </div>
+
+      <!-- 중앙 점수 / 라운드 상태 -->
+      <div class="bg-slate-950/80 backdrop-blur-md border border-amber-500/40 rounded-xl px-4 py-1.5 text-center">
+        <div id="roundEl" class="text-[10px] uppercase tracking-widest text-amber-400 font-bold">ROUND 1</div>
+        <div id="scoreEl" class="font-orbitron text-lg sm:text-2xl font-black text-white leading-none">0</div>
+        <div id="comboEl" class="text-[10px] font-bold text-amber-300 mt-0.5 hidden">COMBO x2</div>
+      </div>
+
+      <!-- AI 상대 HP -->
+      <div class="w-[38%] max-w-xs bg-slate-950/75 backdrop-blur-md border border-rose-500/40 rounded-xl p-2.5">
+        <div class="flex justify-between items-center mb-1">
+          <span id="aiHpText" class="font-orbitron text-xs font-bold text-white">100</span>
+          <span id="aiNameEl" class="font-orbitron text-xs sm:text-sm font-bold text-rose-400">TYSON LV.1</span>
+        </div>
+        <div class="w-full h-3 bg-slate-800 rounded-full overflow-hidden flex justify-end">
+          <div id="aiHpBar" class="h-full bg-gradient-to-l from-rose-600 to-orange-400 transition-all duration-150" style="width: 100%;"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 중앙 타격/회피/일시정지 텍스트 알림 -->
+    <div id="actionBanner" class="pointer-events-none absolute top-24 left-1/2 -translate-x-1/2 font-orbitron text-2xl sm:text-4xl font-black tracking-wider opacity-0 transition-opacity duration-150 z-20">
+    </div>
+
+    <!-- 웹캠 미니 프리뷰 (우측 하단 바깥쪽 느낌으로 겹침 최소화) -->
+    <div id="webcamBox" class="hidden fixed bottom-4 right-4 w-40 sm:w-48 bg-slate-900/95 border-2 border-sky-500/60 rounded-xl overflow-hidden shadow-2xl z-40">
+      <div class="relative w-full h-28 sm:h-32 bg-black">
+        <video id="webcamVideo" class="w-full h-full" autoplay playsinline muted></video>
+        <div class="absolute top-1 left-1 px-1.5 py-0.5 rounded bg-slate-900/85 text-[10px] font-bold flex items-center gap-1">
+          <span id="statusDot" class="w-2 h-2 rounded-full bg-amber-400 inline-block"></span>
+          <span id="statusText" class="text-slate-200">인식 대기</span>
+        </div>
+        <div id="headUI" class="absolute top-1 right-1 px-1.5 py-0.5 rounded bg-slate-900/85 text-[10px] font-bold text-emerald-300">
+          정면
+        </div>
+        <div class="absolute bottom-1 left-1 right-1 bg-slate-900/85 rounded-md h-5 flex items-center justify-between px-1.5 text-[10px] font-bold">
+          <span id="handLeftUI" class="text-slate-400">왼손:✋</span>
+          <span id="handRightUI" class="text-slate-400">오른손:✋</span>
+        </div>
+      </div>
+      <div class="px-2 py-1 text-[10px] text-center text-slate-300 bg-slate-950/90">
+        Space: 시작 / 한손✋: 일시정지
+      </div>
+    </div>
+
+    <!-- 시작 화면 오버레이 -->
+    <div id="startOverlay" class="absolute inset-0 bg-slate-950/88 backdrop-blur-sm flex flex-col items-center justify-center p-6 text-center z-30">
+      <div class="mb-2 px-3 py-1 rounded-full bg-rose-500/20 border border-rose-400/50 text-rose-300 text-xs font-bold tracking-widest uppercase">
+        1st Person Webcam Boxing AI
+      </div>
+      <h1 class="font-orbitron text-4xl sm:text-6xl font-black text-white neon-red mb-3">
+        SHADOW<br/><span class="text-sky-400 neon-blue">BOXING</span>
+      </h1>
+      <p class="text-slate-300 text-sm max-w-md mb-5 leading-relaxed">
+        웹캠으로 <span class="text-sky-300 font-bold">두 손과 얼굴</span>을 동시에 인식해 AI 복서와 대결하세요!
+      </p>
+
+      <div class="w-full max-w-sm bg-slate-900/85 border border-slate-700 rounded-xl p-4 mb-6 text-left text-xs text-slate-300 space-y-2">
+        <div class="flex justify-between"><span>⌨️ Space 키</span><span class="text-emerald-300 font-bold">게임 시작 / 재개</span></div>
+        <div class="flex justify-between"><span>✋ 아무 손이나 펼치기</span><span class="text-amber-300 font-bold">일시정지 (PAUSE)</span></div>
+        <div class="flex justify-between"><span>🙆 얼굴 좌/우 기울이기</span><span class="text-sky-300 font-bold">상대 공격 회피</span></div>
+        <div class="flex justify-between"><span>👊 왼손 주먹 앞으로</span><span class="text-white font-bold">잽 (7 DMG)</span></div>
+        <div class="flex justify-between"><span>💥 오른손 주먹 앞으로</span><span class="text-rose-300 font-bold">카운터 (16 DMG)</span></div>
+        <div class="flex justify-between"><span>⚡ 잽 직후 오른손</span><span class="text-amber-300 font-bold">1-2 콤보 (26 DMG!)</span></div>
+        <div class="pt-2 border-t border-slate-800 text-[11px] text-slate-400">
+          키보드: <kbd class="px-1 bg-slate-800 rounded text-sky-300">A/D</kbd> 회피 · <kbd class="px-1 bg-slate-800 rounded text-white">J</kbd> 잽 · <kbd class="px-1 bg-slate-800 rounded text-rose-300">K</kbd> 카운터 · <kbd class="px-1 bg-slate-800 rounded text-amber-300">Space</kbd> 시작/정지
+        </div>
+      </div>
+
+      <button id="startWebcamBtn" class="w-full max-w-xs py-3.5 rounded-xl bg-gradient-to-r from-rose-600 to-orange-500 hover:from-rose-500 hover:to-orange-400 text-white font-bold text-base shadow-lg transition transform active:scale-95 cursor-pointer mb-3">
+        웹캠으로 대결 시작
+      </button>
+      <button id="startKeyboardBtn" class="w-full max-w-xs py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-600 text-slate-200 font-semibold text-sm transition cursor-pointer">
+        키보드 모드로만 플레이
+      </button>
+    </div>
+
+    <!-- 일시정지 오버레이 -->
+    <div id="pauseOverlay" class="hidden absolute inset-0 bg-slate-950/70 backdrop-blur-sm flex flex-col items-center justify-center p-6 text-center z-20">
+      <h2 class="font-orbitron text-4xl sm:text-5xl font-black text-amber-400 mb-3">READY / PAUSED</h2>
+      <p class="text-slate-200 text-sm mb-4"><span class="text-sky-300 font-bold">Space 바</span>를 누르면 경기가 시작됩니다!</p>
+      <button id="resumeBtn" class="px-6 py-2.5 rounded-xl bg-sky-500 hover:bg-sky-400 text-white font-bold text-sm cursor-pointer">
+        시작 / 계속하기 (Space)
+      </button>
+    </div>
+
+    <!-- 로딩 오버레이 -->
+    <div id="loadingOverlay" class="hidden absolute inset-0 bg-slate-950/92 backdrop-blur-md flex flex-col items-center justify-center p-6 text-center z-40">
+      <div class="w-12 h-12 border-4 border-rose-500/30 border-t-rose-500 rounded-full animate-spin mb-4"></div>
+      <p class="text-rose-300 font-semibold text-base mb-1">카메라 및 얼굴·양손 AI 모델 로딩 중...</p>
+      <p class="text-slate-400 text-xs">최초 1회 약 3~5초 소요됩니다. 잠시만 기다려 주세요.</p>
+    </div>
+
+    <!-- 경기 종료 오버레이 -->
+    <div id="gameOverOverlay" class="hidden absolute inset-0 bg-slate-950/88 backdrop-blur-sm flex flex-col items-center justify-center p-6 text-center z-30">
+      <h2 id="resultTitle" class="font-orbitron text-4xl sm:text-5xl font-black text-amber-400 mb-2">K.O. WIN!</h2>
+      <p id="resultSub" class="text-slate-300 text-sm mb-6">AI 복서를 쓰러뜨렸습니다!</p>
+      <div class="w-full max-w-xs bg-slate-900/90 border border-slate-700 rounded-2xl p-5 mb-6 space-y-2">
+        <div class="flex justify-between items-center">
+          <span class="text-slate-400 text-sm">도달 라운드</span>
+          <span id="finalRoundEl" class="font-orbitron text-xl font-bold text-amber-400">ROUND 1</span>
+        </div>
+        <div class="flex justify-between items-center">
+          <span class="text-slate-400 text-sm">최종 점수</span>
+          <span id="finalScoreEl" class="font-orbitron text-2xl font-bold text-white">0</span>
+        </div>
+        <div class="flex justify-between items-center">
+          <span class="text-slate-400 text-sm">최대 콤보</span>
+          <span id="finalComboEl" class="font-orbitron text-xl font-bold text-sky-400">0</span>
+        </div>
+      </div>
+      <button id="restartBtn" class="w-full max-w-xs py-3.5 rounded-xl bg-gradient-to-r from-sky-500 to-indigo-500 hover:from-sky-400 hover:to-indigo-400 text-white font-bold text-base transition cursor-pointer">
+        다음 라운드 도전
+      </button>
+    </div>
+
+    <!-- 알림 토스트 -->
+    <div id="toastBox" class="hidden absolute top-20 left-1/2 -translate-x-1/2 bg-rose-600/95 text-white text-xs font-semibold px-4 py-2 rounded-full shadow-lg z-50"></div>
+  </div>
+
+  <script>
+    // =========================================================
+    // 1. DOM 요소 & 기본 설정
+    // =========================================================
+    const wrapper = document.getElementById('game-wrapper');
+    const canvas = document.getElementById('gameCanvas');
+    const ctx = canvas.getContext('2d');
+
+    const playerHpBar = document.getElementById('playerHpBar');
+    const playerHpText = document.getElementById('playerHpText');
+    const aiHpBar = document.getElementById('aiHpBar');
+    const aiHpText = document.getElementById('aiHpText');
+    const aiNameEl = document.getElementById('aiNameEl');
+    const roundEl = document.getElementById('roundEl');
+    const scoreEl = document.getElementById('scoreEl');
+    const comboEl = document.getElementById('comboEl');
+    const actionBanner = document.getElementById('actionBanner');
+
+    const startOverlay = document.getElementById('startOverlay');
+    const pauseOverlay = document.getElementById('pauseOverlay');
+    const loadingOverlay = document.getElementById('loadingOverlay');
+    const gameOverOverlay = document.getElementById('gameOverOverlay');
+    const webcamBox = document.getElementById('webcamBox');
+
+    const webcamVideo = document.getElementById('webcamVideo');
+    const statusDot = document.getElementById('statusDot');
+    const statusText = document.getElementById('statusText');
+    const headUI = document.getElementById('headUI');
+    const handLeftUI = document.getElementById('handLeftUI');
+    const handRightUI = document.getElementById('handRightUI');
+    const toastBox = document.getElementById('toastBox');
+
+    let cw = 0, ch = 0;
+    function resizeCanvas() {
+      cw = wrapper.clientWidth;
+      ch = wrapper.clientHeight;
+      canvas.width = cw;
+      canvas.height = ch;
+    }
+    window.addEventListener('resize', resizeCanvas);
+    resizeCanvas();
+
+    function showToast(msg, ms = 2800) {
+      toastBox.textContent = msg;
+      toastBox.classList.remove('hidden');
+      clearTimeout(showToast.t);
+      showToast.t = setTimeout(() => toastBox.classList.add('hidden'), ms);
+    }
+
+    function showBanner(text, colorClass = 'text-amber-300') {
+      actionBanner.textContent = text;
+      actionBanner.className = `pointer-events-none absolute top-24 left-1/2 -translate-x-1/2 font-orbitron text-2xl sm:text-4xl font-black tracking-wider transition-opacity duration-150 z-20 ${colorClass}`;
+      actionBanner.style.opacity = '1';
+      clearTimeout(showBanner.t);
+      showBanner.t = setTimeout(() => { actionBanner.style.opacity = '0'; }, 550);
+    }
+
+    // =========================================================
+    // 2. 게임 상태 변수
+    // =========================================================
+    let gameState = 'menu'; // 'menu' | 'playing' | 'paused' | 'gameover'
+    let useWebcam = false;
+    let holistic = null;
+    let cameraInstance = null;
+
+    let playerHp = 100;
+    let aiHp = 100;
+    let aiMaxHp = 100;
+    let round = 1;
+    let lastWon = false;
+    let score = 0;
+    let combo = 0;
+    let maxCombo = 0;
+
+    // 플레이어 회피 & 펀치 상태
+    let headTilt = 'center'; // 'left' | 'center' | 'right'
+    let cameraShiftX = 0;
+    let leftFist = false;
+    let rightFist = false;
+    let leftPunchAnim = 0;   // 0 ~ 1
+    let rightPunchAnim = 0;  // 0 ~ 1
+    let lastLeftPunchTime = 0;
+    let lastRightPunchTime = 0;
+    let prevLeftArea = 0;
+    let prevRightArea = 0;
+
+    // AI 복서 상태
+    const ai = {
+      state: 'idle', // 'idle' | 'windup' | 'attack' | 'hit' | 'stunned'
+      attackSide: 'left', // 'left' | 'right'
+      timer: 0,
+      cooldown: 1800,
+      hitFlash: 0,
+      swayOffset: 0
+    };
+
+    // 이펙트 파티클
+    let particles = [];
+    let screenShake = 0;
+
+    // =========================================================
+    // 3. 경기 시작 / 일시정지 / 리셋
+    // =========================================================
+    function resetMatch(isNextRound = false) {
+      if (isNextRound) {
+        round++;
+      } else {
+        round = 1;
+        score = 0;
+        maxCombo = 0;
+      }
+
+      playerHp = 100;
+      // 라운드가 오를수록 상대 체력과 속도가 강해짐
+      aiMaxHp = 100 + (round - 1) * 35;
+      aiHp = aiMaxHp;
+      combo = 0;
+      ai.state = 'idle';
+      ai.timer = 0;
+      ai.cooldown = Math.max(650, 1600 - (round - 1) * 180);
+      ai.hitFlash = 0;
+      leftPunchAnim = 0;
+      rightPunchAnim = 0;
+      particles = [];
+      roundEl.textContent = `ROUND ${round}`;
+      aiNameEl.textContent = round === 1 ? 'TYSON LV.1' : round === 2 ? 'IRON TYSON' : `CHAMPION LV.${round}`;
+      updateHUD();
+    }
+
+    function startMatch(isNextRound = false) {
+      resetMatch(isNextRound);
+      startOverlay.classList.add('hidden');
+      pauseOverlay.classList.add('hidden');
+      gameOverOverlay.classList.add('hidden');
+      gameState = 'playing';
+      showBanner(`ROUND ${round}!`, 'text-rose-400 neon-red');
+    }
+
+    function pauseMatch() {
+      if (gameState !== 'playing') return;
+      gameState = 'paused';
+      pauseOverlay.classList.remove('hidden');
+    }
+
+    function resumeMatch() {
+      if (gameState !== 'paused') return;
+      gameState = 'playing';
+      pauseOverlay.classList.add('hidden');
+      showBanner('FIGHT!', 'text-sky-400 neon-blue');
+    }
+
+    function finishMatch(playerWon) {
+      gameState = 'gameover';
+      lastWon = playerWon;
+      document.getElementById('resultTitle').textContent = playerWon ? `ROUND ${round} WIN!` : 'K.O. LOSE';
+      document.getElementById('resultTitle').className = playerWon
+        ? 'font-orbitron text-4xl sm:text-5xl font-black text-amber-400 mb-2'
+        : 'font-orbitron text-4xl sm:text-5xl font-black text-rose-500 mb-2';
+      document.getElementById('resultSub').textContent = playerWon
+        ? `더 강력한 ROUND ${round + 1} 상대가 기다립니다!`
+        : `ROUND ${round}에서 쓰러졌습니다. 다시 도전하세요!`;
+      document.getElementById('finalRoundEl').textContent = `ROUND ${round}`;
+      document.getElementById('finalScoreEl').textContent = score;
+      document.getElementById('finalComboEl').textContent = maxCombo;
+      document.getElementById('restartBtn').textContent = playerWon
+        ? `ROUND ${round + 1} 도전하기`
+        : '처음부터 다시 하기';
+      gameOverOverlay.classList.remove('hidden');
+    }
+
+    function updateHUD() {
+      playerHp = Math.max(0, Math.min(100, playerHp));
+      aiHp = Math.max(0, Math.min(aiMaxHp, aiHp));
+      playerHpBar.style.width = `${playerHp}%`;
+      playerHpText.textContent = Math.round(playerHp);
+      aiHpBar.style.width = `${(aiHp / aiMaxHp) * 100}%`;
+      aiHpText.textContent = Math.round(aiHp);
+      scoreEl.textContent = score;
+      if (combo > 1) {
+        comboEl.textContent = `COMBO x${combo}`;
+        comboEl.classList.remove('hidden');
+      } else {
+        comboEl.classList.add('hidden');
+      }
+    }
+
+    // =========================================================
+    // 4. 공격 & 피격 판정
+    // =========================================================
+    function spawnHitParticles(x, y, color, count = 14) {
+      for (let i = 0; i < count; i++) {
+        const angle = Math.random() * Math.PI * 2;
+        const speed = 3 + Math.random() * 8;
+        particles.push({
+          x, y,
+          vx: Math.cos(angle) * speed,
+          vy: Math.sin(angle) * speed,
+          life: 1,
+          color,
+          size: 3 + Math.random() * 5
+        });
+      }
+    }
+
+    function triggerPlayerPunch(type) {
+      if (gameState !== 'playing') return;
+      const now = performance.now();
+
+      if (type === 'jab') {
+        if (now - lastLeftPunchTime < 260) return;
+        lastLeftPunchTime = now;
+        leftPunchAnim = 1;
+        applyHitToAI(7, 'JAB!', 'text-sky-300');
+      } else {
+        if (now - lastRightPunchTime < 340) return;
+        lastRightPunchTime = now;
+        rightPunchAnim = 1;
+
+        // 잽 직후(1.1초 이내) 오른손 카운터 = 원투(1-2) 콤보 보너스!
+        const isOneTwoCombo = (now - lastLeftPunchTime) < 1100;
+
+        if (ai.state === 'windup') {
+          ai.state = 'stunned';
+          ai.timer = 650;
+          applyHitToAI(28, 'COUNTER!!', 'text-amber-300');
+        } else if (isOneTwoCombo) {
+          applyHitToAI(26, '1-2 COMBO!!', 'text-amber-300');
+        } else {
+          applyHitToAI(16, 'COUNTER!', 'text-rose-300');
+        }
+      }
+    }
+
+    function applyHitToAI(dmg, label, colorClass) {
+      aiHp -= dmg;
+      combo++;
+      if (combo > maxCombo) maxCombo = combo;
+      score += dmg * 10 + combo * 15;
+      ai.hitFlash = 1;
+      screenShake = dmg >= 18 ? 14 : 7;
+      spawnHitParticles(cw / 2 + ai.swayOffset, ch * 0.36, dmg >= 18 ? '#fbbf24' : '#38bdf8', dmg >= 18 ? 24 : 12);
+      showBanner(label, colorClass);
+      updateHUD();
+
+      if (aiHp <= 0) {
+        finishMatch(true);
+      }
+    }
+
+    // =========================================================
+    // 5. MediaPipe Holistic (양손 + 얼굴 동시 인식)
+    // =========================================================
+    async function initWebcam() {
+      loadingOverlay.classList.remove('hidden');
+      try {
+        const stream = await navigator.mediaDevices.getUserMedia({
+          video: { width: { ideal: 320 }, height: { ideal: 240 }, facingMode: 'user' },
+          audio: false
+        });
+        webcamVideo.srcObject = stream;
+        await webcamVideo.play();
+
+        if (!holistic) {
+          holistic = new Holistic({
+            locateFile: (file) => `https://cdn.jsdelivr.net/npm/@mediapipe/holistic/${file}`
+          });
+          holistic.setOptions({
+            modelComplexity: 1,
+            smoothLandmarks: true,
+            minDetectionConfidence: 0.55,
+            minTrackingConfidence: 0.5
+          });
+          holistic.onResults(onHolisticResults);
+        }
+
+        cameraInstance = new Camera(webcamVideo, {
+          onFrame: async () => {
+            if (holistic) await holistic.send({ image: webcamVideo });
+          },
+          width: 320,
+          height: 240
+        });
+        await cameraInstance.start();
+
+        useWebcam = true;
+        webcamBox.classList.remove('hidden');
+        loadingOverlay.classList.add('hidden');
+        startOverlay.classList.add('hidden');
+        pauseOverlay.classList.remove('hidden');
+        showBanner('Space 키를 눌러 시작!', 'text-sky-300');
+        statusDot.className = 'w-2 h-2 rounded-full bg-emerald-400 inline-block';
+        statusText.textContent = '인식 완료';
+      } catch (err) {
+        console.error(err);
+        loadingOverlay.classList.add('hidden');
+        showToast('웹캠 연결 실패: 키보드 모드로 시작합니다.');
+        useWebcam = false;
+        startMatch();
+      }
+    }
+
+    function isHandFist(lm) {
+      if (!lm) return false;
+      const wrist = lm[0];
+      const tips = [8, 12, 16, 20];
+      const pips = [6, 10, 14, 18];
+      let curled = 0;
+      for (let i = 0; i < 4; i++) {
+        const dTip = Math.hypot(lm[tips[i]].x - wrist.x, lm[tips[i]].y - wrist.y);
+        const dPip = Math.hypot(lm[pips[i]].x - wrist.x, lm[pips[i]].y - wrist.y);
+        if (dTip < dPip * 1.12) curled++;
+      }
+      return curled >= 3;
+    }
+
+    // 손바닥 바운딩 크기로 카메라 앞쪽으로 뻗었는지(펀치) 추정
+    function getHandScale(lm) {
+      if (!lm) return 0;
+      return Math.hypot(lm[9].x - lm[0].x, lm[9].y - lm[0].y);
+    }
+
+    function onHolisticResults(results) {
+      // 1) 얼굴 기울기 (코와 양쪽 귀/눈 기준) -> 회피 (좌우 반전 적용)
+      if (results.faceLandmarks) {
+        // 얼굴이 인식되면 아무 조작 없이 즉시 게임 시작!
+        if (useWebcam && (gameState === 'menu' || gameState === 'paused')) {
+          if (gameState === 'menu') {
+            startMatch(false);
+          } else {
+            resumeMatch();
+          }
+        }
+
+        const leftEye = results.faceLandmarks[33];
+        const rightEye = results.faceLandmarks[263];
+        const dy = rightEye.y - leftEye.y;
+        const dx = rightEye.x - leftEye.x;
+        const angle = Math.atan2(dy, dx); // 라디안
+        // 좌우 반전 적용
+        if (angle > 0.14) headTilt = 'right';
+        else if (angle < -0.14) headTilt = 'left';
+        else headTilt = 'center';
+
+        headUI.textContent = headTilt === 'left' ? '← 회피' : headTilt === 'right' ? '회피 →' : '정면';
+        headUI.className = headTilt === 'center'
+          ? 'absolute top-1 right-1 px-1.5 py-0.5 rounded bg-slate-900/85 text-[10px] font-bold text-slate-300'
+          : 'absolute top-1 right-1 px-1.5 py-0.5 rounded bg-emerald-600/90 text-[10px] font-bold text-white';
+      }
+
+      // 2) 양손 주먹 상태 (카메라 인식 좌우 반전)
+      const lHand = results.leftHandLandmarks;
+      const rHand = results.rightHandLandmarks;
+
+      leftFist = isHandFist(lHand);
+      rightFist = isHandFist(rHand);
+
+      handLeftUI.textContent = leftFist ? '왼손:✊' : '왼손:✋';
+      handLeftUI.className = leftFist ? 'text-sky-400 font-black' : 'text-slate-400';
+      handRightUI.textContent = rightFist ? '오른손:✊' : '오른손:✋';
+      handRightUI.className = rightFist ? 'text-rose-400 font-black' : 'text-slate-400';
+
+      // 3) 주먹을 앞으로 뻗는 동작 감지 (손 크기 급상승)
+      if (gameState === 'playing') {
+        const lScale = getHandScale(lHand);
+        const rScale = getHandScale(rHand);
+
+        if (leftFist && lScale > 0 && prevLeftArea > 0 && (lScale - prevLeftArea) > 0.032) {
+          triggerPlayerPunch('jab');
+        }
+        if (rightFist && rScale > 0 && prevRightArea > 0 && (rScale - prevRightArea) > 0.032) {
+          triggerPlayerPunch('counter');
+        }
+
+        prevLeftArea = lScale;
+        prevRightArea = rScale;
+      }
+    }
+
+    // =========================================================
+    // 6. 키보드 대체 조작
+    // =========================================================
+    window.addEventListener('keydown', (e) => {
+      if (e.code === 'Space') {
+        e.preventDefault();
+        if (gameState === 'playing') pauseMatch();
+        else if (gameState === 'paused') resumeMatch();
+        else if (gameState === 'menu') startMatch();
+      }
+      if (gameState !== 'playing') return;
+      if (e.key === 'a' || e.key === 'A' || e.key === 'ArrowLeft') headTilt = 'left';
+      if (e.key === 'd' || e.key === 'D' || e.key === 'ArrowRight') headTilt = 'right';
+      if (e.key === 'j' || e.key === 'J') triggerPlayerPunch('jab');
+      if (e.key === 'k' || e.key === 'K') triggerPlayerPunch('counter');
+    });
+    window.addEventListener('keyup', (e) => {
+      if (['a', 'A', 'd', 'D', 'ArrowLeft', 'ArrowRight'].includes(e.key)) headTilt = 'center';
+    });
+
+    // =========================================================
+    // 7. 게임 루프 & 1인칭 렌더링
+    // =========================================================
+    let lastTime = performance.now();
+    function update(dt) {
+      if (gameState !== 'playing') return;
+
+      // 시점 회피 보간
+      const targetShift = headTilt === 'left' ? 95 : headTilt === 'right' ? -95 : 0;
+      cameraShiftX += (targetShift - cameraShiftX) * 0.18;
+
+      // 애니메이션 감쇠
+      leftPunchAnim = Math.max(0, leftPunchAnim - dt * 0.0055);
+      rightPunchAnim = Math.max(0, rightPunchAnim - dt * 0.0045);
+      ai.hitFlash = Math.max(0, ai.hitFlash - dt * 0.005);
+      screenShake = Math.max(0, screenShake - dt * 0.06);
+
+      // 파티클 업데이트
+      for (let i = particles.length - 1; i >= 0; i--) {
+        const p = particles[i];
+        p.x += p.vx;
+        p.y += p.vy;
+        p.life -= dt * 0.0025;
+        if (p.life <= 0) particles.splice(i, 1);
+      }
+
+      // AI 복서 패턴
+      ai.swayOffset = Math.sin(performance.now() * 0.003) * 24;
+      ai.timer -= dt;
+
+      if (ai.state === 'idle' && ai.timer <= 0) {
+        ai.state = 'windup';
+        ai.attackSide = Math.random() < 0.5 ? 'left' : 'right';
+        // 라운드가 오를수록 예고 시간이 짧아짐
+        ai.timer = Math.max(380, 680 - (round - 1) * 55);
+      } else if (ai.state === 'windup' && ai.timer <= 0) {
+        ai.state = 'attack';
+        ai.timer = 260;
+
+        // 회피 판정: 상대가 왼쪽(화면상)에서 치면 오른쪽으로 기울여 피함
+        const dodged = (ai.attackSide === 'left' && headTilt === 'right') ||
+                       (ai.attackSide === 'right' && headTilt === 'left');
+        if (dodged) {
+          score += 50;
+          showBanner('DODGE!', 'text-emerald-400');
+          updateHUD();
+        } else {
+          playerHp -= 12 + (round - 1) * 3;
+          combo = 0;
+          screenShake = 16;
+          wrapper.classList.remove('hit-flash');
+          void wrapper.offsetWidth;
+          wrapper.classList.add('hit-flash');
+          showBanner('HIT!', 'text-rose-500 neon-red');
+          updateHUD();
+          if (playerHp <= 0) finishMatch(false);
+        }
+      } else if ((ai.state === 'attack' || ai.state === 'stunned') && ai.timer <= 0) {
+        ai.state = 'idle';
+        ai.timer = Math.max(520, ai.cooldown - (aiMaxHp - aiHp) * 4);
+      }
+    }
+
+    function drawRing() {
+      // 경기장 어두운 배경 & 상단 스포트라이트
+      const bg = ctx.createRadialGradient(cw / 2, ch * 0.12, 30, cw / 2, ch * 0.4, cw * 0.9);
+      bg.addColorStop(0, '#334155');
+      bg.addColorStop(0.35, '#111827');
+      bg.addColorStop(1, '#020617');
+      ctx.fillStyle = bg;
+      ctx.fillRect(0, 0, cw, ch);
+
+      // 상단 천장 조명 빔
+      const beam = ctx.createLinearGradient(cw / 2, 0, cw / 2, ch * 0.72);
+      beam.addColorStop(0, 'rgba(255, 255, 255, 0.22)');
+      beam.addColorStop(0.5, 'rgba(255, 255, 255, 0.05)');
+      beam.addColorStop(1, 'rgba(255, 255, 255, 0)');
+      ctx.fillStyle = beam;
+      ctx.beginPath();
+      ctx.moveTo(cw * 0.36, 0);
+      ctx.lineTo(cw * 0.64, 0);
+      ctx.lineTo(cw * 0.88, ch * 0.72);
+      ctx.lineTo(cw * 0.12, ch * 0.72);
+      ctx.closePath();
+      ctx.fill();
+
+      // 멀리 있는 관중석 실루엣
+      ctx.fillStyle = 'rgba(2, 6, 23, 0.8)';
+      for (let i = 0; i < 26; i++) {
+        const px = (i / 25) * cw;
+        const py = ch * 0.50 + Math.sin(i * 1.7) * 8;
+        ctx.beginPath();
+        ctx.arc(px, py - 14, 12, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.beginPath();
+        ctx.roundRect(px - 18, py - 4, 36, 40, 10);
+        ctx.fill();
+      }
+
+      // 링 매트 (원근감 + 조명 반사)
+      const matGrad = ctx.createLinearGradient(0, ch * 0.55, 0, ch);
+      matGrad.addColorStop(0, '#1e293b');
+      matGrad.addColorStop(0.3, '#334155');
+      matGrad.addColorStop(1, '#0f172a');
+      ctx.fillStyle = matGrad;
+      ctx.beginPath();
+      ctx.moveTo(-120, ch * 0.55);
+      ctx.lineTo(cw + 120, ch * 0.55);
+      ctx.lineTo(cw + 120, ch);
+      ctx.lineTo(-120, ch);
+      ctx.closePath();
+      ctx.fill();
+
+      // 매트 링 경계선
+      ctx.strokeStyle = 'rgba(248, 250, 252, 0.16)';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(cw * 0.08, ch * 0.62);
+      ctx.lineTo(cw * 0.92, ch * 0.62);
+      ctx.stroke();
+
+      // 코너 기둥 (좌/우 원근)
+      ctx.fillStyle = '#0f172a';
+      ctx.fillRect(cw * 0.04, ch * 0.24, 18, ch * 0.34);
+      ctx.fillRect(cw * 0.96 - 18, ch * 0.24, 18, ch * 0.34);
+
+      // 링 로프 (그림자 + 입체감)
+      const ropeColors = ['#b91c1c', '#e2e8f0', '#1d4ed8'];
+      for (let i = 0; i < 3; i++) {
+        const ry = ch * (0.31 + i * 0.085);
+        ctx.strokeStyle = 'rgba(0,0,0,0.45)';
+        ctx.lineWidth = 7;
+        ctx.beginPath();
+        ctx.moveTo(-100, ry + 3);
+        ctx.lineTo(cw + 100, ry + 3);
+        ctx.stroke();
+
+        ctx.strokeStyle = ropeColors[i];
+        ctx.lineWidth = 4.5;
+        ctx.beginPath();
+        ctx.moveTo(-100, ry);
+        ctx.lineTo(cw + 100, ry);
+        ctx.stroke();
+      }
+    }
+
+    function drawAIBoxer() {
+      const t = performance.now() * 0.0025;
+      const breath = Math.sin(t * 2) * 3.5;
+      const cx = cw / 2 + ai.swayOffset;
+      const cy = ch * 0.45 + breath;
+      const scale = ai.state === 'attack' ? 1.22 : ai.state === 'stunned' ? 0.96 : 1.0;
+      const isHit = ai.hitFlash > 0.2;
+
+      // 라운드별 다른 복서 스타일
+      const profiles = [
+        { skin1: '#8d5524', skin2: '#5c3618', skin3: '#2b1708', head1: '#9c6230', head2: '#613819', head3: '#261306', hair: 'rgba(15,10,8,0.78)', trunk: '#09090b', rope: '#e2e8f0', strap: '#dc2626', hasTattoo: true, hasBeard: true },
+        { skin1: '#f1c27d', skin2: '#c68642', skin3: '#6b3e17', head1: '#ffdbac', head2: '#e0ac69', head3: '#8d5524', hair: '#7f1d1d', trunk: '#1e3a8a', rope: '#facc15', strap: '#2563eb', hasTattoo: false, hasBeard: false },
+        { skin1: '#6e472b', skin2: '#432815', skin3: '#1d1007', head1: '#7d5031', head2: '#4a2d18', head3: '#1f1208', hair: '#09090b', trunk: '#7f1d1d', rope: '#f8fafc', strap: '#f59e0b', hasTattoo: true, hasBeard: false },
+        { skin1: '#e0ac69', skin2: '#a66e38', skin3: '#573314', head1: '#f1c27d', head2: '#c68642', head3: '#6b3e17', hair: '#d4af37', trunk: '#064e3b', rope: '#34d399', strap: '#10b981', hasTattoo: false, hasBeard: true }
+      ];
+      const p = profiles[(round - 1) % profiles.length];
+
+      ctx.save();
+      ctx.translate(cx, cy);
+      ctx.scale(scale, scale);
+
+      // 바닥 그림자
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.48)';
+      ctx.beginPath();
+      ctx.ellipse(0, 192, 118, 22, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      // 피부 그라데이션 (입체적인 근육 톤)
+      const skinGrad = ctx.createRadialGradient(-18, -70, 12, 0, 20, 160);
+      if (isHit) {
+        skinGrad.addColorStop(0, '#fde68a');
+        skinGrad.addColorStop(0.5, '#d97706');
+        skinGrad.addColorStop(1, '#78350f');
+      } else {
+        skinGrad.addColorStop(0, p.skin1);
+        skinGrad.addColorStop(0.45, p.skin2);
+        skinGrad.addColorStop(1, p.skin3);
+      }
+
+      // 1) 넓은 어깨 & 승모근 (타이슨 특유의 묵직한 체격)
+      ctx.fillStyle = skinGrad;
+      ctx.beginPath();
+      ctx.moveTo(-112, 48);
+      ctx.quadraticCurveTo(-118, -18, -58, -32);
+      ctx.lineTo(-34, -44);
+      ctx.lineTo(34, -44);
+      ctx.lineTo(58, -32);
+      ctx.quadraticCurveTo(118, -18, 112, 48);
+      ctx.lineTo(86, 130);
+      ctx.lineTo(-86, 130);
+      ctx.closePath();
+      ctx.fill();
+
+      // 대흉근 / 복근 명암 디테일
+      ctx.strokeStyle = 'rgba(18, 8, 2, 0.48)';
+      ctx.lineWidth = 3.5;
+      ctx.beginPath();
+      ctx.moveTo(-66, 28);
+      ctx.quadraticCurveTo(-34, 48, -3, 28);
+      ctx.quadraticCurveTo(34, 48, 66, 28);
+      ctx.stroke();
+
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.moveTo(0, 12);
+      ctx.lineTo(0, 108);
+      ctx.stroke();
+
+      // 라운드별 문신 표시
+      if (p.hasTattoo) {
+        ctx.fillStyle = 'rgba(20, 12, 10, 0.42)';
+        ctx.beginPath();
+        ctx.ellipse(30, 8, 24, 28, -0.15, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = 'rgba(20, 12, 10, 0.34)';
+        ctx.beginPath();
+        ctx.ellipse(38, 74, 20, 22, 0.1, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.beginPath();
+        ctx.ellipse(88, 12, 18, 24, 0.3, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // 2) 트렁크
+      const trunkGrad = ctx.createLinearGradient(0, 112, 0, 185);
+      trunkGrad.addColorStop(0, '#334155');
+      trunkGrad.addColorStop(0.25, p.trunk);
+      trunkGrad.addColorStop(1, '#000000');
+      ctx.fillStyle = trunkGrad;
+      ctx.beginPath();
+      ctx.roundRect(-84, 112, 168, 72, 8);
+      ctx.fill();
+
+      // 허리 밴드 라인
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.25)';
+      ctx.lineWidth = 2;
+      ctx.strokeRect(-82, 114, 164, 16);
+
+      // 허리 끈
+      ctx.strokeStyle = p.rope;
+      ctx.lineWidth = 3;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(-6, 128);
+      ctx.quadraticCurveTo(-12, 152, -10, 174);
+      ctx.moveTo(6, 128);
+      ctx.quadraticCurveTo(10, 150, 14, 170);
+      ctx.stroke();
+
+      // 3) 굵은 목
+      ctx.fillStyle = skinGrad;
+      ctx.beginPath();
+      ctx.roundRect(-34, -56, 68, 42, 10);
+      ctx.fill();
+
+      // 4) 머리
+      const headGrad = ctx.createRadialGradient(-14, -95, 8, 0, -78, 56);
+      if (isHit) {
+        headGrad.addColorStop(0, '#fef08a');
+        headGrad.addColorStop(0.6, '#d97706');
+        headGrad.addColorStop(1, '#78350f');
+      } else {
+        headGrad.addColorStop(0, p.head1);
+        headGrad.addColorStop(0.55, p.head2);
+        headGrad.addColorStop(1, p.head3);
+      }
+      ctx.fillStyle = headGrad;
+      ctx.beginPath();
+      ctx.moveTo(-42, -92);
+      ctx.quadraticCurveTo(-46, -138, 0, -142);
+      ctx.quadraticCurveTo(46, -138, 42, -92);
+      ctx.quadraticCurveTo(44, -46, 22, -32);
+      ctx.quadraticCurveTo(0, -24, -22, -32);
+      ctx.quadraticCurveTo(-44, -46, -42, -92);
+      ctx.closePath();
+      ctx.fill();
+
+      // 귀
+      ctx.beginPath();
+      ctx.ellipse(-44, -82, 7, 13, -0.1, 0, Math.PI * 2);
+      ctx.ellipse(44, -82, 7, 13, 0.1, 0, Math.PI * 2);
+      ctx.fill();
+
+      // 헤어라인
+      ctx.fillStyle = p.hair;
+      ctx.beginPath();
+      ctx.moveTo(-42, -98);
+      ctx.quadraticCurveTo(-44, -140, 0, -143);
+      ctx.quadraticCurveTo(44, -140, 42, -98);
+      ctx.quadraticCurveTo(22, -112, 0, -110);
+      ctx.quadraticCurveTo(-22, -112, -42, -98);
+      ctx.closePath();
+      ctx.fill();
+
+      // 왼쪽 얼굴 트라이벌 타투
+      if (p.hasTattoo) {
+        ctx.strokeStyle = 'rgba(15, 15, 20, 0.85)';
+        ctx.lineWidth = 3.2;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(-14, -104);
+        ctx.quadraticCurveTo(-28, -108, -32, -88);
+        ctx.quadraticCurveTo(-30, -70, -18, -64);
+        ctx.moveTo(-28, -96);
+        ctx.quadraticCurveTo(-36, -86, -24, -76);
+        ctx.stroke();
+      }
+
+      // 짙은 눈썹
+      ctx.strokeStyle = '#120b07';
+      ctx.lineWidth = 5;
+      ctx.beginPath();
+      ctx.moveTo(-28, -90);
+      ctx.lineTo(-8, -84);
+      ctx.moveTo(28, -90);
+      ctx.lineTo(8, -84);
+      ctx.stroke();
+
+      // 눈 (흰자 + 동공)
+      ctx.fillStyle = '#f8fafc';
+      ctx.beginPath();
+      ctx.ellipse(-18, -79, 7, 4.2, 0.08, 0, Math.PI * 2);
+      ctx.ellipse(18, -79, 7, 4.2, -0.08, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#09090b';
+      ctx.beginPath();
+      ctx.arc(-18, -79, 3.2, 0, Math.PI * 2);
+      ctx.arc(18, -79, 3.2, 0, Math.PI * 2);
+      ctx.fill();
+
+      // 코 명암
+      ctx.fillStyle = 'rgba(20, 9, 3, 0.35)';
+      ctx.beginPath();
+      ctx.moveTo(-6, -80);
+      ctx.lineTo(6, -80);
+      ctx.lineTo(12, -62);
+      ctx.fill();
+
+      // 수염 & 굳게 다문 입
+      if (p.hasBeard) {
+        ctx.fillStyle = 'rgba(148, 163, 184, 0.38)';
+        ctx.beginPath();
+        ctx.ellipse(0, -40, 21, 10, 0, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.fillStyle = 'rgba(15, 10, 8, 0.42)';
+      ctx.beginPath();
+      ctx.ellipse(0, -42, 17, 7, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = '#2a120a';
+      ctx.lineWidth = 3.5;
+      ctx.beginPath();
+      ctx.moveTo(-16, -47);
+      ctx.quadraticCurveTo(0, -49, 16, -47);
+      ctx.stroke();
+
+      // AI 글러브
+      const drawGlove = (gx, gy, r, isThreat) => {
+        ctx.save();
+        ctx.translate(gx, gy);
+        const gGrad = ctx.createRadialGradient(-r * 0.3, -r * 0.3, r * 0.1, 0, 0, r);
+        if (isThreat) {
+          gGrad.addColorStop(0, '#fef08a');
+          gGrad.addColorStop(0.55, '#f59e0b');
+          gGrad.addColorStop(1, '#78350f');
+          ctx.shadowColor = '#facc15';
+          ctx.shadowBlur = 28;
+        } else {
+          gGrad.addColorStop(0, '#475569');
+          gGrad.addColorStop(0.45, '#111827');
+          gGrad.addColorStop(1, '#020617');
+        }
+        ctx.fillStyle = gGrad;
+        ctx.beginPath();
+        ctx.arc(0, 0, r, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.shadowBlur = 0;
+
+        // 가죽 광택
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.28)';
+        ctx.beginPath();
+        ctx.ellipse(-r * 0.28, -r * 0.32, r * 0.35, r * 0.16, -0.5, 0, Math.PI * 2);
+        ctx.fill();
+
+        // 손목 스트랩 (라운드별 컬러)
+        ctx.strokeStyle = p.strap;
+        ctx.lineWidth = 7;
+        ctx.beginPath();
+        ctx.arc(0, r * 0.72, r * 0.45, Math.PI * 1.1, Math.PI * 1.9);
+        ctx.stroke();
+        ctx.restore();
+      };
+
+      const leftThreat = ai.state === 'windup' && ai.attackSide === 'left';
+      const rightThreat = ai.state === 'windup' && ai.attackSide === 'right';
+      const leftAtk = ai.state === 'attack' && ai.attackSide === 'left';
+      const rightAtk = ai.state === 'attack' && ai.attackSide === 'right';
+
+      drawGlove(leftAtk ? -24 : leftThreat ? -135 : -98, leftAtk ? 25 : leftThreat ? -48 : 16, leftAtk ? 64 : leftThreat ? 46 : 38, leftThreat);
+      drawGlove(rightAtk ? 24 : rightThreat ? 135 : 98, rightAtk ? 25 : rightThreat ? -48 : 16, rightAtk ? 64 : rightThreat ? 46 : 38, rightThreat);
+
+      ctx.restore();
+    }
+
+    function drawPlayerGloves() {
+      const lx = cw * 0.28 + Math.sin(leftPunchAnim * Math.PI) * (cw * 0.14);
+      const ly = ch * 0.88 - Math.sin(leftPunchAnim * Math.PI) * (ch * 0.42);
+      const lr = 60 - Math.sin(leftPunchAnim * Math.PI) * 16;
+
+      const rx = cw * 0.72 - Math.sin(rightPunchAnim * Math.PI) * (cw * 0.14);
+      const ry = ch * 0.88 - Math.sin(rightPunchAnim * Math.PI) * (ch * 0.46);
+      const rr = 62 - Math.sin(rightPunchAnim * Math.PI) * 14;
+
+      const renderGlove = (x, y, r, c1, c2, c3) => {
+        ctx.save();
+        ctx.translate(x, y);
+        const grad = ctx.createRadialGradient(-r * 0.3, -r * 0.3, r * 0.12, 0, 0, r);
+        grad.addColorStop(0, c1);
+        grad.addColorStop(0.55, c2);
+        grad.addColorStop(1, c3);
+        ctx.fillStyle = grad;
+        ctx.beginPath();
+        ctx.arc(0, 0, r, 0, Math.PI * 2);
+        ctx.fill();
+
+        // 가죽 광택
+        ctx.fillStyle = 'rgba(255,255,255,0.28)';
+        ctx.beginPath();
+        ctx.ellipse(-r * 0.28, -r * 0.3, r * 0.36, r * 0.18, -0.45, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      };
+
+      renderGlove(lx, ly, lr, '#38bdf8', '#0284c7', '#082f49');
+      renderGlove(rx, ry, rr, '#60a5fa', '#2563eb', '#172554');
+    }
+
+    function loop(now) {
+      const dt = Math.min(50, now - lastTime);
+      lastTime = now;
+
+      update(dt);
+
+      ctx.save();
+      const sx = (Math.random() - 0.5) * screenShake;
+      const sy = (Math.random() - 0.5) * screenShake;
+      ctx.translate(cameraShiftX + sx, sy);
+
+      drawRing();
+      drawAIBoxer();
+
+      // 파티클 렌더링
+      for (const p of particles) {
+        ctx.globalAlpha = Math.max(0, p.life);
+        ctx.fillStyle = p.color;
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.globalAlpha = 1;
+      ctx.restore();
+
+      drawPlayerGloves();
+      requestAnimationFrame(loop);
+    }
+    requestAnimationFrame(loop);
+
+    // 버튼 이벤트
+    document.getElementById('startWebcamBtn').addEventListener('click', initWebcam);
+    document.getElementById('startKeyboardBtn').addEventListener('click', () => startMatch(false));
+    document.getElementById('resumeBtn').addEventListener('click', resumeMatch);
+    document.getElementById('restartBtn').addEventListener('click', () => startMatch(lastWon));
+
+    // 페이지 로드 시 자동으로 웹캠 & 얼굴 인식 시작 (아무것도 안 눌러도 얼굴 보이면 바로 시작)
+    window.addEventListener('load', () => {
+      initWebcam();
+    });
+  </script>
+</body>
+</html>

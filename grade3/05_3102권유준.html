@@ -1,0 +1,621 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>손가락 구체 추적기</title>
+  <!-- MediaPipe 필수 스크립트 -->
+  <script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils@0.3.1675466862/camera_utils.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands@0.4.1675469240/hands.js"></script>
+  <style>
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      background-color: #111;
+      color: #fff;
+      font-family: 'Malgun Gothic', sans-serif;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      min-height: 100vh;
+      padding: 20px;
+    }
+          // 합쳐져 있을 때는 개별 손가락 발사 상태를 초기화해요
+          isRightPointing = false;
+          isLeftPointing = false;
+        }
+      }
+
+      // 합쳐져 있지 않다면 다음 합체 때 다시 발사되도록 상태를 풀어요
+      if (!isMerged) {
+        isPurpleActive = false;
+
+        // 오른손 검지: 빨간색 구체(혁)만 생성 & 발사
+        if (rightIndex) {
+          drawSphere(rightIndex.x, rightIndex.y, 28, '#ef4444', '#fecaca', '#7f1d1d');
+          drawSkillText('술식반전 혁', '#fee2e2', '#ef4444', 55, 34);
+
+          if (rightIndex.pointing) {
+            if (!isRightPointing) {
+              redProjectiles.push({ x: rightIndex.x, y: rightIndex.y, progress: 0 });
+              isRightPointing = true;
+            }
+          } else {
+            isRightPointing = false;
+          }
+        } else {
+          isRightPointing = false;
+        }
+
+        // 왼손 검지: 파란색 구체(아오)만 생성 & 발사
+        if (leftIndex) {
+          drawSphere(leftIndex.x, leftIndex.y, 28, '#3b82f6', '#bfdbfe', '#1e3a8a');
+          const textY = rightIndex ? 105 : 55;
+          drawSkillText('술식순전 아오', '#dbeafe', '#3b82f6', textY, 34);
+
+          if (leftIndex.pointing) {
+            if (!isLeftPointing) {
+              const particles = [];
+              for (let k = 0; k < 24; k++) {
+                particles.push({
+                  angle: Math.random() * Math.PI * 2,
+                  startDist: 100 + Math.random() * 180,
+                  size: 2 + Math.random() * 3.5
+                });
+              }
+              blueProjectiles.push({ x: leftIndex.x, y: leftIndex.y, progress: 0, particles });
+              isLeftPointing = true;
+            }
+          } else {
+            isLeftPointing = false;
+          }
+        } else {
+          isLeftPointing = false;
+        }
+      }
+
+      // 5. 발사된 구체 애니메이션들을 각각 재생해요 (빨강, 파랑, 보라)
+      updateAndDrawRedProjectiles();
+      updateAndDrawBlueProjectiles();
+      updateAndDrawProjectiles();
+    }
+
+    h1 {
+      margin-bottom: 10px;
+      font-size: 24px;
+    }
+
+    p {
+      color: #cccccc;
+      font-size: 15px;
+      margin-bottom: 20px;
+      text-align: center;
+    }
+
+    /* 카메라 화면과 에러 메시지를 감싸는 상자 */
+    .container {
+      position: relative;
+      width: 640px;
+      max-width: 100%;
+      border-radius: 16px;
+      overflow: hidden;
+      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.7);
+      background-color: #000;
+    }
+
+    /* 실제로 우리가 보게 될 캔버스 */
+    canvas {
+      display: block;
+      width: 100%;
+      height: auto;
+    }
+
+    /* 원본 비디오는 캔버스에 그리기만 할 거라서 숨겨둬요 */
+    video {
+      display: none;
+    }
+
+    /* 카메라를 못 켰을 때 보여줄 안내 문구 */
+    #error-msg {
+      display: none;
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+      width: 85%;
+      padding: 20px;
+      background-color: rgba(255, 60, 60, 0.9);
+      color: white;
+      border-radius: 12px;
+      text-align: center;
+      font-size: 16px;
+      font-weight: bold;
+      line-height: 1.5;
+    }
+  </style>
+</head>
+<body>
+
+  <h1>✨ 손가락 끝 마법 구체 ✨</h1>
+  <p>오른손 검지: <b>빨강</b> | 왼손 검지: <b>파랑</b> | 두 검지 합치기: <b>보라</b></p>
+
+  <div class="container">
+    <!-- 카메라 원본 영상 (숨김) -->
+    <video id="video" playsinline></video>
+    <!-- 가로 640, 세로 480 크기의 캔버스 -->
+    <canvas id="canvas" width="640" height="480"></canvas>
+    <!-- 에러 메시지 상자 -->
+    <div id="error-msg">카메라를 켤 수 없어요. 주소창의 자물쇠에서 카메라를 허용해 주세요</div>
+  </div>
+
+  <script>
+    // HTML에서 필요한 요소들을 가져와요
+    const videoElement = document.getElementById('video');
+    const canvasElement = document.getElementById('canvas');
+    const canvasCtx = canvasElement.getContext('2d');
+    const errorMsg = document.getElementById('error-msg');
+
+    // 보라색 구체(허식 무라사키) 발사 애니메이션을 관리하는 변수들이에요
+    let isPurpleActive = false; // 방금 전에도 보라색이 합쳐져 있었는지 기억해요
+    let isRightPointing = false; // 오른손 검지가 앞을 향하고 있었는지 기억해요
+    let isLeftPointing = false;  // 왼손 검지가 앞을 향하고 있었는지 기억해요
+    let projectiles = [];       // 화면 앞으로 날아가는 보라색 구체들을 담는 목록이에요
+    let redProjectiles = [];    // 오른손(혁) 발사 구체 목록
+    let blueProjectiles = [];   // 왼손(아오) 빨아들이며 나가는 구체 목록
+
+    // 영역전개 '무량공처' 수인 및 우주 배경 애니메이션 변수들이에요
+    let isDomainActive = false;
+    let domainAlpha = 0;        // 배경이 서서히 펼쳐지는 투명도 (0.0 -> 1.0)
+    let domainLines = [];       // 두 번째 사진처럼 퍼져나가는 빛줄기 목록
+    for (let i = 0; i < 90; i++) {
+      domainLines.push({
+        angle: Math.random() * Math.PI * 2,
+        speed: 0.015 + Math.random() * 0.035,
+        dist: Math.random(),
+        length: 0.12 + Math.random() * 0.25,
+        color: i % 3 === 0 ? '#ffffff' : (i % 3 === 1 ? '#f472b6' : '#a855f7'),
+        width: 1 + Math.random() * 2.5
+      });
+    }
+
+    // 첫 번째 사진의 수인(검지와 중지를 교차해 세우고, 약지·새끼를 접은 모습)을 감지해요
+    function isInfiniteVoidHand(landmarks) {
+      const indexTip = landmarks[8];
+      const indexPip = landmarks[6];
+      const middleTip = landmarks[12];
+      const middlePip = landmarks[10];
+      const ringTip = landmarks[16];
+      const ringPip = landmarks[14];
+      const pinkyTip = landmarks[20];
+      const pinkyPip = landmarks[18];
+
+      // 1. 검지와 중지는 위쪽으로 쭉 펴져 있어야 해요 (y값이 작을수록 위쪽)
+      const indexUp = indexTip.y < indexPip.y;
+      const middleUp = middleTip.y < middlePip.y;
+
+      // 2. 약지와 새끼손가락은 아래로 접혀 있어야 해요
+      const ringFolded = ringTip.y > ringPip.y - 0.02;
+      const pinkyFolded = pinkyTip.y > pinkyPip.y - 0.02;
+
+      // 3. 검지 끝과 중지 끝이 서로 교차하듯 가까이 붙어 있어야 해요
+      const dx = indexTip.x - middleTip.x;
+      const dy = indexTip.y - middleTip.y;
+      const crossDist = Math.sqrt(dx * dx + dy * dy);
+
+      return indexUp && middleUp && ringFolded && pinkyFolded && crossDist < 0.065;
+    }
+
+    // 두 번째 사진 같은 '무량공처' 우주 & 빛줄기 배경을 사용자 주위에 그리는 함수예요
+    function drawInfiniteVoidBackground(alpha) {
+      const w = canvasElement.width;
+      const h = canvasElement.height;
+      // 빛줄기가 뿜어져 나오는 소실점(중심) 위치
+      const cx = w * 0.25;
+      const cy = h * 0.42;
+
+      canvasCtx.save();
+      canvasCtx.globalAlpha = alpha * 0.82; // 사용자 모습이 은은하게 보이도록 투명도 조절
+
+      // 1. 어두운 보라~검정 우주 배경 그라데이션
+      const bgGrad = canvasCtx.createRadialGradient(cx, cy, 10, w / 2, h / 2, w);
+      bgGrad.addColorStop(0, '#05010a');
+      bgGrad.addColorStop(0.45, '#1e0b36');
+      bgGrad.addColorStop(1, '#050008');
+      canvasCtx.fillStyle = bgGrad;
+      canvasCtx.fillRect(0, 0, w, h);
+
+      // 2. 가운데에서 하얗게 빛나는 균열(폭발) 효과
+      const glowGrad = canvasCtx.createRadialGradient(w * 0.45, h * 0.35, 5, w * 0.45, h * 0.35, 130);
+      glowGrad.addColorStop(0, 'rgba(255, 255, 255, 0.9)');
+      glowGrad.addColorStop(0.3, 'rgba(244, 114, 182, 0.45)');
+      glowGrad.addColorStop(1, 'rgba(168, 85, 247, 0)');
+      canvasCtx.fillStyle = glowGrad;
+      canvasCtx.fillRect(0, 0, w, h);
+
+      // 3. 소실점에서 사방으로 빠르게 뻗어 나가는 빛줄기들
+      canvasCtx.globalAlpha = alpha * 0.95;
+      for (let i = 0; i < domainLines.length; i++) {
+        const line = domainLines[i];
+        line.dist += line.speed;
+        if (line.dist > 1.2) {
+          line.dist = 0.02;
+          line.angle = Math.random() * Math.PI * 2;
+        }
+
+        const r1 = line.dist * w * 0.95;
+        const r2 = (line.dist + line.length) * w * 0.95;
+        const x1 = cx + Math.cos(line.angle) * r1;
+        const y1 = cy + Math.sin(line.angle) * r1;
+        const x2 = cx + Math.cos(line.angle) * r2;
+        const y2 = cy + Math.sin(line.angle) * r2;
+
+        canvasCtx.beginPath();
+        canvasCtx.moveTo(x1, y1);
+        canvasCtx.lineTo(x2, y2);
+        canvasCtx.strokeStyle = line.color;
+        canvasCtx.lineWidth = line.width;
+        canvasCtx.shadowColor = line.color;
+        canvasCtx.shadowBlur = 10;
+        canvasCtx.stroke();
+      }
+      canvasCtx.restore();
+    }
+
+    // 검지 손가락이 카메라 앞쪽을 향하고 있는지(찌르는 자세) 확인하는 함수예요
+    function isPointingForward(landmarks) {
+      const mcp = landmarks[5]; // 검지 뿌리(손등 쪽)
+      const tip = landmarks[8]; // 검지 끝
+      // MediaPipe에서 z값은 카메라에 가까울수록 더 작은(음수) 값이 돼요!
+      // 검지 끝이 뿌리보다 충분히 카메라 쪽으로 나와 있으면 앞으로 향한 것으로 판단해요.
+      const isCloser = (mcp.z - tip.z) > 0.08;
+      // 2D 화면에서 손가락 길이가 짧아 보일 때도(정면을 가리킬 때) 인식이 잘 되게 해요
+      const dx = tip.x - mcp.x;
+      const dy = tip.y - mcp.y;
+      const dist2D = Math.sqrt(dx * dx + dy * dy);
+      return isCloser || (dist2D < 0.09 && tip.z < mcp.z);
+    }
+
+    // 입체감 있는 빛나는 구체를 그리는 함수예요
+    function drawSphere(x, y, radius, mainColor, lightColor, darkColor) {
+      // 동그라미 안쪽에 빛이 반사되는 것처럼 그라데이션을 만들어요
+      const gradient = canvasCtx.createRadialGradient(
+        x - radius * 0.3, // 빛이 시작되는 왼쪽 위 x좌표
+        y - radius * 0.3, // 빛이 시작되는 왼쪽 위 y좌표
+        radius * 0.1,     // 밝은 부분 크기
+        x, y, radius      // 전체 구체 크기
+      );
+      gradient.addColorStop(0, lightColor); // 가장 밝은 부분
+      gradient.addColorStop(0.5, mainColor); // 중간 원래 색
+      gradient.addColorStop(1, darkColor);   // 어두운 테두리
+
+      // 붓을 들고 동그라미를 그려요
+      canvasCtx.save();
+      canvasCtx.beginPath();
+      canvasCtx.arc(x, y, radius, 0, Math.PI * 2);
+      canvasCtx.shadowColor = mainColor; // 구체 주변으로 빛이 번지는 효과
+      canvasCtx.shadowBlur = 20;
+      canvasCtx.fillStyle = gradient;
+      canvasCtx.fill();
+      canvasCtx.restore();
+    }
+
+    // 화면 위쪽에 빛나는 기술명(이펙트 글자)을 그리는 함수예요
+    function drawSkillText(text, color, glowColor, yPos = 60, fontSize = 36) {
+      canvasCtx.save();
+      canvasCtx.font = `900 ${fontSize}px 'Malgun Gothic', sans-serif`;
+      canvasCtx.textAlign = 'center';
+      canvasCtx.textBaseline = 'middle';
+
+      // 글자 주변에 강하게 빛이 번지는 효과
+      canvasCtx.shadowColor = glowColor;
+      canvasCtx.shadowBlur = 25;
+
+      // 글자 테두리를 먼저 그려서 밝은 배경에서도 잘 보이게 해요
+      canvasCtx.lineWidth = 6;
+      canvasCtx.strokeStyle = 'rgba(0, 0, 0, 0.7)';
+      canvasCtx.strokeText(text, canvasElement.width / 2, yPos);
+
+      // 글자 안쪽 색상 채우기
+      canvasCtx.fillStyle = color;
+      canvasCtx.fillText(text, canvasElement.width / 2, yPos);
+      canvasCtx.restore();
+    }
+
+    // 발사된 보라색 구체(허식 무라사키)를 점점 크게 만들며 그리는 함수예요
+    function updateAndDrawProjectiles() {
+      for (let i = projectiles.length - 1; i >= 0; i--) {
+        const p = projectiles[i];
+        p.progress += 0.04; // 숫자가 클수록 더 빠르게 발사돼요 (0.0 -> 1.0)
+
+        // 화면 앞으로 다가오는 것처럼 크기가 엄청 커지고, 끝에는 투명하게 사라져요
+        const radius = 45 + Math.pow(p.progress, 2) * 350;
+        const alpha = Math.max(0, 1 - p.progress);
+
+        canvasCtx.save();
+        canvasCtx.globalAlpha = alpha;
+
+        // 구체가 퍼져나가는 충격파 고리 효과
+        canvasCtx.beginPath();
+        canvasCtx.arc(p.x, p.y, radius * 1.25, 0, Math.PI * 2);
+        canvasCtx.strokeStyle = '#e9d5ff';
+        canvasCtx.lineWidth = Math.max(2, 16 * alpha);
+        canvasCtx.shadowColor = '#a855f7';
+        canvasCtx.shadowBlur = 30;
+        canvasCtx.stroke();
+
+        // 거대해지는 보라색 본체 구체 그리기
+        drawSphere(p.x, p.y, radius, '#a855f7', '#f3e8ff', '#3b0764');
+        canvasCtx.restore();
+
+        // 애니메이션이 다 끝나면(1 이상) 목록에서 지워요
+        if (p.progress >= 1) {
+          projectiles.splice(i, 1);
+        }
+      }
+    }
+
+    // 오른손 검지: 빨간색 구체(혁)가 밀어내며 폭발적으로 발사되는 애니메이션
+    function updateAndDrawRedProjectiles() {
+      for (let i = redProjectiles.length - 1; i >= 0; i--) {
+        const p = redProjectiles[i];
+        p.progress += 0.05; // 빠르게 발사돼요
+
+        const radius = 28 + Math.pow(p.progress, 1.8) * 260;
+        const alpha = Math.max(0, 1 - p.progress);
+
+        canvasCtx.save();
+        canvasCtx.globalAlpha = alpha;
+
+        // 바깥쪽으로 퍼져나가는 붉은 충격파 고리
+        canvasCtx.beginPath();
+        canvasCtx.arc(p.x, p.y, radius * 1.4, 0, Math.PI * 2);
+        canvasCtx.strokeStyle = '#fecaca';
+        canvasCtx.lineWidth = Math.max(2, 12 * alpha);
+        canvasCtx.shadowColor = '#ef4444';
+        canvasCtx.shadowBlur = 25;
+        canvasCtx.stroke();
+
+        // 점점 커지는 빨간색 구체
+        drawSphere(p.x, p.y, radius, '#ef4444', '#fee2e2', '#7f1d1d');
+        canvasCtx.restore();
+
+        if (p.progress >= 1) {
+          redProjectiles.splice(i, 1);
+        }
+      }
+    }
+
+    // 왼손 검지: 파란색 구체(아오)가 모든 것을 빨아들이면서 나가는 애니메이션
+    function updateAndDrawBlueProjectiles() {
+      for (let i = blueProjectiles.length - 1; i >= 0; i--) {
+        const p = blueProjectiles[i];
+        p.progress += 0.035;
+
+        const radius = 28 + Math.pow(p.progress, 1.6) * 220;
+        const alpha = Math.max(0, 1 - p.progress);
+
+        canvasCtx.save();
+        canvasCtx.globalAlpha = alpha;
+
+        // 1. 주변의 입자들이 구체 중심으로 빨려 들어가는 효과
+        for (let j = 0; j < p.particles.length; j++) {
+          const pt = p.particles[j];
+          // 진행도에 따라 거리가 중심(0)으로 빠르게 줄어들며 소용돌이쳐요
+          const currentDist = pt.startDist * (1 - p.progress);
+          const currentAngle = pt.angle + p.progress * 6; // 회전하며 빨려 들어감
+          const px = p.x + Math.cos(currentAngle) * currentDist;
+          const py = p.y + Math.sin(currentAngle) * currentDist;
+
+          // 구체 중심으로 이어지는 빨려 들어가는 빛 줄기
+          canvasCtx.beginPath();
+          canvasCtx.moveTo(px, py);
+          canvasCtx.lineTo(
+            p.x + Math.cos(currentAngle - 0.15) * (currentDist * 0.75),
+            p.y + Math.sin(currentAngle - 0.15) * (currentDist * 0.75)
+          );
+          canvasCtx.strokeStyle = '#bfdbfe';
+          canvasCtx.lineWidth = pt.size;
+          canvasCtx.shadowColor = '#3b82f6';
+          canvasCtx.shadowBlur = 12;
+          canvasCtx.stroke();
+        }
+
+        // 2. 안쪽으로 수축하는 파란색 인력 고리
+        canvasCtx.beginPath();
+        canvasCtx.arc(p.x, p.y, radius * (1.8 - p.progress * 0.6), 0, Math.PI * 2);
+        canvasCtx.strokeStyle = '#93c5fd';
+        canvasCtx.lineWidth = Math.max(2, 8 * alpha);
+        canvasCtx.stroke();
+
+        // 3. 앞으로 나아가는 파란색 구체 본체
+        drawSphere(p.x, p.y, radius, '#3b82f6', '#dbeafe', '#1e3a8a');
+        canvasCtx.restore();
+
+        if (p.progress >= 1) {
+          blueProjectiles.splice(i, 1);
+        }
+      }
+    }
+
+    // MediaPipe가 손 위치를 찾을 때마다 실행되는 함수예요
+    function onResults(results) {
+      // 1. 이전 그림을 깨끗이 지워요
+      canvasCtx.save();
+      canvasCtx.clearRect(0, 0, canvasElement.width, canvasElement.height);
+
+      // 2. 카메라 영상을 거울처럼 좌우 반전해서 캔버스에 그려요
+      canvasCtx.translate(canvasElement.width, 0);
+      canvasCtx.scale(-1, 1);
+      canvasCtx.drawImage(results.image, 0, 0, canvasElement.width, canvasElement.height);
+      canvasCtx.restore(); // 좌표계를 다시 원래대로 돌려놔요 (글자나 도형이 안 뒤집히게)
+
+      // 왼손과 오른손 검지 끝 좌표를 저장할 변수예요
+      let rightIndex = null;
+      let leftIndex = null;
+      let domainDetected = false; // 이번 프레임에 무량공처 수인이 감지되었는지 확인해요
+
+      // 3. 화면에 손이 하나 이상 잡혔다면?
+      if (results.multiHandLandmarks && results.multiHandedness) {
+        for (let i = 0; i < results.multiHandLandmarks.length; i++) {
+          const landmarks = results.multiHandLandmarks[i];
+          const handedness = results.multiHandedness[i];
+
+          // 첫 번째 사진의 수인(무량공처)인지 먼저 확인해요!
+          if (isInfiniteVoidHand(landmarks)) {
+            domainDetected = true;
+          }
+
+          // 8번 랜드마크가 '검지 손가락 끝'이에요
+          const fingerTip = landmarks[8];
+
+          // 화면이 거울처럼 좌우반전이니까 x좌표는 (1 - x)로 계산해요
+          const x = (1 - fingerTip.x) * canvasElement.width;
+          const y = fingerTip.y * canvasElement.height;
+
+          // MediaPipe는 화면을 반전시키기 전을 기준으로 왼손/오른손을 알려줘요.
+          // 거울 화면에서 내 오른손은 'Left', 왼손은 'Right'로 들어옵니다.
+          // (만약 손 색깔이 반대로 나온다면 아래 'Left'와 'Right'를 서로 바꿔주세요!)
+          if (handedness.label === 'Left') {
+            rightIndex = { x, y, pointing: isPointingForward(landmarks) }; // 실제 오른손 (빨강 전용)
+          } else if (handedness.label === 'Right') {
+            leftIndex = { x, y, pointing: isPointingForward(landmarks) };  // 실제 왼손 (파랑 전용)
+          }
+        }
+      }
+
+      // 무량공처 수인이 감지되면 배경 투명도를 1까지 부드럽게 올리고, 손을 풀면 서서히 사라지게 해요
+      isDomainActive = domainDetected;
+      if (isDomainActive) {
+        domainAlpha = Math.min(1, domainAlpha + 0.08);
+      } else {
+        domainAlpha = Math.max(0, domainAlpha - 0.04);
+      }
+
+      // 우주 배경이 조금이라도 보일 때 화면 전체에 펼쳐요
+      if (domainAlpha > 0.01) {
+        drawInfiniteVoidBackground(domainAlpha);
+        drawSkillText('영역전개 무량공처', '#f5f3ff', '#c084fc', canvasElement.height / 2, 42);
+      }
+
+      // 4. 두 검지가 모두 화면에 있고, 서로 가까워졌는지(합쳐졌는지) 확인해요
+      let isMerged = false;
+      if (!isDomainActive && rightIndex && leftIndex) {
+        const dx = rightIndex.x - leftIndex.x;
+        const dy = rightIndex.y - leftIndex.y;
+        const distance = Math.sqrt(dx * dx + dy * dy);
+
+        // 두 검지 끝의 거리가 70픽셀 이내면 합쳐진 것으로 판단해요!
+        if (distance < 70) {
+          isMerged = true;
+          const midX = (rightIndex.x + leftIndex.x) / 2;
+          const midY = (rightIndex.y + leftIndex.y) / 2;
+
+          // 두 검지 중간에 커다란 보라색 구체 그리기
+          drawSphere(midX, midY, 45, '#a855f7', '#f3e8ff', '#3b0764');
+          drawSkillText('허식 무라사키', '#f3e8ff', '#a855f7', 60, 44);
+
+          // 방금 전까지 안 합쳐져 있다가 이번에 합쳐졌으면 보라색 구체 발사!
+          if (!isPurpleActive) {
+            projectiles.push({ x: midX, y: midY, progress: 0 });
+            isPurpleActive = true;
+          }
+          // 합쳐져 있을 때는 개별 손가락 발사 상태를 초기화해요
+          isRightPointing = false;
+          isLeftPointing = false;
+        }
+      }
+
+      // 합쳐져 있지 않을 때만 오른손은 빨간색 구체, 왼손은 파란색 구체를 각자 생성 & 발사해요
+      if (!isMerged) {
+        isPurpleActive = false;
+
+        // 무량공처 수인이 감지되면 오른손 빨간색 구체(혁)가 나오지 않도록 막아요!
+        if (!isDomainActive && rightIndex) {
+          drawSphere(rightIndex.x, rightIndex.y, 28, '#ef4444', '#fecaca', '#7f1d1d');
+          drawSkillText('술식반전 혁', '#fee2e2', '#ef4444', 55, 34);
+
+          if (rightIndex.pointing) {
+            if (!isRightPointing) {
+              redProjectiles.push({ x: rightIndex.x, y: rightIndex.y, progress: 0 });
+              isRightPointing = true;
+            }
+          } else {
+            isRightPointing = false;
+          }
+        } else {
+          isRightPointing = false;
+        }
+
+        // 왼손 검지: 파란색 구체(아오)만 생성 & 발사 (무량공처 중이 아닐 때만 표시)
+        if (!isDomainActive && leftIndex) {
+          drawSphere(leftIndex.x, leftIndex.y, 28, '#3b82f6', '#bfdbfe', '#1e3a8a');
+          const textY = rightIndex ? 105 : 55;
+          drawSkillText('술식순전 아오', '#dbeafe', '#3b82f6', textY, 34);
+
+          if (leftIndex.pointing) {
+            if (!isLeftPointing) {
+              const particles = [];
+              for (let k = 0; k < 24; k++) {
+                particles.push({
+                  angle: Math.random() * Math.PI * 2,
+                  startDist: 100 + Math.random() * 180,
+                  size: 2 + Math.random() * 3.5
+                });
+              }
+              blueProjectiles.push({ x: leftIndex.x, y: leftIndex.y, progress: 0, particles });
+              isLeftPointing = true;
+            }
+          } else {
+            isLeftPointing = false;
+          }
+        } else {
+          isLeftPointing = false;
+        }
+      }
+
+      // 5. 발사된 구체 애니메이션들을 각각 재생해요 (빨강, 파랑, 보라 모두!)
+      updateAndDrawRedProjectiles();
+      updateAndDrawBlueProjectiles();
+      updateAndDrawProjectiles();
+    }
+
+    // MediaPipe Hands(손 인식 AI) 설정하기
+    const hands = new Hands({
+      locateFile: (file) => {
+        return `https://cdn.jsdelivr.net/npm/@mediapipe/hands@0.4.1675469240/${file}`;
+      }
+    });
+
+    hands.setOptions({
+      // 양손을 합치려면 손 2개를 동시에 봐야 해서 maxNumHands를 2로 설정했어요
+      maxNumHands: 2,
+      modelComplexity: 0, // 가볍고 빠른 모델 사용
+      minDetectionConfidence: 0.5,
+      minTrackingConfidence: 0.5
+    });
+
+    // 손 위치를 찾으면 onResults 함수를 실행하라고 연결해요
+    hands.onResults(onResults);
+
+    // 웹캠을 켜서 영상 프레임을 계속 AI에게 보내는 코드예요
+    const camera = new Camera(videoElement, {
+      onFrame: async () => {
+        await hands.send({ image: videoElement });
+      },
+      width: 640,
+      height: 480
+    });
+
+    // 카메라 시작! 만약 권한이 없거나 에러가 나면 안내 문구를 띄워요
+    camera.start().catch((err) => {
+      console.error('카메라 오류:', err);
+      errorMsg.style.display = 'block';
+    });
+  </script>
+</body>
+</html>
