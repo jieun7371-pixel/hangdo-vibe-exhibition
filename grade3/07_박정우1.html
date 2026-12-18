@@ -1,0 +1,769 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>AR 포켓몬 캐치 게임</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Jua&family=Noto+Sans+KR:wght@400;700&display=swap');
+        
+        body {
+            font-family: 'Noto Sans KR', sans-serif;
+            overflow: hidden;
+            touch-action: none;
+            user-select: none;
+            -webkit-user-select: none;
+            background: #111827;
+        }
+        .font-game {
+            font-family: 'Jua', sans-serif;
+        }
+        .glass-panel {
+            background: rgba(15, 23, 42, 0.55);
+            backdrop-filter: blur(8px);
+            -webkit-backdrop-filter: blur(8px);
+            border: 1px solid rgba(255, 255, 255, 0.2);
+        }
+
+        /* 가상 배경 (카메라 없을 때) */
+        .sim-bg {
+            background: linear-gradient(180deg, #38bdf8 0%, #bae6fd 55%, #4ade80 55%, #16a34a 100%);
+        }
+
+        /* 몬스터 대기 애니메이션 */
+        @keyframes bounceIdle {
+            0%, 100% { transform: translateY(0) scale(1); }
+            50% { transform: translateY(-10px) scale(1.03); }
+        }
+        .monster-idle {
+            animation: bounceIdle 2.2s ease-in-out infinite;
+        }
+
+        /* 전설 포켓몬 황금빛 오라 */
+        @keyframes legendaryGlow {
+            0%, 100% { filter: drop-shadow(0 0 18px rgba(250, 204, 21, 0.9)) drop-shadow(0 0 36px rgba(192, 132, 252, 0.7)); }
+            50% { filter: drop-shadow(0 0 30px rgba(250, 204, 21, 1)) drop-shadow(0 0 55px rgba(192, 132, 252, 0.95)); }
+        }
+        .legendary-aura {
+            animation: bounceIdle 2s ease-in-out infinite, legendaryGlow 1.5s ease-in-out infinite;
+        }
+
+        /* 포획/피격 애니메이션 */
+        @keyframes caughtShrink {
+            0% { transform: scale(1); opacity: 1; }
+            100% { transform: scale(0.05) rotate(360deg); opacity: 0; }
+        }
+        .monster-caught {
+            animation: caughtShrink 0.45s ease-in forwards;
+        }
+        @keyframes hitShake {
+            0%, 100% { transform: translateX(0); }
+            25% { transform: translateX(-10px); }
+            75% { transform: translateX(10px); }
+        }
+        .monster-hit {
+            animation: hitShake 0.35s ease-in-out;
+        }
+
+        /* 볼 흔들림 */
+        @keyframes ballWiggle {
+            0%, 100% { transform: rotate(0deg); }
+            20% { transform: rotate(-18deg); }
+            40% { transform: rotate(18deg); }
+            60% { transform: rotate(-12deg); }
+            80% { transform: rotate(12deg); }
+        }
+        .ball-wiggle {
+            animation: ballWiggle 0.7s ease-in-out infinite;
+        }
+
+        /* 몬스터볼 디자인 4종 */
+        .ball-base {
+            width: 72px;
+            height: 72px;
+            border-radius: 50%;
+            position: relative;
+            border: 4px solid #1f2937;
+            box-shadow: 0 10px 25px rgba(0,0,0,0.45), inset -6px -6px 12px rgba(0,0,0,0.2);
+            cursor: grab;
+            transition: transform 0.15s ease;
+        }
+        .ball-base:active { cursor: grabbing; }
+        .ball-base::before {
+            content: '';
+            position: absolute;
+            top: 50%; left: -2px; right: -2px;
+            height: 6px;
+            background: #1f2937;
+            transform: translateY(-50%);
+        }
+        .ball-base::after {
+            content: '';
+            position: absolute;
+            top: 50%; left: 50%;
+            width: 22px; height: 22px;
+            background: #fff;
+            border: 5px solid #1f2937;
+            border-radius: 50%;
+            transform: translate(-50%, -50%);
+            box-shadow: inset 0 0 0 2px #d1d5db;
+        }
+        .ball-poke {
+            background: linear-gradient(180deg, #ef4444 0%, #ef4444 48%, #f8fafc 52%, #f8fafc 100%);
+        }
+        .ball-great {
+            background: linear-gradient(180deg, #2563eb 0%, #2563eb 48%, #f8fafc 52%, #f8fafc 100%);
+        }
+        .ball-ultra {
+            background: linear-gradient(180deg, #1f2937 0%, #1f2937 48%, #f8fafc 52%, #f8fafc 100%);
+            box-shadow: 0 10px 25px rgba(0,0,0,0.5), inset 0 10px 0 #facc15;
+        }
+        .ball-master {
+            background: linear-gradient(180deg, #9333ea 0%, #7e22ce 48%, #f8fafc 52%, #f8fafc 100%);
+            box-shadow: 0 10px 25px rgba(168,85,247,0.6), inset 0 8px 0 #ec4899;
+        }
+
+        /* 포획 반짝임 파티클 */
+        @keyframes sparkPop {
+            0% { transform: translate(0, 0) scale(0); opacity: 1; }
+            100% { transform: translate(var(--tx), var(--ty)) scale(1.2); opacity: 0; }
+        }
+        .spark-particle {
+            position: absolute;
+            width: 12px; height: 12px;
+            background: radial-gradient(circle, #fff 20%, #fde047 60%, transparent 100%);
+            border-radius: 50%;
+            pointer-events: none;
+            animation: sparkPop 0.7s ease-out forwards;
+        }
+    </style>
+</head>
+<body class="w-screen h-screen relative overflow-hidden sim-bg">
+
+    <!-- 후면 카메라 비디오 배경 -->
+    <video id="camera-video" autoplay playsinline muted class="absolute inset-0 w-full h-full object-cover hidden"></video>
+
+    <!-- 상단 HUD -->
+    <div class="absolute top-0 left-0 right-0 p-4 flex items-center justify-between z-30 pointer-events-none">
+        <div class="flex items-center gap-2 pointer-events-auto">
+            <button id="btn-back-field" class="hidden glass-panel px-3 py-2 rounded-full text-white text-sm font-bold hover:bg-white/20 active:scale-95 transition">
+                ← 필드
+            </button>
+            <div class="glass-panel px-4 py-2 rounded-full text-white font-game flex items-center gap-2">
+                <span class="text-yellow-300">★</span>
+                <span>잡은 포켓몬</span>
+                <span id="score-display" class="text-emerald-300 text-lg">0</span>
+            </div>
+        </div>
+        <div class="flex items-center gap-2 pointer-events-auto">
+            <button id="btn-camera-toggle" class="glass-panel px-3 py-2 rounded-full text-white text-sm font-bold hover:bg-white/20 active:scale-95 transition">
+                📷 카메라
+            </button>
+            <button id="btn-pokedex" class="glass-panel px-4 py-2 rounded-full text-white text-sm font-bold hover:bg-white/20 active:scale-95 transition">
+                📖 도감
+            </button>
+        </div>
+    </div>
+
+    <!-- 필드 탐색 레이어 (여러 마리 동시 등장) -->
+    <div id="field-layer" class="absolute inset-0 z-20 overflow-hidden pointer-events-none hidden">
+        <!-- 야생 포켓몬들이 동적으로 배치됩니다 -->
+    </div>
+
+    <!-- 중앙 메시지 알림 -->
+    <div id="message-overlay" class="absolute top-20 left-0 right-0 flex justify-center z-40 pointer-events-none opacity-0 transition-opacity duration-300">
+        <div id="message-text" class="glass-panel px-5 py-2 rounded-full font-game text-lg text-white shadow-xl"></div>
+    </div>
+
+    <!-- 게임 필드 (포켓몬 등장 영역) -->
+    <div id="game-area" class="absolute inset-0 flex items-center justify-center z-10">
+        <div id="monster-wrapper" class="absolute flex flex-col items-center transition-all duration-500 opacity-0 scale-50">
+            <!-- 이름 / CP 배지 -->
+            <div class="glass-panel px-3 py-1 rounded-full text-white font-game text-sm mb-2 shadow-md flex items-center gap-2">
+                <span id="legendary-badge" class="hidden text-[11px] bg-gradient-to-r from-yellow-400 to-purple-500 px-1.5 py-0.5 rounded-full text-white shadow">전설</span>
+                <span id="monster-name">파이리</span>
+                <span class="text-yellow-300" id="monster-cp">CP 120</span>
+            </div>
+            <!-- 타겟 링 & 스프라이트 -->
+            <div class="relative flex items-center justify-center">
+                <div id="target-ring" class="absolute w-44 h-44 md:w-52 md:h-52 rounded-full border-4 border-emerald-400 transition-colors duration-300 pointer-events-none"></div>
+                <div id="monster-sprite" class="w-44 h-44 md:w-56 md:h-56 drop-shadow-2xl monster-idle flex items-center justify-center"></div>
+            </div>
+        </div>
+    </div>
+
+    <!-- 파티클 컨테이너 -->
+    <div id="sparkles-container" class="absolute inset-0 pointer-events-none z-25 flex items-center justify-center"></div>
+
+    <!-- 하단 볼 던지기 & 볼 선택 영역 -->
+    <div id="catch-controls" class="absolute bottom-0 left-0 right-0 pb-6 pt-4 flex flex-col items-center z-30 hidden">
+        <div id="swipe-hint" class="text-white/90 text-xs font-bold mb-2 drop-shadow animate-pulse">
+            ▲ 볼을 위로 스와이프해서 던지세요!
+        </div>
+        <div id="pokeball" class="ball-base ball-poke z-20 touch-none mb-4"></div>
+
+        <!-- 4종 볼 선택 바 -->
+        <div class="glass-panel px-3 py-2 rounded-2xl flex items-center gap-2">
+            <button data-ball="poke" class="ball-select-btn px-3 py-1.5 rounded-xl border-2 border-yellow-300 bg-white/10 text-white text-xs font-bold">
+                몬스터볼
+            </button>
+            <button data-ball="great" class="ball-select-btn px-3 py-1.5 rounded-xl border-2 border-transparent bg-white/10 text-sky-300 text-xs font-bold">
+                슈퍼볼
+            </button>
+            <button data-ball="ultra" class="ball-select-btn px-3 py-1.5 rounded-xl border-2 border-transparent bg-white/10 text-yellow-300 text-xs font-bold">
+                하이퍼볼
+            </button>
+            <button data-ball="master" class="ball-select-btn px-3 py-1.5 rounded-xl border-2 border-transparent bg-white/10 text-purple-300 text-xs font-bold">
+                마스터볼
+            </button>
+        </div>
+    </div>
+
+    <!-- 필드 모드 하단 안내 및 새로고침 -->
+    <div id="field-controls" class="absolute bottom-6 left-0 right-0 flex flex-col items-center gap-2 z-30 hidden">
+        <div class="glass-panel px-4 py-2 rounded-full text-white text-sm font-bold shadow-lg animate-pulse">
+            👆 나타난 포켓몬을 터치해서 잡아보세요!
+        </div>
+        <button id="btn-refresh-field" class="glass-panel px-4 py-1.5 rounded-full text-yellow-300 text-xs font-bold hover:bg-white/20 active:scale-95 transition">
+            🔄 주변 다시 탐색하기
+        </button>
+    </div>
+
+    <!-- 시작 모달 -->
+    <div id="start-modal" class="absolute inset-0 bg-slate-900/80 backdrop-blur-sm z-50 flex items-center justify-center p-6">
+        <div class="bg-white rounded-3xl p-6 max-w-sm w-full text-center shadow-2xl">
+            <div class="text-5xl mb-3">🎯</div>
+            <h1 class="font-game text-3xl text-gray-800 mb-2">AR 포켓몬 캐치</h1>
+            <p class="text-sm text-gray-600 mb-6 leading-relaxed">
+                후면 카메라로 주변을 비추면 포켓몬이 무작위로 나타납니다.<br>
+                <b>1% 확률</b>로 전설의 포켓몬이 등장해요!
+            </p>
+            <button id="btn-start" class="w-full py-3.5 rounded-2xl bg-gradient-to-r from-red-500 to-rose-600 text-white font-game text-xl shadow-lg active:scale-95 transition">
+                게임 시작하기
+            </button>
+        </div>
+    </div>
+
+    <!-- 도감 모달 -->
+    <div id="pokedex-modal" class="absolute inset-0 bg-slate-900/80 backdrop-blur-sm z-50 hidden items-center justify-center p-4">
+        <div class="bg-white rounded-3xl p-5 max-w-md w-full max-h-[80vh] flex flex-col shadow-2xl">
+            <div class="flex items-center justify-between mb-4">
+                <h2 class="font-game text-2xl text-gray-800">포켓몬 도감</h2>
+                <button id="btn-close-pokedex" class="px-3 py-1 rounded-full bg-gray-200 text-gray-700 font-bold text-sm">닫기</button>
+            </div>
+            <div id="pokedex-grid" class="grid grid-cols-3 gap-2.5 overflow-y-auto pr-1"></div>
+        </div>
+    </div>
+
+    <script>
+        // --- 1. 포켓몬 및 볼 데이터 ---
+        const MONSTERS = [
+            { id: 'pikachu', name: '피카츄', cp: [150, 650], catchRate: 0.75, color: '#FACC15', img: 'https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/other/official-artwork/25.png' },
+            { id: 'charmander', name: '파이리', cp: [180, 700], catchRate: 0.7, color: '#F97316', img: 'https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/other/official-artwork/4.png' },
+            { id: 'squirtle', name: '꼬부기', cp: [180, 700], catchRate: 0.7, color: '#38BDF8', img: 'https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/other/official-artwork/7.png' },
+            { id: 'bulbasaur', name: '이상해씨', cp: [180, 700], catchRate: 0.7, color: '#4ADE80', img: 'https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/other/official-artwork/1.png' },
+            { id: 'eevee', name: '이브이', cp: [150, 600], catchRate: 0.75, color: '#D97706', img: 'https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/other/official-artwork/133.png' },
+            { id: 'gengar', name: '팬텀', cp: [800, 1800], catchRate: 0.45, color: '#7E22CE', img: 'https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/other/official-artwork/94.png' },
+            { id: 'snorlax', name: '잠만보', cp: [1100, 2300], catchRate: 0.38, color: '#0F766E', img: 'https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/other/official-artwork/143.png' },
+            { id: 'jigglypuff', name: '푸린', cp: [100, 400], catchRate: 0.8, color: '#FF99C8', img: 'https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/other/official-artwork/39.png' }
+        ];
+
+        const LEGENDARY_MONSTERS = [
+            { id: 'mewtwo', name: '뮤츠', cp: [2500, 4200], catchRate: 0.18, color: '#A855F7', isLegendary: true, img: 'https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/other/official-artwork/150.png' },
+            { id: 'lugia', name: '루기아', cp: [2400, 4000], catchRate: 0.18, color: '#60A5FA', isLegendary: true, img: 'https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/other/official-artwork/249.png' },
+            { id: 'rayquaza', name: '레쿠쟈', cp: [2700, 4500], catchRate: 0.15, color: '#10B981', isLegendary: true, img: 'https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/other/official-artwork/384.png' }
+        ];
+        const ALL_MONSTERS = [...MONSTERS, ...LEGENDARY_MONSTERS];
+
+        const BALL_TYPES = {
+            poke: { name: '몬스터볼', multiplier: 1.0, className: 'ball-base ball-poke' },
+            great: { name: '슈퍼볼', multiplier: 1.5, className: 'ball-base ball-great' },
+            ultra: { name: '하이퍼볼', multiplier: 2.0, className: 'ball-base ball-ultra' },
+            master: { name: '마스터볼', multiplier: 999, className: 'ball-base ball-master' }
+        };
+
+        // --- 2. 효과음 ---
+        let audioCtx = null;
+        function playSound(type) {
+            try {
+                if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+                if (audioCtx.state === 'suspended') audioCtx.resume();
+                const now = audioCtx.currentTime;
+
+                if (type === 'throw') {
+                    const osc = audioCtx.createOscillator();
+                    const gain = audioCtx.createGain();
+                    osc.connect(gain); gain.connect(audioCtx.destination);
+                    osc.type = 'sine';
+                    osc.frequency.setValueAtTime(300, now);
+                    osc.frequency.exponentialRampToValueAtTime(750, now + 0.2);
+                    gain.gain.setValueAtTime(0.18, now);
+                    gain.gain.exponentialRampToValueAtTime(0.01, now + 0.2);
+                    osc.start(now); osc.stop(now + 0.2);
+                } else if (type === 'hit' || type === 'wiggle') {
+                    const osc = audioCtx.createOscillator();
+                    const gain = audioCtx.createGain();
+                    osc.connect(gain); gain.connect(audioCtx.destination);
+                    osc.type = 'triangle';
+                    osc.frequency.setValueAtTime(type === 'hit' ? 220 : 420, now);
+                    osc.frequency.exponentialRampToValueAtTime(120, now + 0.15);
+                    gain.gain.setValueAtTime(0.2, now);
+                    gain.gain.exponentialRampToValueAtTime(0.01, now + 0.15);
+                    osc.start(now); osc.stop(now + 0.15);
+                } else if (type === 'catch') {
+                    [523.25, 659.25, 783.99, 1046.5].forEach((freq, i) => {
+                        const o = audioCtx.createOscillator();
+                        const g = audioCtx.createGain();
+                        o.connect(g); g.connect(audioCtx.destination);
+                        o.type = 'sine';
+                        o.frequency.setValueAtTime(freq, now + i * 0.09);
+                        g.gain.setValueAtTime(0.18, now + i * 0.09);
+                        g.gain.exponentialRampToValueAtTime(0.01, now + i * 0.09 + 0.25);
+                        o.start(now + i * 0.09); o.stop(now + i * 0.09 + 0.25);
+                    });
+                } else if (type === 'escape') {
+                    const osc = audioCtx.createOscillator();
+                    const gain = audioCtx.createGain();
+                    osc.connect(gain); gain.connect(audioCtx.destination);
+                    osc.type = 'sawtooth';
+                    osc.frequency.setValueAtTime(300, now);
+                    osc.frequency.linearRampToValueAtTime(150, now + 0.3);
+                    gain.gain.setValueAtTime(0.15, now);
+                    gain.gain.exponentialRampToValueAtTime(0.01, now + 0.3);
+                    osc.start(now); osc.stop(now + 0.3);
+                } else if (type === 'legendary') {
+                    [261.63, 329.63, 392.00, 523.25, 659.25].forEach((freq, i) => {
+                        const o = audioCtx.createOscillator();
+                        const g = audioCtx.createGain();
+                        o.connect(g); g.connect(audioCtx.destination);
+                        o.type = 'triangle';
+                        o.frequency.setValueAtTime(freq, now + i * 0.12);
+                        g.gain.setValueAtTime(0.2, now + i * 0.12);
+                        g.gain.exponentialRampToValueAtTime(0.01, now + i * 0.12 + 0.55);
+                        o.start(now + i * 0.12); o.stop(now + i * 0.12 + 0.55);
+                    });
+                }
+            } catch (e) {}
+        }
+
+        // --- 3. DOM 요소 및 상태 ---
+        const video = document.getElementById('camera-video');
+        const btnCameraToggle = document.getElementById('btn-camera-toggle');
+        const btnStart = document.getElementById('btn-start');
+        const startModal = document.getElementById('start-modal');
+        const btnPokedex = document.getElementById('btn-pokedex');
+        const btnClosePokedex = document.getElementById('btn-close-pokedex');
+        const pokedexModal = document.getElementById('pokedex-modal');
+        const pokedexGrid = document.getElementById('pokedex-grid');
+        const monsterWrapper = document.getElementById('monster-wrapper');
+        const monsterSprite = document.getElementById('monster-sprite');
+        const monsterName = document.getElementById('monster-name');
+        const monsterCp = document.getElementById('monster-cp');
+        const legendaryBadge = document.getElementById('legendary-badge');
+        const targetRing = document.getElementById('target-ring');
+        const scoreDisplay = document.getElementById('score-display');
+        const pokeball = document.getElementById('pokeball');
+        const swipeHint = document.getElementById('swipe-hint');
+        const messageOverlay = document.getElementById('message-overlay');
+        const messageText = document.getElementById('message-text');
+        const sparklesContainer = document.getElementById('sparkles-container');
+        const ballButtons = document.querySelectorAll('.ball-select-btn');
+        const fieldLayer = document.getElementById('field-layer');
+        const fieldControls = document.getElementById('field-controls');
+        const catchControls = document.getElementById('catch-controls');
+        const btnBackField = document.getElementById('btn-back-field');
+        const btnRefreshField = document.getElementById('btn-refresh-field');
+
+        let cameraStream = null;
+        let isCameraActive = false;
+        let currentBallType = 'poke';
+        let currentMonster = null;
+        let currentCp = 0;
+        let caughtCount = 0;
+        let pokedexData = {};
+        let isThrowing = false;
+        let isCatching = false;
+        let msgTimeout = null;
+        let scanTimer = null;
+        let gameMode = 'field'; // 'field' | 'catch'
+        let fieldSpawns = [];
+
+        // --- 4. 메시지 & 파티클 ---
+        function showMessage(text, colorClass = 'text-white', duration = 1200) {
+            messageText.textContent = text;
+            messageText.className = `glass-panel px-5 py-2 rounded-full font-game text-lg shadow-xl ${colorClass}`;
+            messageOverlay.style.opacity = '1';
+            clearTimeout(msgTimeout);
+            msgTimeout = setTimeout(() => {
+                messageOverlay.style.opacity = '0';
+            }, duration);
+        }
+
+        function createSparkles() {
+            sparklesContainer.innerHTML = '';
+            for (let i = 0; i < 16; i++) {
+                const p = document.createElement('div');
+                p.className = 'spark-particle';
+                const angle = (Math.PI * 2 * i) / 16;
+                const dist = 70 + Math.random() * 55;
+                p.style.setProperty('--tx', `${Math.cos(angle) * dist}px`);
+                p.style.setProperty('--ty', `${Math.sin(angle) * dist}px`);
+                sparklesContainer.appendChild(p);
+            }
+            setTimeout(() => { sparklesContainer.innerHTML = ''; }, 750);
+        }
+
+        // --- 5. 후면 카메라 연결 ---
+        async function startCamera() {
+            if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+                isCameraActive = false;
+                return;
+            }
+            try {
+                cameraStream = await navigator.mediaDevices.getUserMedia({
+                    video: { facingMode: { exact: 'environment' } },
+                    audio: false
+                });
+            } catch (err) {
+                try {
+                    cameraStream = await navigator.mediaDevices.getUserMedia({
+                        video: { facingMode: 'environment' },
+                        audio: false
+                    });
+                } catch (err2) {
+                    isCameraActive = false;
+                    return;
+                }
+            }
+            video.srcObject = cameraStream;
+            video.classList.remove('hidden');
+            isCameraActive = true;
+        }
+
+        function stopCamera() {
+            if (cameraStream) {
+                cameraStream.getTracks().forEach(track => track.stop());
+                cameraStream = null;
+            }
+            video.srcObject = null;
+            video.classList.add('hidden');
+            isCameraActive = false;
+        }
+
+        btnCameraToggle.addEventListener('click', async () => {
+            if (isCameraActive) {
+                stopCamera();
+                showMessage('시뮬레이션 배경', 'text-white', 800);
+            } else {
+                await startCamera();
+                showMessage(isCameraActive ? '후면 카메라 켜짐' : '카메라 사용 불가', 'text-emerald-300', 900);
+            }
+        });
+
+        // --- 6. CP 기반 포획 확률 및 스폰 ---
+        function getCalculatedCatchRate(monster, cp, ballMultiplier) {
+            if (ballMultiplier >= 999) return 1.0;
+            const [minCp, maxCp] = monster.cp;
+            const cpRatio = maxCp > minCp ? (cp - minCp) / (maxCp - minCp) : 0;
+            const cpPenalty = 1 - (cpRatio * 0.55);
+            const rawRate = monster.catchRate * cpPenalty * ballMultiplier;
+            return Math.max(0.05, Math.min(0.95, rawRate));
+        }
+
+        function updateTargetRingColor() {
+            if (!currentMonster) return;
+            const rate = getCalculatedCatchRate(currentMonster, currentCp, BALL_TYPES[currentBallType].multiplier);
+            targetRing.classList.remove('border-emerald-400', 'border-yellow-400', 'border-red-500', 'border-purple-400');
+            if (currentMonster.isLegendary && rate < 0.5) {
+                targetRing.classList.add('border-purple-400');
+            } else if (rate >= 0.65) {
+                targetRing.classList.add('border-emerald-400');
+            } else if (rate >= 0.35) {
+                targetRing.classList.add('border-yellow-400');
+            } else {
+                targetRing.classList.add('border-red-500');
+            }
+        }
+
+        function startScanning() {
+            // 포획 모드에서 필드로 복귀
+            enterFieldMode();
+        }
+
+        function enterFieldMode() {
+            gameMode = 'field';
+            currentMonster = null;
+            monsterWrapper.style.opacity = '0';
+            monsterWrapper.style.transform = 'scale(0.5)';
+            catchControls.classList.add('hidden');
+            btnBackField.classList.add('hidden');
+            fieldLayer.classList.remove('hidden');
+            fieldControls.classList.remove('hidden');
+
+            if (fieldSpawns.length < 3) {
+                populateField(4);
+            }
+            showMessage('주변을 둘러보며 포켓몬을 터치하세요!', 'text-sky-200', 1400);
+        }
+
+        function populateField(count = 4) {
+            fieldSpawns = [];
+            fieldLayer.innerHTML = '';
+            const spawnCount = count + Math.floor(Math.random() * 2); // 4~5마리
+
+            for (let i = 0; i < spawnCount; i++) {
+                const isLegendarySpawn = Math.random() < 0.01;
+                const pool = isLegendarySpawn ? LEGENDARY_MONSTERS : MONSTERS;
+                const template = pool[Math.floor(Math.random() * pool.length)];
+                const cp = Math.floor(Math.random() * (template.cp[1] - template.cp[0])) + template.cp[0];
+
+                const spawnObj = {
+                    uid: Date.now() + '-' + i,
+                    template,
+                    cp,
+                    x: 15 + Math.random() * 70, // %
+                    y: 22 + Math.random() * 48  // %
+                };
+                fieldSpawns.push(spawnObj);
+                createFieldMonsterElement(spawnObj);
+            }
+        }
+
+        function createFieldMonsterElement(spawnObj) {
+            const { template, cp, x, y, uid } = spawnObj;
+            const el = document.createElement('button');
+            el.type = 'button';
+            el.dataset.uid = uid;
+            el.className = 'absolute flex flex-col items-center pointer-events-auto cursor-pointer transition-transform active:scale-90 hover:scale-110';
+            el.style.left = `${x}%`;
+            el.style.top = `${y}%`;
+            el.style.transform = 'translate(-50%, -50%)';
+
+            const fallbackColor = template.color.replace('#', '');
+            const fallbackUrl = `https://placehold.co/120x120/${fallbackColor}/ffffff?text=${encodeURIComponent(template.name)}`;
+
+            el.innerHTML = `
+                <div class="glass-panel px-2 py-0.5 rounded-full text-[11px] font-game text-white mb-1 flex items-center gap-1 shadow">
+                    ${template.isLegendary ? '<span class="text-yellow-300">👑</span>' : ''}
+                    <span>${template.name}</span>
+                    <span class="text-yellow-300">${cp}</span>
+                </div>
+                <div class="w-20 h-20 md:w-24 md:h-24 ${template.isLegendary ? 'legendary-aura' : 'monster-idle'}">
+                    <img src="${template.img}" alt="${template.name}" class="w-full h-full object-contain pointer-events-none select-none" onerror="this.onerror=null; this.src='${fallbackUrl}';">
+                </div>
+            `;
+
+            el.addEventListener('click', () => {
+                if (gameMode !== 'field') return;
+                enterCatchMode(spawnObj);
+            });
+
+            fieldLayer.appendChild(el);
+        }
+
+        function enterCatchMode(spawnObj) {
+            gameMode = 'catch';
+            fieldLayer.classList.add('hidden');
+            fieldControls.classList.add('hidden');
+            catchControls.classList.remove('hidden');
+            btnBackField.classList.remove('hidden');
+
+            // 필드 목록에서 해당 개체 제거
+            fieldSpawns = fieldSpawns.filter(s => s.uid !== spawnObj.uid);
+            const domEl = fieldLayer.querySelector(`[data-uid="${spawnObj.uid}"]`);
+            if (domEl) domEl.remove();
+
+            spawnMonster(spawnObj.template, spawnObj.cp);
+        }
+
+        function spawnMonster(templateOverride = null, cpOverride = null) {
+            const isLegendarySpawn = !templateOverride && Math.random() < 0.01;
+            const pool = isLegendarySpawn ? LEGENDARY_MONSTERS : MONSTERS;
+            const template = templateOverride || pool[Math.floor(Math.random() * pool.length)];
+            currentMonster = template;
+            currentCp = cpOverride !== null ? cpOverride : (Math.floor(Math.random() * (template.cp[1] - template.cp[0])) + template.cp[0]);
+
+            monsterName.textContent = template.name;
+            monsterCp.textContent = `CP ${currentCp}`;
+            legendaryBadge.classList.toggle('hidden', !template.isLegendary);
+
+            const fallbackColor = template.color.replace('#', '');
+            const fallbackUrl = `https://placehold.co/200x200/${fallbackColor}/ffffff?text=${encodeURIComponent(template.name)}`;
+            monsterSprite.innerHTML = `<img src="${template.img}" alt="${template.name}" class="w-full h-full object-contain pointer-events-none select-none" onerror="this.onerror=null; this.src='${fallbackUrl}';">`;
+
+            monsterSprite.className = `w-44 h-44 md:w-56 md:h-56 drop-shadow-2xl ${template.isLegendary ? 'legendary-aura' : 'monster-idle'} flex items-center justify-center`;
+            updateTargetRingColor();
+
+            const offsetX = (Math.random() - 0.5) * 30;
+            const offsetY = (Math.random() - 0.5) * 16 - 8;
+            monsterWrapper.style.transform = `translate(${offsetX}%, ${offsetY}%) scale(1)`;
+            monsterWrapper.style.opacity = '1';
+
+            if (template.isLegendary) {
+                playSound('legendary');
+                showMessage(`✨ 전설의 ${template.name} 등장!! ✨`, 'text-purple-300', 1800);
+            } else {
+                playSound('hit');
+                showMessage(`야생의 ${template.name}(이)가 나타났다!`, 'text-emerald-300', 1100);
+            }
+            resetPokeball();
+        }
+
+        // --- 7. 볼 선택 & 스와이프 던지기 ---
+        ballButtons.forEach(btn => {
+            btn.addEventListener('click', () => {
+                if (isThrowing || isCatching) return;
+                currentBallType = btn.dataset.ball;
+                pokeball.className = `${BALL_TYPES[currentBallType].className} z-20 touch-none mb-4`;
+                ballButtons.forEach(b => b.classList.replace('border-yellow-300', 'border-transparent'));
+                btn.classList.replace('border-transparent', 'border-yellow-300');
+                updateTargetRingColor();
+                showMessage(`${BALL_TYPES[currentBallType].name} 장착!`, 'text-white', 700);
+            });
+        });
+
+        function resetPokeball() {
+            isThrowing = false;
+            isCatching = false;
+            pokeball.style.transition = 'none';
+            pokeball.style.transform = 'translate(0px, 0px) scale(1)';
+            pokeball.style.opacity = '1';
+            pokeball.classList.remove('ball-wiggle');
+            swipeHint.classList.remove('opacity-0');
+        }
+
+        let startX = 0, startY = 0, isDragging = false;
+
+        function onDragStart(e) {
+            if (isThrowing || isCatching || !currentMonster) return;
+            isDragging = true;
+            const p = e.touches ? e.touches[0] : e;
+            startX = p.clientX;
+            startY = p.clientY;
+            pokeball.style.transition = 'none';
+        }
+
+        function onDragMove(e) {
+            if (!isDragging) return;
+            const p = e.touches ? e.touches[0] : e;
+            const dx = p.clientX - startX;
+            const dy = p.clientY - startY;
+            pokeball.style.transform = `translate(${dx}px, ${dy}px) scale(${Math.max(0.65, 1 + dy / 500)})`;
+        }
+
+        function onDragEnd(e) {
+            if (!isDragging) return;
+            isDragging = false;
+            const p = e.changedTouches ? e.changedTouches[0] : e;
+            const dy = p.clientY - startY;
+            if (dy < -70) {
+                throwBall(p.clientX - startX);
+            } else {
+                pokeball.style.transition = 'transform 0.2s ease';
+                pokeball.style.transform = 'translate(0px, 0px) scale(1)';
+            }
+        }
+
+        pokeball.addEventListener('mousedown', onDragStart);
+        window.addEventListener('mousemove', onDragMove);
+        window.addEventListener('mouseup', onDragEnd);
+        pokeball.addEventListener('touchstart', onDragStart, { passive: true });
+        window.addEventListener('touchmove', onDragMove, { passive: true });
+        window.addEventListener('touchend', onDragEnd);
+
+        function throwBall(dx) {
+            isThrowing = true;
+            swipeHint.classList.add('opacity-0');
+            playSound('throw');
+
+            const targetY = -Math.min(window.innerHeight * 0.42, 300);
+            const targetX = Math.max(-60, Math.min(60, dx * 0.4));
+
+            pokeball.style.transition = 'transform 0.4s cubic-bezier(0.2, 0.8, 0.3, 1)';
+            pokeball.style.transform = `translate(${targetX}px, ${targetY}px) scale(0.6)`;
+
+            setTimeout(() => {
+                isCatching = true;
+                playSound('hit');
+                monsterSprite.classList.remove('monster-idle', 'legendary-aura');
+                monsterSprite.classList.add('monster-caught');
+                pokeball.classList.add('ball-wiggle');
+
+                setTimeout(() => {
+                    playSound('wiggle');
+                    pokeball.classList.remove('ball-wiggle');
+                    const finalCatchRate = getCalculatedCatchRate(currentMonster, currentCp, BALL_TYPES[currentBallType].multiplier);
+                    const isSuccess = Math.random() < finalCatchRate;
+
+                    if (isSuccess) {
+                        playSound('catch');
+                        createSparkles();
+                        caughtCount++;
+                        scoreDisplay.textContent = caughtCount;
+                        pokedexData[currentMonster.id] = (pokedexData[currentMonster.id] || 0) + 1;
+                        showMessage(`신난다! ${currentMonster.name} 포획!`, 'text-yellow-300', 1500);
+                        pokeball.style.opacity = '0';
+                        setTimeout(startScanning, 1800);
+                    } else {
+                        playSound('escape');
+                        showMessage('앗! 튀어나왔다!', 'text-red-400', 1000);
+                        monsterSprite.classList.remove('monster-caught');
+                        monsterSprite.classList.add('monster-hit', currentMonster.isLegendary ? 'legendary-aura' : 'monster-idle');
+                        setTimeout(() => {
+                            monsterSprite.classList.remove('monster-hit');
+                            resetPokeball();
+                        }, 900);
+                    }
+                }, 1400);
+            }, 400);
+        }
+
+        // --- 8. 도감 및 시작 버튼 ---
+        function renderPokedex() {
+            pokedexGrid.innerHTML = '';
+            ALL_MONSTERS.forEach(m => {
+                const count = pokedexData[m.id] || 0;
+                const card = document.createElement('div');
+                const borderStyle = count > 0
+                    ? (m.isLegendary ? 'bg-purple-50 border-purple-400' : 'bg-yellow-50 border-yellow-300')
+                    : 'bg-gray-100 border-gray-200 opacity-60';
+                card.className = `rounded-2xl p-3 flex flex-col items-center justify-center border-2 ${borderStyle}`;
+                card.innerHTML = `
+                    <img src="${m.img}" alt="${m.name}" class="w-14 h-14 mb-1 object-contain ${count > 0 ? '' : 'filter grayscale brightness-50'}">
+                    <div class="font-game text-xs text-gray-800">${count > 0 ? (m.isLegendary ? '👑 ' : '') + m.name : '???'}</div>
+                    <div class="text-[11px] text-gray-500">${count > 0 ? `${count}마리` : (m.isLegendary ? '전설' : '미발견')}</div>
+                `;
+                pokedexGrid.appendChild(card);
+            });
+        }
+
+        btnPokedex.addEventListener('click', () => {
+            renderPokedex();
+            pokedexModal.classList.remove('hidden');
+            pokedexModal.classList.add('flex');
+        });
+        btnClosePokedex.addEventListener('click', () => {
+            pokedexModal.classList.add('hidden');
+            pokedexModal.classList.remove('flex');
+        });
+
+        btnBackField.addEventListener('click', () => {
+            if (isThrowing || isCatching) return;
+            enterFieldMode();
+        });
+
+        btnRefreshField.addEventListener('click', () => {
+            playSound('hit');
+            populateField(4);
+            showMessage('새로운 포켓몬들이 나타났다!', 'text-emerald-300', 1000);
+        });
+
+        btnStart.addEventListener('click', async () => {
+            startModal.classList.add('hidden');
+            await startCamera();
+            enterFieldMode();
+        });
+    </script>
+</body>
+</html>

@@ -1,0 +1,777 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>눈싸움 챌린지 - 실시간 눈 깜빡임 인식</title>
+    
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    
+    <!-- Google Fonts (Pretendard / Noto Sans KR) -->
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700;900&display=swap" rel="stylesheet">
+    
+    <!-- Font Awesome Icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    
+    <!-- MediaPipe FaceMesh & Camera Utils -->
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils/camera_utils.js" crossorigin="anonymous"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/face_mesh/face_mesh.js" crossorigin="anonymous"></script>
+
+    <style>
+        body {
+            font-family: 'Noto Sans KR', sans-serif;
+            background: linear-gradient(135deg, #0f172a 0%, #1e1b4b 100%);
+            color: #f8fafc;
+            min-height: 100vh;
+            overflow-x: hidden;
+        }
+
+        /* 비디오 미러링 및 컨테이너 스타일 */
+        .video-container {
+            position: relative;
+            width: 100%;
+            max-width: 640px;
+            aspect-ratio: 4 / 3;
+            border-radius: 1.5rem;
+            overflow: hidden;
+            box-shadow: 0 20px 50px -12px rgba(0, 0, 0, 0.7);
+            border: 3px solid rgba(99, 102, 241, 0.4);
+            background-color: #020617;
+        }
+
+        .video-container.active-border {
+            border-color: #10b981;
+            box-shadow: 0 0 30px rgba(16, 185, 129, 0.4);
+        }
+
+        .video-container.warning-border {
+            border-color: #ef4444;
+            box-shadow: 0 0 30px rgba(239, 68, 68, 0.6);
+        }
+
+        #input_video {
+            position: absolute;
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+            transform: scaleX(-1); /* 거울 모드 */
+        }
+
+        #output_canvas {
+            position: absolute;
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+            transform: scaleX(-1); /* 거울 모드 */
+            pointer-events: none;
+        }
+
+        /* 글래스모피즘 패널 */
+        .glass-panel {
+            background: rgba(30, 41, 59, 0.7);
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            border-radius: 1.5rem;
+        }
+
+        /* 커스텀 스크롤바 */
+        ::-webkit-scrollbar {
+            width: 6px;
+        }
+        ::-webkit-scrollbar-track {
+            background: rgba(15, 23, 42, 0.5);
+            border-radius: 4px;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: rgba(99, 102, 241, 0.5);
+            border-radius: 4px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: rgba(99, 102, 241, 0.8);
+        }
+
+        /* 버튼 애니메이션 */
+        .btn-glow {
+            transition: all 0.2s ease-in-out;
+        }
+        .btn-glow:hover:not(:disabled) {
+            transform: translateY(-2px);
+            box-shadow: 0 10px 25px -5px rgba(99, 102, 241, 0.6);
+        }
+        .btn-glow:active:not(:disabled) {
+            transform: translateY(0);
+        }
+
+        /* 펄스 애니메이션 */
+        @keyframes pulse-ring {
+            0% { transform: scale(0.95); opacity: 0.8; }
+            50% { transform: scale(1.05); opacity: 0.3; }
+            100% { transform: scale(0.95); opacity: 0.8; }
+        }
+        .pulse-active {
+            animation: pulse-ring 2s infinite;
+        }
+    </style>
+</head>
+<body class="p-4 md:p-8 flex flex-col items-center">
+
+    <!-- 헤더 영역 -->
+    <header class="w-full max-w-6xl flex flex-col sm:flex-row items-center justify-between gap-4 mb-6">
+        <div class="flex items-center gap-3">
+            <div class="w-12 h-12 rounded-2xl bg-indigo-600 flex items-center justify-center shadow-lg shadow-indigo-500/40">
+                <i class="fa-solid fa-eye text-2xl text-white"></i>
+            </div>
+            <div>
+                <h1 class="text-2xl md:text-3xl font-black tracking-tight text-white">
+                    눈싸움 챌린지 <span class="text-indigo-400">AI</span>
+                </h1>
+                <p class="text-xs md:text-sm text-slate-400">정면 카메라로 눈을 깜빡이지 않고 최대한 오래 버티세요!</p>
+            </div>
+        </div>
+        
+        <div class="flex items-center gap-2 glass-panel px-4 py-2 text-xs md:text-sm">
+            <span id="status-dot" class="w-2.5 h-2.5 rounded-full bg-amber-400 animate-pulse"></span>
+            <span id="status-text" class="font-medium text-slate-300">카메라 및 AI 모델 준비 중...</span>
+        </div>
+    </header>
+
+    <!-- 메인 컨텐츠 그리드 -->
+    <main class="w-full max-w-6xl grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+        
+        <!-- 왼쪽: 게임 화면 & 컨트롤 (8 cols) -->
+        <section class="lg:col-span-8 flex flex-col items-center w-full gap-4">
+            
+            <!-- 타이머 & 현재 상태 오버레이 바 -->
+            <div class="w-full max-w-[640px] glass-panel px-6 py-4 flex items-center justify-between">
+                <div class="flex flex-col">
+                    <span class="text-xs text-slate-400 font-medium uppercase tracking-wider">버틴 시간</span>
+                    <div class="flex items-baseline gap-1">
+                        <span id="timer-display" class="text-4xl md:text-5xl font-black text-emerald-400 tabular-nums">0.00</span>
+                        <span class="text-lg font-bold text-slate-400">초</span>
+                    </div>
+                </div>
+
+                <!-- 실시간 눈 개폐 상태 게이지 (EAR) -->
+                <div class="flex flex-col items-end w-36 sm:w-44">
+                    <div class="flex justify-between w-full text-xs mb-1">
+                        <span class="text-slate-400">눈 뜸 정도 (EAR)</span>
+                        <span id="ear-value" class="font-bold text-indigo-300">0.00</span>
+                    </div>
+                    <div class="w-full h-3 bg-slate-800 rounded-full overflow-hidden border border-slate-700">
+                        <div id="ear-bar" class="h-full bg-gradient-to-r from-red-500 via-amber-400 to-emerald-400 transition-all duration-75" style="width: 0%;"></div>
+                    </div>
+                    <span id="eye-state-badge" class="text-[11px] mt-1 font-semibold text-slate-400">얼굴 인식 대기 중</span>
+                </div>
+            </div>
+
+            <!-- 비디오 및 캔버스 영역 -->
+            <div id="video-wrapper" class="video-container">
+                <video id="input_video" playsinline autoplay muted></video>
+                <canvas id="output_canvas"></canvas>
+
+                <!-- 로딩 오버레이 -->
+                <div id="loading-overlay" class="absolute inset-0 bg-slate-950/90 flex flex-col items-center justify-center z-20 p-6 text-center">
+                    <i class="fa-solid fa-circle-notch fa-spin text-4xl text-indigo-500 mb-4"></i>
+                    <h3 class="text-lg font-bold text-white mb-1">AI 눈 인식 모델 로딩 중...</h3>
+                    <p class="text-xs text-slate-400 max-w-xs">카메라 권한을 허용해 주세요. 얼굴 인식은 사용자의 기기 내에서만 안전하게 처리됩니다.</p>
+                </div>
+
+                <!-- 카운트다운 오버레이 -->
+                <div id="countdown-overlay" class="absolute inset-0 bg-slate-950/60 hidden flex-col items-center justify-center z-20">
+                    <span id="countdown-number" class="text-8xl font-black text-white drop-shadow-[0_0_25px_rgba(99,102,241,0.9)]">3</span>
+                    <p class="text-sm font-bold text-indigo-200 mt-2 tracking-widest">눈을 크게 뜨고 준비하세요!</p>
+                </div>
+
+                <!-- 게임 종료 알림 배너 (오버레이) -->
+                <div id="gameover-overlay" class="absolute inset-0 bg-red-950/80 backdrop-blur-sm hidden flex-col items-center justify-center z-30 p-6 text-center">
+                    <div class="w-16 h-16 rounded-full bg-red-500/20 border-2 border-red-400 flex items-center justify-center mb-3">
+                        <i class="fa-solid fa-eye-slash text-3xl text-red-400"></i>
+                    </div>
+                    <h2 class="text-3xl font-black text-white mb-1">눈을 깜빡였습니다!</h2>
+                    <p class="text-slate-200 text-sm mb-4">최종 기록: <span id="final-time-text" class="text-2xl font-black text-amber-300">0.00</span> 초</p>
+                    
+                    <!-- 순위 등록 폼 -->
+                    <div class="w-full max-w-xs bg-slate-900/90 p-4 rounded-2xl border border-slate-700 shadow-xl">
+                        <label for="nickname-input" class="block text-left text-xs font-bold text-slate-300 mb-1.5">실시간 순위 등록하기</label>
+                        <div class="flex gap-2">
+                            <input type="text" id="nickname-input" maxlength="12" placeholder="닉네임 (최대 12자)" 
+                                class="flex-1 bg-slate-800 border border-slate-600 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-indigo-500">
+                            <button id="submit-score-btn" class="bg-indigo-600 hover:bg-indigo-500 text-white font-bold px-4 py-2 rounded-xl text-sm transition">
+                                등록
+                            </button>
+                        </div>
+                        <p id="submit-msg" class="text-xs mt-2 text-emerald-400 hidden"></p>
+                    </div>
+
+                    <button id="retry-btn" class="mt-5 bg-white text-slate-900 hover:bg-slate-200 font-bold px-6 py-2.5 rounded-xl text-sm flex items-center gap-2 transition shadow-lg">
+                        <i class="fa-solid fa-rotate-right"></i> 다시 도전하기
+                    </button>
+                </div>
+            </div>
+
+            <!-- 하단 컨트롤 버튼 및 민감도 설정 -->
+            <div class="w-full max-w-[640px] flex flex-col sm:flex-row items-center justify-between gap-4 glass-panel p-4">
+                <div class="flex items-center gap-3 w-full sm:w-auto">
+                    <button id="start-btn" disabled class="btn-glow flex-1 sm:flex-none bg-indigo-600 disabled:bg-slate-700 disabled:text-slate-400 text-white font-bold px-8 py-3.5 rounded-2xl flex items-center justify-center gap-2 shadow-lg">
+                        <i class="fa-solid fa-play"></i>
+                        <span>눈싸움 시작</span>
+                    </button>
+                    <button id="stop-btn" class="hidden bg-slate-700 hover:bg-slate-600 text-white font-bold px-6 py-3.5 rounded-2xl flex items-center justify-center gap-2 transition">
+                        <i class="fa-solid fa-stop"></i>
+                        <span>중단</span>
+                    </button>
+                </div>
+
+                <!-- 깜빡임 민감도 조절 -->
+                <div class="flex flex-col w-full sm:w-52">
+                    <div class="flex justify-between text-xs text-slate-400 mb-1">
+                        <span>깜빡임 판정 민감도</span>
+                        <span id="threshold-display" class="text-indigo-300 font-bold">0.21</span>
+                    </div>
+                    <input type="range" id="threshold-slider" min="0.14" max="0.30" step="0.01" value="0.21" 
+                        class="w-full accent-indigo-500 cursor-pointer">
+                    <span class="text-[10px] text-slate-500 mt-0.5 text-right">눈이 작다면 수치를 조금 낮춰보세요</span>
+                </div>
+            </div>
+
+        </section>
+
+        <!-- 오른쪽: 실시간 순위표 (4 cols) -->
+        <aside class="lg:col-span-4 w-full glass-panel p-5 flex flex-col max-h-[680px]">
+            <div class="flex items-center justify-between mb-4 pb-3 border-b border-slate-700/80">
+                <div class="flex items-center gap-2.5">
+                    <i class="fa-solid fa-trophy text-amber-400 text-xl"></i>
+                    <h2 class="text-lg font-bold text-white">실시간 명예의 전당</h2>
+                </div>
+                <span class="text-[11px] bg-indigo-500/20 text-indigo-300 px-2.5 py-1 rounded-full font-semibold flex items-center gap-1.5">
+                    <span class="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse"></span> LIVE
+                </span>
+            </div>
+
+            <!-- 순위 리스트 -->
+            <div id="leaderboard-list" class="flex-1 overflow-y-auto space-y-2 pr-1">
+                <div class="text-center py-10 text-slate-400 text-sm">
+                    <i class="fa-solid fa-spinner fa-spin mb-2 text-lg"></i>
+                    <p>순위 데이터를 불러오는 중...</p>
+                </div>
+            </div>
+
+            <!-- 하단 안내 -->
+            <div class="mt-4 pt-3 border-t border-slate-700/80 text-[11px] text-slate-400 flex items-center justify-between">
+                <span><i class="fa-solid fa-shield-halved mr-1 text-indigo-400"></i>상위 50명 실시간 동기화</span>
+                <span id="user-id-badge" class="font-mono text-slate-500 truncate max-w-[120px]" title="내 접속 ID"></span>
+            </div>
+        </aside>
+
+    </main>
+
+    <!-- 토스트 메시지 박스 (alert 대신 사용) -->
+    <div id="toast-box" class="fixed bottom-6 left-1/2 -translate-x-1/2 bg-slate-900 border border-indigo-500/50 text-white px-5 py-3 rounded-2xl shadow-2xl text-sm font-medium z-50 transition-all duration-300 opacity-0 pointer-events-none flex items-center gap-2">
+        <i id="toast-icon" class="fa-solid fa-circle-info text-indigo-400"></i>
+        <span id="toast-message">메시지</span>
+    </div>
+
+    <!-- 메인 로직 및 Firebase 실시간 순위 연동 -->
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+        import { getAuth, signInAnonymously, signInWithCustomToken } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+        import { getFirestore, collection, addDoc, onSnapshot } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+        // ==========================================
+        // 1. 전역 상태 변수 및 DOM 요소
+        // ==========================================
+        const videoElement = document.getElementById('input_video');
+        const canvasElement = document.getElementById('output_canvas');
+        const canvasCtx = canvasElement.getContext('2d');
+        const videoWrapper = document.getElementById('video-wrapper');
+        
+        const loadingOverlay = document.getElementById('loading-overlay');
+        const countdownOverlay = document.getElementById('countdown-overlay');
+        const countdownNumber = document.getElementById('countdown-number');
+        const gameoverOverlay = document.getElementById('gameover-overlay');
+        
+        const statusDot = document.getElementById('status-dot');
+        const statusText = document.getElementById('status-text');
+        const timerDisplay = document.getElementById('timer-display');
+        const finalTimeText = document.getElementById('final-time-text');
+        
+        const earValueEl = document.getElementById('ear-value');
+        const earBarEl = document.getElementById('ear-bar');
+        const eyeStateBadge = document.getElementById('eye-state-badge');
+        
+        const startBtn = document.getElementById('start-btn');
+        const stopBtn = document.getElementById('stop-btn');
+        const retryBtn = document.getElementById('retry-btn');
+        const thresholdSlider = document.getElementById('threshold-slider');
+        const thresholdDisplay = document.getElementById('threshold-display');
+        
+        const nicknameInput = document.getElementById('nickname-input');
+        const submitScoreBtn = document.getElementById('submit-score-btn');
+        const submitMsg = document.getElementById('submit-msg');
+        const leaderboardList = document.getElementById('leaderboard-list');
+        const userIdBadge = document.getElementById('user-id-badge');
+
+        // 게임 상태 관리
+        let gameState = 'IDLE'; // 'IDLE', 'COUNTDOWN', 'PLAYING', 'GAMEOVER'
+        let startTime = 0;
+        let finalScore = 0;
+        let timerInterval = null;
+        let isModelReady = false;
+        let faceDetected = false;
+        let blinkThreshold = 0.21;
+        let closedEyeFrames = 0; // 오탐지 방지를 위한 연속 감김 프레임 카운터
+        const CONSECUTIVE_FRAMES_LIMIT = 2; // 2프레임 연속 눈 감김 시 패배
+
+        // MediaPipe 눈 랜드마크 인덱스 (왼쪽 눈 / 오른쪽 눈)
+        const LEFT_EYE = [33, 160, 158, 133, 153, 144];
+        const RIGHT_EYE = [362, 385, 387, 263, 373, 380];
+
+        // Firebase 관련 변수
+        let db = null;
+        let auth = null;
+        let currentUser = null;
+        const appId = typeof __app_id !== 'undefined' ? __app_id : 'staring-contest-app';
+        let scoreSubmittedForCurrentGame = false;
+
+        // ==========================================
+        // 2. 유틸리티: 토스트 알림
+        // ==========================================
+        function showToast(message, type = 'info') {
+            const toast = document.getElementById('toast-box');
+            const msgEl = document.getElementById('toast-message');
+            const iconEl = document.getElementById('toast-icon');
+            
+            msgEl.textContent = message;
+            if (type === 'error') {
+                iconEl.className = 'fa-solid fa-circle-exclamation text-red-400';
+            } else if (type === 'success') {
+                iconEl.className = 'fa-solid fa-circle-check text-emerald-400';
+            } else {
+                iconEl.className = 'fa-solid fa-circle-info text-indigo-400';
+            }
+
+            toast.classList.remove('opacity-0', 'pointer-events-none');
+            setTimeout(() => {
+                toast.classList.add('opacity-0', 'pointer-events-none');
+            }, 3000);
+        }
+
+        // ==========================================
+        // 3. Firebase 초기화 및 실시간 순위 연동
+        // ==========================================
+        async function initFirebase() {
+            try {
+                if (typeof __firebase_config === 'undefined') {
+                    leaderboardList.innerHTML = `<div class="text-center py-8 text-slate-400 text-xs">실시간 순위 서버 설정을 찾을 수 없습니다.</div>`;
+                    return;
+                }
+                const firebaseConfig = JSON.parse(__firebase_config);
+                const app = initializeApp(firebaseConfig);
+                auth = getAuth(app);
+                db = getFirestore(app);
+
+                // 인증 먼저 완료 (RULE 3)
+                if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+                    await signInWithCustomToken(auth, __initial_auth_token);
+                } else {
+                    await signInAnonymously(auth);
+                }
+                
+                currentUser = auth.currentUser;
+                if (currentUser) {
+                    userIdBadge.textContent = `ID: ${currentUser.uid.slice(0, 8)}...`;
+                    listenToLeaderboard();
+                }
+            } catch (error) {
+                console.error("Firebase 초기화 오류:", error);
+                leaderboardList.innerHTML = `<div class="text-center py-8 text-red-400 text-xs">순위 서버 연결에 실패했습니다.</div>`;
+            }
+        }
+
+        // 실시간 순위 리스너 (RULE 1 & 2 준수)
+        function listenToLeaderboard() {
+            if (!db || !currentUser) return;
+            const scoresRef = collection(db, 'artifacts', appId, 'public', 'data', 'leaderboard');
+            
+            onSnapshot(scoresRef, (snapshot) => {
+                const entries = [];
+                snapshot.forEach((doc) => {
+                    entries.push({ id: doc.id, ...doc.data() });
+                });
+
+                // 클라이언트에서 시간 내림차순 정렬 후 상위 50개 추출
+                entries.sort((a, b) => (b.score || 0) - (a.score || 0));
+                const topEntries = entries.slice(0, 50);
+
+                renderLeaderboard(topEntries);
+            }, (error) => {
+                console.error("순위 조회 실패:", error);
+                leaderboardList.innerHTML = `<div class="text-center py-8 text-red-400 text-xs">순위를 불러오지 못했습니다.</div>`;
+            });
+        }
+
+        // 순위표 UI 렌더링
+        function renderLeaderboard(entries) {
+            if (entries.length === 0) {
+                leaderboardList.innerHTML = `
+                    <div class="text-center py-12 text-slate-400 text-sm">
+                        <i class="fa-regular fa-face-smile text-3xl mb-2 opacity-50"></i>
+                        <p>아직 등록된 기록이 없습니다.</p>
+                        <p class="text-xs text-slate-500 mt-1">첫 번째 주인공이 되어보세요!</p>
+                    </div>`;
+                return;
+            }
+
+            leaderboardList.innerHTML = entries.map((entry, idx) => {
+                const rank = idx + 1;
+                let rankBadge = `<span class="w-7 h-7 rounded-lg bg-slate-800 text-slate-300 font-bold text-xs flex items-center justify-center">${rank}</span>`;
+                let rowClass = "bg-slate-800/50 border-slate-700/50";
+
+                if (rank === 1) {
+                    rankBadge = `<span class="w-7 h-7 rounded-lg bg-amber-500/20 border border-amber-400/50 text-amber-300 font-black text-xs flex items-center justify-center">🥇</span>`;
+                    rowClass = "bg-amber-500/10 border-amber-500/30";
+                } else if (rank === 2) {
+                    rankBadge = `<span class="w-7 h-7 rounded-lg bg-slate-400/20 border border-slate-300/50 text-slate-200 font-black text-xs flex items-center justify-center">🥈</span>`;
+                    rowClass = "bg-slate-400/10 border-slate-400/30";
+                } else if (rank === 3) {
+                    rankBadge = `<span class="w-7 h-7 rounded-lg bg-orange-600/20 border border-orange-500/50 text-orange-300 font-black text-xs flex items-center justify-center">🥉</span>`;
+                    rowClass = "bg-orange-600/10 border-orange-600/30";
+                }
+
+                const dateStr = entry.createdAt ? new Date(entry.createdAt).toLocaleDateString('ko-KR', { month: 'short', day: 'numeric' }) : '';
+                const isMe = currentUser && entry.uid === currentUser.uid;
+
+                return `
+                    <div class="flex items-center justify-between p-3 rounded-xl border ${rowClass} ${isMe ? 'ring-1 ring-indigo-400' : ''} transition hover:bg-slate-700/50">
+                        <div class="flex items-center gap-3 min-w-0">
+                            ${rankBadge}
+                            <div class="truncate">
+                                <p class="text-sm font-bold text-white truncate flex items-center gap-1.5">
+                                    ${escapeHtml(entry.nickname || '익명')}
+                                    ${isMe ? '<span class="text-[10px] bg-indigo-500/30 text-indigo-300 px-1.5 py-0.5 rounded">나</span>' : ''}
+                                </p>
+                                <p class="text-[10px] text-slate-400">${dateStr}</p>
+                            </div>
+                        </div>
+                        <div class="text-right pl-2">
+                            <span class="text-base font-black text-emerald-400 tabular-nums">${Number(entry.score).toFixed(2)}</span>
+                            <span class="text-xs text-slate-400 ml-0.5">초</span>
+                        </div>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        function escapeHtml(str) {
+            return String(str).replace(/[&<>"']/g, s => ({
+                '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+            })[s]);
+        }
+
+        // 점수 등록 함수
+        async function submitScore() {
+            if (scoreSubmittedForCurrentGame) {
+                showToast('이미 이번 게임 기록을 등록했습니다.', 'info');
+                return;
+            }
+            const nickname = nicknameInput.value.trim();
+            if (!nickname) {
+                showToast('닉네임을 입력해 주세요.', 'error');
+                nicknameInput.focus();
+                return;
+            }
+            if (!db || !currentUser) {
+                showToast('순위 서버와 연결되어 있지 않습니다.', 'error');
+                return;
+            }
+
+            submitScoreBtn.disabled = true;
+            submitScoreBtn.innerHTML = `<i class="fa-solid fa-spinner fa-spin"></i>`;
+
+            try {
+                const scoresRef = collection(db, 'artifacts', appId, 'public', 'data', 'leaderboard');
+                await addDoc(scoresRef, {
+                    nickname: nickname.slice(0, 12),
+                    score: Number(finalScore.toFixed(2)),
+                    uid: currentUser.uid,
+                    createdAt: Date.now()
+                });
+                
+                scoreSubmittedForCurrentGame = true;
+                submitMsg.textContent = '실시간 순위에 성공적으로 등록되었습니다!';
+                submitMsg.classList.remove('hidden');
+                submitScoreBtn.innerHTML = '완료';
+                showToast('순위가 등록되었습니다! 🎉', 'success');
+            } catch (error) {
+                console.error("점수 등록 오류:", error);
+                showToast('순위 등록 중 오류가 발생했습니다.', 'error');
+                submitScoreBtn.disabled = false;
+                submitScoreBtn.innerHTML = '등록';
+            }
+        }
+
+        // ==========================================
+        // 4. EAR(Eye Aspect Ratio) 계산 알고리즘
+        // ==========================================
+        function getDistance(p1, p2) {
+            return Math.hypot(p1.x - p2.x, p1.y - p2.y);
+        }
+
+        function calculateEAR(landmarks, eyeIndices) {
+            const p1 = landmarks[eyeIndices[0]];
+            const p2 = landmarks[eyeIndices[1]];
+            const p3 = landmarks[eyeIndices[2]];
+            const p4 = landmarks[eyeIndices[3]];
+            const p5 = landmarks[eyeIndices[4]];
+            const p6 = landmarks[eyeIndices[5]];
+
+            // 수직 거리 2개와 수평 거리 1개 비율 계산
+            const vertical1 = getDistance(p2, p6);
+            const vertical2 = getDistance(p3, p5);
+            const horizontal = getDistance(p1, p4);
+
+            if (horizontal === 0) return 0;
+            return (vertical1 + vertical2) / (2.0 * horizontal);
+        }
+
+        // ==========================================
+        // 5. MediaPipe FaceMesh 콜백 및 눈 시각화
+        // ==========================================
+        function onResults(results) {
+            // 캔버스 크기 동기화
+            if (canvasElement.width !== videoElement.videoWidth || canvasElement.height !== videoElement.videoHeight) {
+                canvasElement.width = videoElement.videoWidth;
+                canvasElement.height = videoElement.videoHeight;
+            }
+
+            canvasCtx.save();
+            canvasCtx.clearRect(0, 0, canvasElement.width, canvasElement.height);
+
+            if (results.multiFaceLandmarks && results.multiFaceLandmarks.length > 0) {
+                faceDetected = true;
+                const landmarks = results.multiFaceLandmarks[0];
+
+                // 양쪽 눈 EAR 계산 후 평균
+                const leftEAR = calculateEAR(landmarks, LEFT_EYE);
+                const rightEAR = calculateEAR(landmarks, RIGHT_EYE);
+                const avgEAR = (leftEAR + rightEAR) / 2.0;
+
+                // UI 업데이트
+                earValueEl.textContent = avgEAR.toFixed(2);
+                const barPercent = Math.min(100, Math.max(0, ((avgEAR - 0.1) / 0.28) * 100));
+                earBarEl.style.width = `${barPercent}%`;
+
+                const isBlink = avgEAR < blinkThreshold;
+
+                // 눈 주위 포인트 그리기
+                const eyeColor = isBlink ? '#ef4444' : '#10b981';
+                drawEyeContour(landmarks, LEFT_EYE, eyeColor);
+                drawEyeContour(landmarks, RIGHT_EYE, eyeColor);
+
+                if (isBlink) {
+                    eyeStateBadge.textContent = '눈 감김 감지!';
+                    eyeStateBadge.className = 'text-[11px] mt-1 font-bold text-red-400';
+                } else {
+                    eyeStateBadge.textContent = '눈 뜸 (정상)';
+                    eyeStateBadge.className = 'text-[11px] mt-1 font-semibold text-emerald-400';
+                }
+
+                // 게임 진행 중 깜빡임 판정
+                if (gameState === 'PLAYING') {
+                    if (isBlink) {
+                        closedEyeFrames++;
+                        videoWrapper.classList.add('warning-border');
+                        if (closedEyeFrames >= CONSECUTIVE_FRAMES_LIMIT) {
+                            endGame();
+                        }
+                    } else {
+                        closedEyeFrames = 0;
+                        videoWrapper.classList.remove('warning-border');
+                    }
+                }
+            } else {
+                faceDetected = false;
+                earValueEl.textContent = '0.00';
+                earBarEl.style.width = '0%';
+                eyeStateBadge.textContent = '얼굴을 카메라 정면에 비춰주세요';
+                eyeStateBadge.className = 'text-[11px] mt-1 font-semibold text-amber-400';
+            }
+
+            canvasCtx.restore();
+        }
+
+        function drawEyeContour(landmarks, indices, color) {
+            canvasCtx.beginPath();
+            canvasCtx.strokeStyle = color;
+            canvasCtx.lineWidth = 2.5;
+            indices.forEach((idx, i) => {
+                const x = landmarks[idx].x * canvasElement.width;
+                const y = landmarks[idx].y * canvasElement.height;
+                if (i === 0) canvasCtx.moveTo(x, y);
+                else canvasCtx.lineTo(x, y);
+            });
+            canvasCtx.closePath();
+            canvasCtx.stroke();
+        }
+
+        // ==========================================
+        // 6. 게임 흐름 제어 (카운트다운 / 시작 / 종료)
+        // ==========================================
+        function startCountdown() {
+            if (!isModelReady) {
+                showToast('카메라와 AI 모델이 아직 준비 중입니다.', 'info');
+                return;
+            }
+            if (!faceDetected) {
+                showToast('얼굴이 인식되지 않았습니다. 정면을 봐주세요!', 'error');
+                return;
+            }
+
+            gameState = 'COUNTDOWN';
+            gameoverOverlay.classList.add('hidden');
+            countdownOverlay.classList.remove('hidden');
+            countdownOverlay.classList.add('flex');
+            startBtn.classList.add('hidden');
+            stopBtn.classList.remove('hidden');
+            videoWrapper.classList.remove('warning-border', 'active-border');
+            timerDisplay.textContent = '0.00';
+            closedEyeFrames = 0;
+            scoreSubmittedForCurrentGame = false;
+            submitMsg.classList.add('hidden');
+            submitScoreBtn.disabled = false;
+            submitScoreBtn.innerHTML = '등록';
+
+            let count = 3;
+            countdownNumber.textContent = count;
+
+            const cdInterval = setInterval(() => {
+                if (gameState !== 'COUNTDOWN') {
+                    clearInterval(cdInterval);
+                    return;
+                }
+                count--;
+                if (count > 0) {
+                    countdownNumber.textContent = count;
+                } else {
+                    clearInterval(cdInterval);
+                    countdownOverlay.classList.add('hidden');
+                    countdownOverlay.classList.remove('flex');
+                    startGame();
+                }
+            }, 1000);
+        }
+
+        function startGame() {
+            gameState = 'PLAYING';
+            startTime = performance.now();
+            closedEyeFrames = 0;
+            videoWrapper.classList.add('active-border');
+            statusText.textContent = '눈싸움 진행 중! 깜빡이지 마세요!';
+            statusDot.className = 'w-2.5 h-2.5 rounded-full bg-emerald-400 animate-ping';
+
+            timerInterval = setInterval(() => {
+                const elapsed = (performance.now() - startTime) / 1000;
+                timerDisplay.textContent = elapsed.toFixed(2);
+            }, 30);
+        }
+
+        function endGame() {
+            if (gameState !== 'PLAYING') return;
+            gameState = 'GAMEOVER';
+            clearInterval(timerInterval);
+
+            finalScore = (performance.now() - startTime) / 1000;
+            timerDisplay.textContent = finalScore.toFixed(2);
+            finalTimeText.textContent = finalScore.toFixed(2);
+
+            videoWrapper.classList.remove('active-border');
+            videoWrapper.classList.add('warning-border');
+            statusText.textContent = '게임 종료! 기록을 등록해보세요.';
+            statusDot.className = 'w-2.5 h-2.5 rounded-full bg-red-400';
+
+            gameoverOverlay.classList.remove('hidden');
+            gameoverOverlay.classList.add('flex');
+            startBtn.classList.remove('hidden');
+            stopBtn.classList.add('hidden');
+        }
+
+        function stopGameManually() {
+            if (gameState === 'PLAYING' || gameState === 'COUNTDOWN') {
+                gameState = 'IDLE';
+                clearInterval(timerInterval);
+                countdownOverlay.classList.add('hidden');
+                countdownOverlay.classList.remove('flex');
+                videoWrapper.classList.remove('active-border', 'warning-border');
+                startBtn.classList.remove('hidden');
+                stopBtn.classList.add('hidden');
+                statusText.textContent = '준비 완료! 게임을 시작하세요.';
+                statusDot.className = 'w-2.5 h-2.5 rounded-full bg-emerald-400';
+            }
+        }
+
+        // ==========================================
+        // 7. 이벤트 리스너 및 초기화 실행
+        // ==========================================
+        thresholdSlider.addEventListener('input', (e) => {
+            blinkThreshold = parseFloat(e.target.value);
+            thresholdDisplay.textContent = blinkThreshold.toFixed(2);
+        });
+
+        startBtn.addEventListener('click', startCountdown);
+        retryBtn.addEventListener('click', startCountdown);
+        stopBtn.addEventListener('click', stopGameManually);
+        submitScoreBtn.addEventListener('click', submitScore);
+        nicknameInput.addEventListener('keydown', (e) => {
+            if (e.key === 'Enter') submitScore();
+        });
+
+        async function initCameraAndAI() {
+            try {
+                const faceMesh = new FaceMesh({
+                    locateFile: (file) => `https://cdn.jsdelivr.net/npm/@mediapipe/face_mesh/${file}`
+                });
+
+                faceMesh.setOptions({
+                    maxNumFaces: 1,
+                    refineLandmarks: true,
+                    minDetectionConfidence: 0.5,
+                    minTrackingConfidence: 0.5
+                });
+
+                faceMesh.onResults(onResults);
+
+                const camera = new Camera(videoElement, {
+                    onFrame: async () => {
+                        await faceMesh.send({ image: videoElement });
+                    },
+                    width: 640,
+                    height: 480
+                });
+
+                await camera.start();
+                isModelReady = true;
+                loadingOverlay.classList.add('hidden');
+                startBtn.disabled = false;
+                statusDot.className = 'w-2.5 h-2.5 rounded-full bg-emerald-400';
+                statusText.textContent = '준비 완료! 게임을 시작하세요.';
+            } catch (error) {
+                console.error("카메라 시작 오류:", error);
+                loadingOverlay.innerHTML = `
+                    <i class="fa-solid fa-video-slash text-4xl text-red-500 mb-4"></i>
+                    <h3 class="text-lg font-bold text-white mb-2">카메라에 접근할 수 없습니다</h3>
+                    <p class="text-xs text-slate-400 max-w-xs">브라우저의 카메라 권한을 허용한 뒤 페이지를 새로고침 해주세요.</p>
+                `;
+                statusDot.className = 'w-2.5 h-2.5 rounded-full bg-red-500';
+                statusText.textContent = '카메라 권한 오류';
+            }
+        }
+
+        window.addEventListener('load', () => {
+            initFirebase();
+            initCameraAndAI();
+        });
+    </script>
+</body>
+</html>

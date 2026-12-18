@@ -1,0 +1,549 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>🍤 새우깡 팡팡</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- MediaPipe Hands 라이브러리 -->
+  <script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils/camera_utils.js" crossorigin="anonymous"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands/hands.js" crossorigin="anonymous"></script>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Jua&display=swap');
+    body {
+      font-family: 'Jua', sans-serif;
+      margin: 0;
+      overflow: hidden;
+      background-color: #111827;
+      user-select: none;
+    }
+    canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+    }
+  </style>
+</head>
+<body class="relative w-screen h-screen bg-gray-900">
+
+  <!-- 숨겨진 비디오 요소 (웹캠 입력용) -->
+  <video id="input_video" class="hidden" playsinline></video>
+
+  <!-- 게임 및 카메라 화면을 그릴 캔버스 -->
+  <canvas id="output_canvas"></canvas>
+
+  <!-- 왼쪽 위 점수 표시 -->
+  <div id="hud_score" class="hidden absolute top-6 left-6 z-20 pointer-events-none">
+    <div class="bg-black/50 backdrop-blur-md border-2 border-amber-400/70 rounded-2xl px-6 py-3 shadow-lg">
+      <span id="score_display" class="text-4xl sm:text-5xl font-bold text-amber-300 tracking-wide drop-shadow">
+        점수 0
+      </span>
+    </div>
+  </div>
+
+  <!-- 오른쪽 위 남은 시간 & 손 인식 상태 -->
+  <div id="hud_right" class="hidden absolute top-6 right-6 z-20 pointer-events-none flex flex-col items-end gap-2">
+    <div class="bg-black/50 backdrop-blur-md border-2 border-sky-400/70 rounded-2xl px-6 py-3 shadow-lg">
+      <span id="time_display" class="text-3xl sm:text-4xl font-bold text-sky-300 tracking-wide drop-shadow">
+        남은 시간 30초
+      </span>
+    </div>
+    <div id="status_badge" class="bg-black/50 backdrop-blur-md text-white text-sm sm:text-base px-4 py-1.5 rounded-full border border-white/20">
+      카메라 로딩 중...
+    </div>
+  </div>
+
+  <!-- 시작 화면 오버레이 -->
+  <div id="start_screen" class="fixed inset-0 z-30 flex flex-col items-center justify-center bg-black/55 backdrop-blur-sm p-4">
+    <h1 class="text-6xl sm:text-7xl font-bold text-amber-300 drop-shadow-[0_4px_12px_rgba(0,0,0,0.8)] mb-6 text-center">
+      🍤 새우깡 팡팡
+    </h1>
+    <p class="text-white/90 text-xl sm:text-2xl mb-10 text-center">
+      검지 손가락으로 🍤는 잡고(+1), 💣는 피하세요(-1)!
+    </p>
+    <button id="start_btn"
+      class="bg-gradient-to-b from-amber-300 to-amber-500 hover:from-amber-200 hover:to-amber-400 active:scale-95 text-gray-900 text-3xl sm:text-4xl font-bold px-14 py-5 rounded-3xl shadow-[0_8px_0_#b45309] transition transform cursor-pointer">
+      시작
+    </button>
+    <p id="start_status" class="mt-8 text-white/75 text-base sm:text-lg">
+      카메라 로딩 중...
+    </p>
+  </div>
+
+  <!-- 종료 화면 오버레이 -->
+  <div id="end_screen" class="hidden fixed inset-0 z-30 flex flex-col items-center justify-center bg-black/65 backdrop-blur-sm p-4">
+    <div class="bg-gray-900/90 border-4 border-amber-400 rounded-3xl px-10 py-10 text-center shadow-2xl max-w-md w-full">
+      <h2 id="final_score_text" class="text-4xl sm:text-5xl font-bold text-amber-300 mb-3 drop-shadow">
+        끝! 내 점수: 0
+      </h2>
+      <p id="high_score_text" class="text-2xl sm:text-3xl font-bold text-white/90 mb-2">
+        최고 점수: 0
+      </p>
+      <p id="new_record_badge" class="hidden text-2xl sm:text-3xl font-bold text-pink-400 animate-bounce mb-6">
+        🎉 신기록!
+      </p>
+      <button id="restart_btn"
+        class="mt-4 bg-gradient-to-b from-sky-300 to-sky-500 hover:from-sky-200 hover:to-sky-400 active:scale-95 text-gray-900 text-2xl sm:text-3xl font-bold px-12 py-4 rounded-2xl shadow-[0_6px_0_#0369a1] transition transform cursor-pointer">
+        다시 하기
+      </button>
+    </div>
+  </div>
+
+  <!-- 오류/안내 메시지 박스 (alert 대체) -->
+  <div id="message_box" class="hidden fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4">
+    <div class="bg-gray-800 border border-gray-600 rounded-2xl max-w-sm w-full p-6 text-center shadow-2xl">
+      <p id="message_text" class="text-white text-lg mb-5">메시지 내용</p>
+      <button onclick="document.getElementById('message_box').classList.add('hidden')"
+        class="bg-amber-500 hover:bg-amber-400 text-gray-900 font-bold px-6 py-2 rounded-xl transition">
+        확인
+      </button>
+    </div>
+  </div>
+
+  <script>
+    // =========================================================================
+    // [설정 값] 나중에 쉽게 바꿀 수 있도록 맨 위에 모아두었습니다.
+    // =========================================================================
+    const GOOD = 45;          // 검지 끝과 🍤가 닿았다고 판정할 최대 거리 (px)
+    const BAD = 45;           // 검지 끝과 💣가 닿았다고 판정할 최대 거리 (px)
+    const GAME_TIME = 30;     // 제한시간 (초)
+    const SPAWN = 800;        // 이모지가 생성되는 주기 (밀리초, 800ms = 0.8초)
+    const SPEED = 4.5;        // 이모지가 아래로 떨어지는 속도 (px / 프레임)
+
+    const CONFIG = {
+      GOOD,
+      BAD,
+      GAME_TIME,
+      SPAWN,
+      SPEED,
+      GOOD_EMOJI: "🍤",       // 점수 얻는 이모지
+      BAD_EMOJI: "💣",        // 감점되는 이모지
+      BAD_CHANCE: 0.25,       // 새로 나오는 것 중 💣가 나올 확률 (25%)
+      EMOJI_SIZE: 56,         // 이모지 크기 (px)
+      FINGER_RADIUS: 14,      // 검지 손가락 끝 점의 반지름 (px)
+      MARGIN_X: 60            // 화면 좌우 끝에서 안쪽으로 띄울 여백 (px)
+    };
+    // =========================================================================
+
+    const videoElement = document.getElementById('input_video');
+    const canvasElement = document.getElementById('output_canvas');
+    const ctx = canvasElement.getContext('2d');
+
+    const hudScore = document.getElementById('hud_score');
+    const hudRight = document.getElementById('hud_right');
+    const scoreDisplay = document.getElementById('score_display');
+    const timeDisplay = document.getElementById('time_display');
+    const statusBadge = document.getElementById('status_badge');
+
+    const startScreen = document.getElementById('start_screen');
+    const startStatus = document.getElementById('start_status');
+    const endScreen = document.getElementById('end_screen');
+    const finalScoreText = document.getElementById('final_score_text');
+    const highScoreText = document.getElementById('high_score_text');
+    const newRecordBadge = document.getElementById('new_record_badge');
+    const startBtn = document.getElementById('start_btn');
+    const restartBtn = document.getElementById('restart_btn');
+
+    const HIGH_SCORE_KEY = 'shrimp_pangpang_high_score';
+
+    // Web Audio API 효과음 재생용 AudioContext
+    let audioCtx = null;
+    function ensureAudioContext() {
+      try {
+        if (!audioCtx) {
+          const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+          if (AudioContextClass) {
+            audioCtx = new AudioContextClass();
+          }
+        }
+        if (audioCtx && audioCtx.state === 'suspended') {
+          audioCtx.resume();
+        }
+      } catch (e) {
+        console.warn('AudioContext 초기화 실패:', e);
+      }
+    }
+
+    // 짧은 비프음 재생 함수 (type: 'good' | 'bad')
+    function playBeep(type) {
+      try {
+        ensureAudioContext();
+        if (!audioCtx) return;
+
+        const now = audioCtx.currentTime;
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+
+        if (type === 'good') {
+          // 🍤 잡았을 때: 경쾌한 높은 소리
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(660, now);
+          osc.frequency.exponentialRampToValueAtTime(990, now + 0.1);
+          gain.gain.setValueAtTime(0.18, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.15);
+          osc.connect(gain);
+          gain.connect(audioCtx.destination);
+          osc.start(now);
+          osc.stop(now + 0.16);
+        } else {
+          // 💣 닿았을 때: 낮은 경고음
+          osc.type = 'sawtooth';
+          osc.frequency.setValueAtTime(190, now);
+          osc.frequency.exponentialRampToValueAtTime(110, now + 0.18);
+          gain.gain.setValueAtTime(0.15, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.22);
+          osc.connect(gain);
+          gain.connect(audioCtx.destination);
+          osc.start(now);
+          osc.stop(now + 0.23);
+        }
+      } catch (e) {
+        console.warn('효과음 재생 실패:', e);
+      }
+    }
+
+    // 최고 점수 불러오기 (try-catch 적용)
+    function loadHighScore() {
+      try {
+        const saved = localStorage.getItem(HIGH_SCORE_KEY);
+        const parsed = parseInt(saved, 10);
+        return Number.isNaN(parsed) ? 0 : parsed;
+      } catch (e) {
+        console.warn('최고 점수 불러오기 실패:', e);
+        return 0;
+      }
+    }
+
+    // 최고 점수 저장하기 (try-catch 적용)
+    function saveHighScore(newScore) {
+      try {
+        localStorage.setItem(HIGH_SCORE_KEY, String(newScore));
+      } catch (e) {
+        console.warn('최고 점수 저장 실패:', e);
+      }
+    }
+
+    // 현재 경과 시간에 따른 낙하 속도 배율 계산 (처음 1.0배 -> 끝날 때 1.8배)
+    function getCurrentSpeed() {
+      const elapsed = Math.max(0, CONFIG.GAME_TIME - timeLeft);
+      const progress = Math.min(1, elapsed / CONFIG.GAME_TIME);
+      const multiplier = 1 + 0.8 * progress;
+      return CONFIG.SPEED * multiplier;
+    }
+
+    // 게임 상태 변수
+    let gameState = 'START'; // 'START' | 'PLAYING' | 'END'
+    let score = 0;
+    let timeLeft = CONFIG.GAME_TIME;
+    let items = [];          // 화면에 떨어지고 있는 🍤, 💣 배열
+    let fingerPos = null;    // 검지 손가락 끝 좌표 { x, y }
+    let spawnTimer = null;   // 생성 타이머 ID
+    let countdownTimer = null; // 제한시간 타이머 ID
+    let hitEffects = [];     // "+1" / "-1" 떠오르는 텍스트 효과 배열
+
+    // 캔버스 크기를 화면에 맞게 조절하는 함수
+    function resizeCanvas() {
+      canvasElement.width = window.innerWidth;
+      canvasElement.height = window.innerHeight;
+    }
+    window.addEventListener('resize', resizeCanvas);
+    resizeCanvas();
+
+    // 메시지 박스 표시 함수 (alert 대체)
+    function showMessage(text) {
+      document.getElementById('message_text').textContent = text;
+      document.getElementById('message_box').classList.remove('hidden');
+    }
+
+    // 점수 UI 업데이트 함수
+    function updateScoreUI() {
+      scoreDisplay.textContent = `점수 ${score}`;
+    }
+
+    // 남은 시간 UI 업데이트 함수
+    function updateTimeUI() {
+      timeDisplay.textContent = `남은 시간 ${timeLeft}초`;
+    }
+
+    // 게임 시작 / 다시 하기 함수
+    function startGame() {
+      ensureAudioContext(); // 사용자 클릭 시 오디오 활성화
+      score = 0;
+      timeLeft = CONFIG.GAME_TIME;
+      items = [];
+      hitEffects = [];
+      gameState = 'PLAYING';
+
+      updateScoreUI();
+      updateTimeUI();
+
+      // 화면 전환
+      startScreen.classList.add('hidden');
+      endScreen.classList.add('hidden');
+      hudScore.classList.remove('hidden');
+      hudRight.classList.remove('hidden');
+
+      // 기존 타이머 정리 후 재시작
+      stopTimers();
+      spawnTimer = setInterval(spawnItem, CONFIG.SPAWN);
+      countdownTimer = setInterval(() => {
+        timeLeft -= 1;
+        updateTimeUI();
+        if (timeLeft <= 0) {
+          endGame();
+        }
+      }, 1000);
+    }
+
+    // 게임 종료 함수
+    function endGame() {
+      gameState = 'END';
+      stopTimers();
+      items = [];
+
+      const prevHighScore = loadHighScore();
+      let isNewRecord = false;
+      let displayHighScore = prevHighScore;
+
+      if (score > prevHighScore) {
+        isNewRecord = true;
+        displayHighScore = score;
+        saveHighScore(score);
+      }
+
+      finalScoreText.textContent = `끝! 내 점수: ${score}`;
+      highScoreText.textContent = `최고 점수: ${displayHighScore}`;
+      if (isNewRecord) {
+        newRecordBadge.classList.remove('hidden');
+      } else {
+        newRecordBadge.classList.add('hidden');
+      }
+
+      hudScore.classList.add('hidden');
+      hudRight.classList.add('hidden');
+      endScreen.classList.remove('hidden');
+    }
+
+    // 모든 타이머 정지 함수
+    function stopTimers() {
+      if (spawnTimer) {
+        clearInterval(spawnTimer);
+        spawnTimer = null;
+      }
+      if (countdownTimer) {
+        clearInterval(countdownTimer);
+        countdownTimer = null;
+      }
+    }
+
+    // 버튼 이벤트 연결
+    startBtn.addEventListener('click', startGame);
+    restartBtn.addEventListener('click', startGame);
+
+    // 🍤 또는 💣(25% 확률) 하나를 화면 위 무작위 가로 위치에 생성하는 함수
+    function spawnItem() {
+      const minX = CONFIG.MARGIN_X;
+      const maxX = Math.max(minX + 10, canvasElement.width - CONFIG.MARGIN_X);
+      const randomX = minX + Math.random() * (maxX - minX);
+      const isBad = Math.random() < CONFIG.BAD_CHANCE;
+
+      items.push({
+        x: randomX,
+        y: -CONFIG.EMOJI_SIZE, // 화면 위쪽 바깥에서 시작
+        speed: getCurrentSpeed(),
+        type: isBad ? 'BAD' : 'GOOD',
+        emoji: isBad ? CONFIG.BAD_EMOJI : CONFIG.GOOD_EMOJI
+      });
+    }
+
+    // "+1" 또는 "-1" 떠오르는 텍스트 효과 추가
+    function addHitEffect(x, y, text, color, strokeColor) {
+      hitEffects.push({
+        x,
+        y,
+        text,
+        color,
+        strokeColor,
+        alpha: 1,
+        scale: 1
+      });
+    }
+
+    // 게임 로직 업데이트 (이동, 충돌 판정, 화면 밖 제거)
+    function updateGame() {
+      if (gameState !== 'PLAYING') return;
+
+      for (let i = items.length - 1; i >= 0; i--) {
+        const item = items[i];
+        item.y += item.speed;
+
+        // 1. 검지 손가락 끝과 이모지 사이의 거리 계산 (피타고라스)
+        if (fingerPos) {
+          const dx = fingerPos.x - item.x;
+          const dy = fingerPos.y - item.y;
+          const distance = Math.hypot(dx, dy);
+
+          const hitRange = item.type === 'BAD' ? CONFIG.BAD : CONFIG.GOOD;
+
+          if (distance <= hitRange) {
+            if (item.type === 'BAD') {
+              // 💣에 닿으면 1점 감점 & "-1" 효과 & 낮은 소리
+              score -= 1;
+              playBeep('bad');
+              addHitEffect(item.x, item.y, '-1', '#f87171', '#7f1d1d');
+            } else {
+              // 🍤에 닿으면 1점 획득 & "+1" 효과 & 높은 소리
+              score += 1;
+              playBeep('good');
+              addHitEffect(item.x, item.y, '+1', '#fbbf24', '#78350f');
+            }
+            items.splice(i, 1);
+            updateScoreUI();
+            continue;
+          }
+        }
+
+        // 2. 화면 아래로 벗어난 이모지 제거
+        if (item.y > canvasElement.height + CONFIG.EMOJI_SIZE) {
+          items.splice(i, 1);
+        }
+      }
+
+      // "+1" / "-1" 이펙트 업데이트
+      for (let i = hitEffects.length - 1; i >= 0; i--) {
+        hitEffects[i].alpha -= 0.035;
+        hitEffects[i].scale += 0.03;
+        hitEffects[i].y -= 2.2;
+        if (hitEffects[i].alpha <= 0) {
+          hitEffects.splice(i, 1);
+        }
+      }
+    }
+
+    // 캔버스에 이모지, 이펙트, 검지 손가락 끝 점 그리기
+    function drawGameElements() {
+      // 떨어지는 🍤, 💣 그리기
+      if (gameState === 'PLAYING') {
+        ctx.font = `${CONFIG.EMOJI_SIZE}px serif`;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        for (const item of items) {
+          ctx.fillText(item.emoji, item.x, item.y);
+        }
+
+        // "+1" / "-1" 히트 이펙트 그리기
+        for (const fx of hitEffects) {
+          ctx.save();
+          ctx.globalAlpha = Math.max(0, fx.alpha);
+          ctx.font = `bold ${Math.round(38 * fx.scale)}px 'Jua', sans-serif`;
+          ctx.fillStyle = fx.color;
+          ctx.strokeStyle = fx.strokeColor;
+          ctx.lineWidth = 5;
+          ctx.strokeText(fx.text, fx.x, fx.y);
+          ctx.fillText(fx.text, fx.x, fx.y);
+          ctx.restore();
+        }
+      }
+
+      // 검지 손가락 끝 점 그리기
+      if (fingerPos) {
+        ctx.save();
+        // 바깥쪽 반투명 링 (터치 판정 범위 시각화)
+        ctx.beginPath();
+        ctx.arc(fingerPos.x, fingerPos.y, CONFIG.GOOD, 0, Math.PI * 2);
+        ctx.strokeStyle = 'rgba(56, 189, 248, 0.35)';
+        ctx.lineWidth = 2;
+        ctx.stroke();
+
+        // 실제 검지 끝 점
+        ctx.beginPath();
+        ctx.arc(fingerPos.x, fingerPos.y, CONFIG.FINGER_RADIUS, 0, Math.PI * 2);
+        ctx.fillStyle = '#38bdf8';
+        ctx.fill();
+        ctx.lineWidth = 3;
+        ctx.strokeStyle = '#ffffff';
+        ctx.stroke();
+        ctx.restore();
+      }
+    }
+
+    // MediaPipe Hands 결과 콜백 (매 프레임 호출)
+    function onResults(results) {
+      const w = canvasElement.width;
+      const h = canvasElement.height;
+
+      // 배경 비디오 좌우 반전(거울 모드)으로 그리기
+      ctx.save();
+      ctx.clearRect(0, 0, w, h);
+      ctx.translate(w, 0);
+      ctx.scale(-1, 1);
+      ctx.drawImage(results.image, 0, 0, w, h);
+      ctx.restore();
+
+      // 어두운 반투명 오버레이 (이모지와 글씨가 잘 보이도록)
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.18)';
+      ctx.fillRect(0, 0, w, h);
+
+      // 검지 손가락 끝(랜드마크 8번) 좌표 추출
+      if (results.multiHandLandmarks && results.multiHandLandmarks.length > 0) {
+        const indexTip = results.multiHandLandmarks[0][8];
+        // 좌우 반전했으므로 x 좌표는 (1 - indexTip.x)
+        fingerPos = {
+          x: (1 - indexTip.x) * w,
+          y: indexTip.y * h
+        };
+        statusBadge.textContent = '검지 손가락 감지됨 👆';
+        startStatus.textContent = '카메라 준비 완료! 시작 버튼을 누르세요 👆';
+      } else {
+        fingerPos = null;
+        statusBadge.textContent = '손을 카메라에 보여주세요 ✋';
+        startStatus.textContent = '카메라 준비 완료! 손을 보여주세요 ✋';
+      }
+
+      // 게임 상태 업데이트 및 그리기
+      updateGame();
+      drawGameElements();
+    }
+
+    // 웹캠 및 MediaPipe 초기화
+    function init() {
+      try {
+        const hands = new Hands({
+          locateFile: (file) => `https://cdn.jsdelivr.net/npm/@mediapipe/hands/${file}`
+        });
+
+        hands.setOptions({
+          maxNumHands: 1,
+          modelComplexity: 1,
+          minDetectionConfidence: 0.6,
+          minTrackingConfidence: 0.5
+        });
+
+        hands.onResults(onResults);
+
+        const camera = new Camera(videoElement, {
+          onFrame: async () => {
+            await hands.send({ image: videoElement });
+          },
+          width: 1280,
+          height: 720
+        });
+
+        camera.start().catch((err) => {
+          console.error(err);
+          statusBadge.textContent = '카메라 권한 필요';
+          startStatus.textContent = '카메라 권한을 허용해 주세요.';
+          showMessage('웹캠을 시작할 수 없습니다. 브라우저의 카메라 권한을 허용해 주세요.');
+        });
+      } catch (error) {
+        console.error(error);
+        showMessage('손 인식 모듈을 불러오는 중 오류가 발생했습니다.');
+      }
+    }
+
+    window.onload = init;
+  </script>
+</body>
+</html>

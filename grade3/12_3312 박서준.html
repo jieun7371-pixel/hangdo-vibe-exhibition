@@ -1,0 +1,863 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>웹캠 손가락 승부차기 (실제 룰 + 공수교대)</title>
+  <!-- 요청하신 MediaPipe 스크립트 두 개 -->
+  <script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils@0.3.1675466862/camera_utils.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands@0.4.1675469240/hands.js"></script>
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      margin: 0;
+      padding: 16px 12px;
+      background: linear-gradient(135deg, #0b1120, #1e293b);
+      color: #ffffff;
+      font-family: 'Malgun Gothic', 'Apple SD Gothic Neo', sans-serif;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      min-height: 100vh;
+    }
+    h1 {
+      margin: 0 0 10px 0;
+      font-size: 24px;
+      letter-spacing: -0.5px;
+      text-shadow: 0 2px 8px rgba(0, 0, 0, 0.5);
+    }
+
+    /* 상단 스코어보드 (나 vs AI + 5차전 O/X 표시기) */
+    .scoreboard {
+      width: 640px;
+      max-width: 100%;
+      background: rgba(15, 23, 42, 0.9);
+      border: 2px solid #38bdf8;
+      border-radius: 14px;
+      padding: 10px 18px;
+      margin-bottom: 10px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      box-shadow: 0 6px 18px rgba(0, 0, 0, 0.4);
+    }
+    .team-box {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 6px;
+      min-width: 150px;
+    }
+    .team-name {
+      font-size: 14px;
+      font-weight: bold;
+      color: #94a3b8;
+    }
+    .team-name.active {
+      color: #fde047;
+    }
+    .dots {
+      display: flex;
+      gap: 6px;
+    }
+    .dot {
+      width: 22px;
+      height: 22px;
+      border-radius: 50%;
+      background: #334155;
+      border: 2px solid #475569;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 12px;
+      font-weight: bold;
+      color: #fff;
+    }
+    .dot.goal {
+      background: #16a34a;
+      border-color: #4ade80;
+    }
+    .dot.miss {
+      background: #dc2626;
+      border-color: #f87171;
+    }
+    .center-score {
+      text-align: center;
+    }
+    .score-numbers {
+      font-size: 28px;
+      font-weight: 900;
+      letter-spacing: 2px;
+    }
+    .score-me { color: #4ade80; }
+    .score-ai { color: #f87171; }
+    .round-badge {
+      margin-top: 2px;
+      font-size: 12px;
+      font-weight: bold;
+      color: #38bdf8;
+      background: rgba(56, 189, 248, 0.15);
+      padding: 2px 10px;
+      border-radius: 999px;
+      display: inline-block;
+    }
+
+    /* 캔버스 컨테이너 (가로 640 x 세로 480 비율 유지) */
+    .canvas-container {
+      position: relative;
+      width: 640px;
+      max-width: 100%;
+      aspect-ratio: 640 / 480;
+      border: 4px solid #38bdf8;
+      border-radius: 16px;
+      overflow: hidden;
+      background: #000000;
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.6);
+    }
+    /* 실제 비디오 태그는 숨기고 캔버스에만 좌우반전해서 그립니다 */
+    #input_video {
+      display: none;
+    }
+    canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
+
+    /* 현재 턴 안내 문구 */
+    #status {
+      margin-top: 10px;
+      font-size: 16px;
+      font-weight: bold;
+      color: #fde047;
+      min-height: 24px;
+      text-align: center;
+    }
+
+    /* 다시 하기 버튼 */
+    #restart-btn {
+      margin-top: 10px;
+      padding: 10px 26px;
+      font-size: 15px;
+      font-weight: bold;
+      color: #0f172a;
+      background: linear-gradient(135deg, #38bdf8, #4ade80);
+      border: none;
+      border-radius: 999px;
+      cursor: pointer;
+      box-shadow: 0 4px 12px rgba(56, 189, 248, 0.4);
+      transition: transform 0.15s ease;
+    }
+    #restart-btn:hover {
+      transform: scale(1.05);
+    }
+
+    /* 카메라 에러 메시지 박스 */
+    #error-msg {
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+      background: rgba(220, 38, 38, 0.95);
+      color: #ffffff;
+      padding: 20px;
+      border-radius: 12px;
+      border: 2px solid #fca5a5;
+      text-align: center;
+      font-size: 18px;
+      font-weight: bold;
+      display: none;
+      width: 85%;
+      line-height: 1.5;
+      z-index: 20;
+    }
+
+    /* 경기 종료 오버레이 */
+    #gameover-overlay {
+      position: absolute;
+      inset: 0;
+      background: rgba(15, 23, 42, 0.88);
+      display: none;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      z-index: 10;
+      text-align: center;
+      padding: 20px;
+    }
+    #gameover-title {
+      font-size: 38px;
+      font-weight: 900;
+      margin-bottom: 10px;
+    }
+    #gameover-detail {
+      font-size: 20px;
+      color: #cbd5e1;
+      margin-bottom: 20px;
+    }
+    #overlay-restart-btn {
+      padding: 12px 30px;
+      font-size: 18px;
+      font-weight: bold;
+      color: #0f172a;
+      background: linear-gradient(135deg, #fde047, #4ade80);
+      border: none;
+      border-radius: 999px;
+      cursor: pointer;
+      box-shadow: 0 4px 16px rgba(74, 222, 128, 0.4);
+    }
+  </style>
+</head>
+<body>
+
+  <h1>⚽ 웹캠 손가락 승부차기</h1>
+
+  <!-- 상단 스코어보드 (나 vs AI) -->
+  <div class="scoreboard">
+    <div class="team-box">
+      <div class="team-name" id="me-label">나 (PLAYER)</div>
+      <div class="dots" id="me-dots"></div>
+    </div>
+
+    <div class="center-score">
+      <div class="score-numbers">
+        <span class="score-me" id="me-score">0</span> : <span class="score-ai" id="ai-score">0</span>
+      </div>
+      <div class="round-badge" id="round-info">1차전</div>
+    </div>
+
+    <div class="team-box">
+      <div class="team-name" id="ai-label">상대 (AI)</div>
+      <div class="dots" id="ai-dots"></div>
+    </div>
+  </div>
+
+  <!-- 게임 화면 (가로 640, 세로 480) -->
+  <div class="canvas-container">
+    <video id="input_video" playsinline></video>
+    <canvas id="output_canvas" width="640" height="480"></canvas>
+
+    <!-- 카메라 에러 메시지 -->
+    <div id="error-msg">카메라를 켤 수 없어요. 주소창의 자물쇠에서 카메라를 허용해 주세요</div>
+
+    <!-- 경기 종료 결과 화면 -->
+    <div id="gameover-overlay">
+      <div id="gameover-title">승리!</div>
+      <div id="gameover-detail">최종 스코어 0 : 0</div>
+      <button id="overlay-restart-btn" type="button">다시 하기</button>
+    </div>
+  </div>
+
+  <div id="status">카메라와 손 인식 AI를 불러오는 중...</div>
+  <button id="restart-btn" type="button">새 게임 시작</button>
+
+  <script>
+    // 1. HTML 요소 가져오기
+    const videoElement = document.getElementById('input_video');
+    const canvasElement = document.getElementById('output_canvas');
+    const ctx = canvasElement.getContext('2d');
+    const statusText = document.getElementById('status');
+    const errorMsg = document.getElementById('error-msg');
+    const meScoreEl = document.getElementById('me-score');
+    const aiScoreEl = document.getElementById('ai-score');
+    const meDotsEl = document.getElementById('me-dots');
+    const aiDotsEl = document.getElementById('ai-dots');
+    const meLabelEl = document.getElementById('me-label');
+    const aiLabelEl = document.getElementById('ai-label');
+    const roundInfoEl = document.getElementById('round-info');
+    const gameoverOverlay = document.getElementById('gameover-overlay');
+    const gameoverTitle = document.getElementById('gameover-title');
+    const gameoverDetail = document.getElementById('gameover-detail');
+
+    // 2. 게임 기본 설정
+    const GOAL = { x: 140, y: 55, width: 360, height: 130 }; // 골대 영역
+    const START_BALL = { x: 320, y: 420, radius: 18 };        // 공 시작 위치
+
+    // 승부차기 기록 변수
+    let meResults = []; // 예: [true, false, true] (O/X 기록)
+    let aiResults = [];
+    let isPlayerTurn = true; // true: 내 공격(슈팅), false: 내 수비(골키퍼)
+    let isGameOver = false;
+
+    // 게임 진행 상태 (state)
+    // 공격 턴: 'atk_ready' -> 'atk_drawing' -> 'atk_shooting' -> 'result'
+    // 수비 턴: 'def_countdown' -> 'def_shooting' -> 'result'
+    let gameState = 'atk_ready';
+    let stateTimer = 0;      // 카운트다운 및 결과 대기용 시간
+    let resultMessage = '';
+    let resultColor = '#ffffff';
+
+    // 공 객체
+    let ball = { x: START_BALL.x, y: START_BALL.y, radius: START_BALL.radius };
+
+    // 골키퍼 객체 (공격 턴에는 AI 골키퍼, 수비 턴에는 내 골키퍼로 사용)
+    let keeper = {
+      x: 320,
+      y: 145,
+      targetX: 320, // 수비 턴에서 다이빙할 목표 X좌표
+      width: 64,
+      height: 52,
+      speed: 4.5,
+      dir: 1,
+      diveAngle: 0  // 다이빙할 때 몸을 기울이는 각도
+    };
+
+    // 공격 턴용: 내가 그린 궤적
+    let pathPoints = [];
+    let shootIndex = 0;
+    let lastDrawTime = 0;
+
+    // 수비 턴용: AI 슈팅 정보
+    let aiTarget = { x: 320, y: 120 }; // AI가 노리는 골대 안 목표 지점
+    let aiShotProgress = 0;            // 0(출발) ~ 1(골대 도착)
+    let diveZone = 'center';           // 'left' | 'center' | 'right'
+
+    // 현재 웹캠에서 인식된 검지손가락 끝(8번 랜드마크) 위치
+    let fingerPos = null;
+
+    // 3. MediaPipe Hands 설정 (조건에 맞게 설정)
+    const hands = new Hands({
+      locateFile: (file) => `https://cdn.jsdelivr.net/npm/@mediapipe/hands@0.4.1675469240/${file}`
+    });
+
+    hands.setOptions({
+      maxNumHands: 1,       // 최대 1개의 손만 인식
+      modelComplexity: 0,   // 가벼운 모델 사용 (빠른 속도)
+      minDetectionConfidence: 0.5,
+      minTrackingConfidence: 0.5
+    });
+
+    hands.onResults(onResults);
+
+    // 4. 카메라 시작 함수
+    async function startCamera() {
+      try {
+        const camera = new Camera(videoElement, {
+          onFrame: async () => {
+            await hands.send({ image: videoElement });
+          },
+          width: 640,
+          height: 480
+        });
+        await camera.start();
+        updateTurnUI();
+      } catch (err) {
+        // 카메라를 켤 수 없을 때 안내 문구 표시
+        errorMsg.style.display = 'block';
+        statusText.innerText = '카메라 연결에 실패했습니다.';
+        console.error(err);
+      }
+    }
+
+    // 5. 게임 초기화 (새 게임 / 다시 하기)
+    function initGame() {
+      meResults = [];
+      aiResults = [];
+      isPlayerTurn = true;
+      isGameOver = false;
+      gameoverOverlay.style.display = 'none';
+      resetForNextTurn();
+      updateScoreboard();
+    }
+
+    document.getElementById('restart-btn').addEventListener('click', initGame);
+    document.getElementById('overlay-restart-btn').addEventListener('click', initGame);
+
+    // 다음 턴(공격 또는 수비) 준비
+    function resetForNextTurn() {
+      ball = { x: START_BALL.x, y: START_BALL.y, radius: START_BALL.radius };
+      keeper.x = 320;
+      keeper.y = 145;
+      keeper.targetX = 320;
+      keeper.diveAngle = 0;
+      pathPoints = [];
+      shootIndex = 0;
+      aiShotProgress = 0;
+      resultMessage = '';
+
+      if (isPlayerTurn) {
+        gameState = 'atk_ready';
+      } else {
+        gameState = 'def_countdown';
+        stateTimer = Date.now();
+        // AI가 골대 안의 무작위 위치를 목표로 설정
+        aiTarget = {
+          x: GOAL.x + 35 + Math.random() * (GOAL.width - 70),
+          y: GOAL.y + 30 + Math.random() * (GOAL.height - 50)
+        };
+      }
+      updateTurnUI();
+    }
+
+    function updateTurnUI() {
+      if (isGameOver) return;
+      meLabelEl.classList.toggle('active', isPlayerTurn);
+      aiLabelEl.classList.toggle('active', !isPlayerTurn);
+
+      if (isPlayerTurn) {
+        statusText.innerText = '[내 공격 턴] 검지손가락을 공에 대고 골대 쪽으로 궤적을 그리세요!';
+      } else {
+        statusText.innerText = '[내 수비 턴] 검지손가락으로 골대의 왼쪽/중앙/오른쪽을 가리켜 막으세요!';
+      }
+    }
+
+    // 6. 스코어보드 및 O/X 현황판 업데이트
+    function updateScoreboard() {
+      const meScore = meResults.filter(Boolean).length;
+      const aiScore = aiResults.filter(Boolean).length;
+      meScoreEl.innerText = meScore;
+      aiScoreEl.innerText = aiScore;
+
+      // 몇 차전인지 표시 (5차전이 넘으면 서든데스!)
+      const currentRound = Math.max(meResults.length, aiResults.length) + (isGameOver ? 0 : (isPlayerTurn ? 1 : 0));
+      if (meResults.length >= 5 && aiResults.length >= 5 && !isGameOver) {
+        roundInfoEl.innerText = `서든데스 ${Math.max(meResults.length, aiResults.length) + (isPlayerTurn ? 1 : 0) - 5}차`;
+      } else {
+        roundInfoEl.innerText = `${Math.min(5, Math.max(1, meResults.length + (isPlayerTurn && !isGameOver ? 1 : 0)))}차전`;
+      }
+
+      // 기본 5칸, 서든데스면 늘어난 만큼 표시
+      const totalSlots = Math.max(5, meResults.length, aiResults.length);
+      renderDots(meDotsEl, meResults, totalSlots);
+      renderDots(aiDotsEl, aiResults, totalSlots);
+    }
+
+    function renderDots(container, results, totalSlots) {
+      container.innerHTML = '';
+      for (let i = 0; i < totalSlots; i++) {
+        const dot = document.createElement('div');
+        dot.className = 'dot';
+        if (i < results.length) {
+          if (results[i]) {
+            dot.classList.add('goal');
+            dot.innerText = 'O';
+          } else {
+            dot.classList.add('miss');
+            dot.innerText = 'X';
+          }
+        }
+        container.appendChild(dot);
+      }
+    }
+
+    // 7. 실제 승부차기 승리 판정 (조기 승리 + 서든데스 포함)
+    function checkMatchWinner() {
+      const meScore = meResults.filter(Boolean).length;
+      const aiScore = aiResults.filter(Boolean).length;
+      const meKicks = meResults.length;
+      const aiKicks = aiResults.length;
+
+      // (1) 기본 5차전 이내일 때: 조기 승리 체크
+      if (meKicks <= 5 && aiKicks <= 5) {
+        const meLeft = 5 - meKicks;
+        const aiLeft = 5 - aiKicks;
+
+        // 남은 기회를 다 넣어도 따라잡을 수 없으면 승리 확정!
+        if (meScore > aiScore + aiLeft) {
+          endMatch('승리! 🎉', `조기 승리 확정! (${meScore} : ${aiScore})`, '#4ade80');
+          return true;
+        }
+        if (aiScore > meScore + meLeft) {
+          endMatch('패배... 😢', `AI 승리 확정 (${meScore} : ${aiScore})`, '#f87171');
+          return true;
+        }
+        // 5차전씩 모두 찼는데 점수가 다르면 승부 결정
+        if (meKicks === 5 && aiKicks === 5 && meScore !== aiScore) {
+          if (meScore > aiScore) {
+            endMatch('승리! 🎉', `최종 스코어 ${meScore} : ${aiScore}`, '#4ade80');
+          } else {
+            endMatch('패배... 😢', `최종 스코어 ${meScore} : ${aiScore}`, '#f87171');
+          }
+          return true;
+        }
+      }
+
+      // (2) 서든데스 (둘 다 5번 이상 찼고, 똑같은 횟수로 찼을 때 점수 차이 발생)
+      if (meKicks >= 5 && aiKicks >= 5 && meKicks === aiKicks && meScore !== aiScore) {
+        if (meScore > aiScore) {
+          endMatch('서든데스 승리! 🏆', `최종 스코어 ${meScore} : ${aiScore}`, '#4ade80');
+        } else {
+          endMatch('서든데스 패배 😢', `최종 스코어 ${meScore} : ${aiScore}`, '#f87171');
+        }
+        return true;
+      }
+
+      return false;
+    }
+
+    function endMatch(title, detail, color) {
+      isGameOver = true;
+      gameoverTitle.innerText = title;
+      gameoverTitle.style.color = color;
+      gameoverDetail.innerText = detail;
+      gameoverOverlay.style.display = 'flex';
+      statusText.innerText = '경기가 종료되었습니다!';
+      updateScoreboard();
+    }
+
+    // 8. 매 프레임마다 실행되는 메인 루프 (영상 그리기 + 게임 로직)
+    function onResults(results) {
+      // [카메라 영상을 거울처럼 좌우반전해서 그리기]
+      ctx.save();
+      ctx.clearRect(0, 0, canvasElement.width, canvasElement.height);
+      ctx.scale(-1, 1);
+      ctx.drawImage(results.image, -canvasElement.width, 0, canvasElement.width, canvasElement.height);
+      ctx.restore();
+
+      // 게임 요소가 선명하게 보이도록 반투명 어두운 배경 덮기
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.3)';
+      ctx.fillRect(0, 0, canvasElement.width, canvasElement.height);
+
+      // 검지손가락 끝(8번 랜드마크) 위치 계산
+      fingerPos = null;
+      if (results.multiHandLandmarks && results.multiHandLandmarks.length > 0) {
+        const landmark8 = results.multiHandLandmarks[0][8];
+        // 좌우반전된 화면이므로 X좌표는 (1 - x)로 계산
+        fingerPos = {
+          x: (1 - landmark8.x) * canvasElement.width,
+          y: landmark8.y * canvasElement.height
+        };
+      }
+
+      if (!isGameOver) {
+        updateGameLogic();
+      }
+
+      // 화면 그리기
+      drawGoal();
+      if (!isPlayerTurn && gameState !== 'result') {
+        drawDiveZones(); // 수비 턴일 때 왼쪽/중앙/오른쪽 구역 안내 표시
+      }
+      drawKeeper();
+      drawPath();
+      drawBall();
+      drawFingerCursor();
+      drawCenterOverlay();
+    }
+
+    // 9. 게임 상태별 로직
+    function updateGameLogic() {
+      const now = Date.now();
+
+      // --- [공격 턴] ---
+      if (gameState === 'atk_ready') {
+        moveAIKeeper();
+        if (fingerPos) {
+          const dist = Math.hypot(fingerPos.x - ball.x, fingerPos.y - ball.y);
+          if (dist < ball.radius + 25) {
+            gameState = 'atk_drawing';
+            pathPoints = [{ x: ball.x, y: ball.y }];
+            lastDrawTime = now;
+            statusText.innerText = '궤적을 그려 골대로 슈팅하세요!';
+          }
+        }
+      } else if (gameState === 'atk_drawing') {
+        moveAIKeeper();
+        if (fingerPos) {
+          const last = pathPoints[pathPoints.length - 1];
+          if (Math.hypot(fingerPos.x - last.x, fingerPos.y - last.y) > 8) {
+            pathPoints.push({ x: fingerPos.x, y: fingerPos.y });
+            lastDrawTime = now;
+          }
+          // 손가락이 골대 위쪽까지 올라가면 즉시 발사
+          if (fingerPos.y < GOAL.y + 40 && pathPoints.length > 5) {
+            gameState = 'atk_shooting';
+            shootIndex = 0;
+          }
+        }
+        // 0.8초 동안 멈추거나 손을 떼면 자동 발사
+        if (now - lastDrawTime > 800 && pathPoints.length > 5) {
+          gameState = 'atk_shooting';
+          shootIndex = 0;
+        } else if (now - lastDrawTime > 1500 && pathPoints.length <= 5) {
+          gameState = 'atk_ready';
+          pathPoints = [];
+        }
+      } else if (gameState === 'atk_shooting') {
+        moveAIKeeper();
+        shootIndex += 2;
+        if (shootIndex < pathPoints.length) {
+          ball.x = pathPoints[shootIndex].x;
+          ball.y = pathPoints[shootIndex].y;
+          ball.radius = Math.max(10, START_BALL.radius - (shootIndex / pathPoints.length) * 8);
+
+          if (checkKeeperCollision()) {
+            recordShotResult(false, '선방! AI 골키퍼에게 막혔어요', '#facc15');
+          }
+        } else {
+          const inside =
+            ball.x > GOAL.x &&
+            ball.x < GOAL.x + GOAL.width &&
+            ball.y > GOAL.y &&
+            ball.y < GOAL.y + GOAL.height;
+
+          if (inside) {
+            recordShotResult(true, 'GOAL!! 멋진 슛입니다!', '#4ade80');
+          } else {
+            recordShotResult(false, '아웃! 골대를 벗어났어요', '#f87171');
+          }
+        }
+      }
+
+      // --- [수비 턴: 내가 골키퍼] ---
+      else if (gameState === 'def_countdown') {
+        // 카운트다운 동안 검지손가락으로 다이빙할 방향(왼쪽/중앙/오른쪽) 미리 선택
+        updatePlayerKeeperTarget();
+        // 골키퍼를 부드럽게 이동
+        keeper.x += (keeper.targetX - keeper.x) * 0.2;
+
+        // 2.5초 카운트다운이 끝나면 AI 슈팅 시작!
+        if (now - stateTimer >= 2500) {
+          gameState = 'def_shooting';
+          aiShotProgress = 0;
+        }
+      } else if (gameState === 'def_shooting') {
+        updatePlayerKeeperTarget();
+        // 다이빙 이동 (더 빠르고 역동적으로)
+        keeper.x += (keeper.targetX - keeper.x) * 0.28;
+        const diffX = keeper.targetX - keeper.x;
+        keeper.diveAngle = Math.max(-0.55, Math.min(0.55, diffX * 0.015));
+
+        // AI 공이 목표 지점으로 날아감
+        aiShotProgress += 0.045;
+        ball.x = START_BALL.x + (aiTarget.x - START_BALL.x) * aiShotProgress;
+        ball.y = START_BALL.y + (aiTarget.y - START_BALL.y) * aiShotProgress;
+        ball.radius = Math.max(10, START_BALL.radius - aiShotProgress * 8);
+
+        // 공이 골키퍼와 부딪혔는지 체크 (선방!)
+        if (checkKeeperCollision()) {
+          recordShotResult(true, '슈퍼 세이브! 막아냈습니다! 🧤', '#4ade80');
+        } else if (aiShotProgress >= 1) {
+          // 끝까지 못 막았으면 AI 골 (실점)
+          recordShotResult(false, '실점! AI가 골을 넣었습니다', '#f87171');
+        }
+      }
+
+      // --- [결과 표시 후 다음 턴으로 교대] ---
+      else if (gameState === 'result') {
+        if (now - stateTimer >= 1800) {
+          if (!checkMatchWinner()) {
+            isPlayerTurn = !isPlayerTurn; // 공수 교대!
+            resetForNextTurn();
+            updateScoreboard();
+          }
+        }
+      }
+    }
+
+    // 공격 턴에서 AI 골키퍼 좌우 이동
+    function moveAIKeeper() {
+      keeper.x += keeper.speed * keeper.dir;
+      if (keeper.x + keeper.width / 2 >= GOAL.x + GOAL.width - 10) keeper.dir = -1;
+      if (keeper.x - keeper.width / 2 <= GOAL.x + 10) keeper.dir = 1;
+    }
+
+    // 수비 턴에서 검지손가락 위치로 내 골키퍼 다이빙 방향 결정
+    function updatePlayerKeeperTarget() {
+      if (!fingerPos) return;
+      const third = GOAL.width / 3;
+      if (fingerPos.x < GOAL.x + third) {
+        diveZone = 'left';
+        keeper.targetX = GOAL.x + 65;
+      } else if (fingerPos.x > GOAL.x + third * 2) {
+        diveZone = 'right';
+        keeper.targetX = GOAL.x + GOAL.width - 65;
+      } else {
+        diveZone = 'center';
+        keeper.targetX = GOAL.x + GOAL.width / 2;
+      }
+    }
+
+    // 충돌 체크 (공과 골키퍼)
+    function checkKeeperCollision() {
+      const hitWidth = isPlayerTurn ? keeper.width : keeper.width + 18; // 수비 턴은 글러브 범위 조금 더 넉넉하게!
+      return (
+        ball.x + ball.radius > keeper.x - hitWidth / 2 &&
+        ball.x - ball.radius < keeper.x + hitWidth / 2 &&
+        ball.y + ball.radius > keeper.y - keeper.height / 2 &&
+        ball.y - ball.radius < keeper.y + keeper.height / 2
+      );
+    }
+
+    // 턴 결과 기록 (공격 턴: true=내 골, 수비 턴: true=내가 막음 -> AI 실축)
+    function recordShotResult(playerSuccess, msg, color) {
+      if (isPlayerTurn) {
+        meResults.push(playerSuccess);
+      } else {
+        // AI 입장에서는 내가 막았으면(playerSuccess=true) 실패(false), 못 막았으면 골(true)
+        aiResults.push(!playerSuccess);
+      }
+      resultMessage = msg;
+      resultColor = color;
+      gameState = 'result';
+      stateTimer = Date.now();
+      statusText.innerText = msg;
+      updateScoreboard();
+    }
+
+    // --- 10. 화면 그리기 함수들 ---
+
+    function drawGoal() {
+      ctx.save();
+      // 그물무늬
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.35)';
+      ctx.lineWidth = 1;
+      for (let x = GOAL.x; x <= GOAL.x + GOAL.width; x += 20) {
+        ctx.beginPath();
+        ctx.moveTo(x, GOAL.y);
+        ctx.lineTo(x, GOAL.y + GOAL.height);
+        ctx.stroke();
+      }
+      for (let y = GOAL.y; y <= GOAL.y + GOAL.height; y += 20) {
+        ctx.beginPath();
+        ctx.moveTo(GOAL.x, y);
+        ctx.lineTo(GOAL.x + GOAL.width, y);
+        ctx.stroke();
+      }
+      // 골대 테두리
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 7;
+      ctx.strokeRect(GOAL.x, GOAL.y, GOAL.width, GOAL.height);
+      ctx.restore();
+    }
+
+    // 수비 턴에서 왼쪽/중앙/오른쪽 다이빙 구역 표시
+    function drawDiveZones() {
+      ctx.save();
+      const third = GOAL.width / 3;
+      const zones = [
+        { name: 'left', label: '왼쪽', x: GOAL.x },
+        { name: 'center', label: '중앙', x: GOAL.x + third },
+        { name: 'right', label: '오른쪽', x: GOAL.x + third * 2 }
+      ];
+      zones.forEach((z) => {
+        if (diveZone === z.name) {
+          ctx.fillStyle = 'rgba(56, 189, 248, 0.28)';
+          ctx.fillRect(z.x, GOAL.y, third, GOAL.height);
+        }
+        ctx.strokeStyle = 'rgba(56, 189, 248, 0.45)';
+        ctx.lineWidth = 1;
+        ctx.strokeRect(z.x, GOAL.y, third, GOAL.height);
+        ctx.fillStyle = diveZone === z.name ? '#fde047' : 'rgba(255,255,255,0.6)';
+        ctx.font = 'bold 14px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText(z.label, z.x + third / 2, GOAL.y + 22);
+      });
+      ctx.restore();
+    }
+
+    function drawKeeper() {
+      ctx.save();
+      ctx.translate(keeper.x, keeper.y);
+      ctx.rotate(keeper.diveAngle); // 수비 턴 다이빙 기울기 적용
+
+      const halfW = keeper.width / 2;
+      const halfH = keeper.height / 2;
+
+      // 내 골키퍼는 파란색, AI 골키퍼는 주황색
+      ctx.fillStyle = isPlayerTurn ? '#f97316' : '#0ea5e9';
+      ctx.fillRect(-halfW, -halfH, keeper.width, keeper.height);
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 2;
+      ctx.strokeRect(-halfW, -halfH, keeper.width, keeper.height);
+
+      // 양손 글러브
+      ctx.fillStyle = '#fde047';
+      ctx.beginPath();
+      ctx.arc(-halfW - 10, -8, 11, 0, Math.PI * 2);
+      ctx.arc(halfW + 10, -8, 11, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = '#ffffff';
+      ctx.font = 'bold 13px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText(isPlayerTurn ? 'AI GK' : 'ME GK', 0, 5);
+      ctx.restore();
+    }
+
+    function drawPath() {
+      if (pathPoints.length < 2 || !isPlayerTurn) return;
+      ctx.save();
+      ctx.beginPath();
+      ctx.moveTo(pathPoints[0].x, pathPoints[0].y);
+      for (let i = 1; i < pathPoints.length; i++) {
+        ctx.lineTo(pathPoints[i].x, pathPoints[i].y);
+      }
+      ctx.strokeStyle = '#38bdf8';
+      ctx.lineWidth = 6;
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      ctx.setLineDash([10, 8]);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    function drawBall() {
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(ball.x, ball.y, ball.radius, 0, Math.PI * 2);
+      ctx.fillStyle = '#ffffff';
+      ctx.fill();
+      ctx.lineWidth = 2;
+      ctx.strokeStyle = '#111827';
+      ctx.stroke();
+
+      ctx.beginPath();
+      ctx.arc(ball.x, ball.y, ball.radius * 0.45, 0, Math.PI * 2);
+      ctx.fillStyle = '#111827';
+      ctx.fill();
+      ctx.restore();
+    }
+
+    function drawFingerCursor() {
+      if (!fingerPos) return;
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(fingerPos.x, fingerPos.y, 12, 0, Math.PI * 2);
+      ctx.fillStyle = gameState === 'atk_drawing' ? '#fde047' : 'rgba(56, 189, 248, 0.9)';
+      ctx.fill();
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // 카운트다운 및 골/선방 결과 배너
+    function drawCenterOverlay() {
+      if (gameState === 'def_countdown') {
+        const elapsed = (Date.now() - stateTimer) / 1000;
+        const count = Math.max(1, 3 - Math.floor(elapsed));
+        const text = elapsed < 2.2 ? `AI 슈팅까지 ${count}` : '슛!';
+        ctx.save();
+        ctx.fillStyle = 'rgba(15, 23, 42, 0.75)';
+        ctx.fillRect(140, 210, 360, 75);
+        ctx.fillStyle = '#fde047';
+        ctx.font = 'bold 34px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText(text, 320, 260);
+        ctx.restore();
+      } else if (gameState === 'result') {
+        ctx.save();
+        ctx.fillStyle = 'rgba(15, 23, 42, 0.85)';
+        ctx.fillRect(60, 195, 520, 85);
+        ctx.strokeStyle = resultColor;
+        ctx.lineWidth = 3;
+        ctx.strokeRect(60, 195, 520, 85);
+        ctx.fillStyle = resultColor;
+        ctx.font = 'bold 28px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText(resultMessage, 320, 247);
+        ctx.restore();
+      }
+    }
+
+    // 페이지가 열리면 게임 초기화 및 카메라 시작
+    window.onload = function () {
+      initGame();
+      startCamera();
+    };
+  </script>
+</body>
+</html>

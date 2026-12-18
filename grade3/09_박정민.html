@@ -1,0 +1,425 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>웹캠 젓가락 게임</title>
+  <!-- 요청하신 MediaPipe 카메라 및 손 인식 스크립트 불러오기 -->
+  <script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils@0.3.1675466862/camera_utils.js" crossorigin="anonymous"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands@0.4.1675469240/hands.js" crossorigin="anonymous"></script>
+  <style>
+    /* 화면 전체를 깔끔하게 꾸며주는 스타일 */
+    body {
+      margin: 0;
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      min-height: 100vh;
+      background-color: #0f172a;
+      color: #f8fafc;
+      font-family: 'Malgun Gothic', sans-serif;
+    }
+
+    h1 {
+      font-size: 1.5rem;
+      margin: 0 0 8px 0;
+      color: #fde047;
+    }
+
+    /* 점수와 남은 시간을 보여주는 상단 바 */
+    .hud-bar {
+      display: flex;
+      gap: 20px;
+      margin-bottom: 10px;
+      font-size: 1.1rem;
+      font-weight: bold;
+      background-color: #1e293b;
+      padding: 8px 20px;
+      border-radius: 999px;
+      border: 1px solid #334155;
+    }
+
+    /* 에러 메시지나 안내 문구를 보여주는 상자 */
+    #status-message {
+      margin-bottom: 12px;
+      padding: 8px 16px;
+      border-radius: 8px;
+      background-color: #334155;
+      font-size: 0.95rem;
+      text-align: center;
+      max-width: 640px;
+    }
+
+    /* 에러가 발생했을 때 빨간색으로 강조 */
+    #status-message.error {
+      background-color: #991b1b;
+      color: #fef2f2;
+      font-weight: bold;
+    }
+
+    /* 캔버스(화면)를 둥글고 멋지게 꾸미기 */
+    .canvas-wrapper {
+      position: relative;
+      display: inline-block;
+    }
+
+    canvas {
+      border-radius: 14px;
+      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.6);
+      background-color: #000000;
+      max-width: 100%;
+      height: auto;
+      display: block;
+    }
+
+    /* 게임 시작 / 다시하기 버튼 스타일 */
+    .controls {
+      margin-top: 14px;
+      display: flex;
+      gap: 12px;
+    }
+
+    button {
+      padding: 10px 24px;
+      font-size: 1rem;
+      font-weight: bold;
+      color: #0f172a;
+      background: linear-gradient(135deg, #facc15, #f59e0b);
+      border: none;
+      border-radius: 999px;
+      cursor: pointer;
+      box-shadow: 0 4px 12px rgba(245, 158, 11, 0.4);
+      transition: transform 0.1s ease;
+    }
+
+    button:active {
+      transform: scale(0.95);
+    }
+
+    button:disabled {
+      background: #475569;
+      color: #94a3b8;
+      cursor: not-allowed;
+      box-shadow: none;
+    }
+  </style>
+</head>
+<body>
+
+  <h1>🥢 웹캠 젓가락 게임</h1>
+
+  <div class="hud-bar">
+    <div>점수: <span id="score-text" style="color: #4ade80;">0</span></div>
+    <div>남은 시간: <span id="time-text" style="color: #38bdf8;">30</span>초</div>
+    <div>집기 상태: <span id="pinch-text" style="color: #facc15;">벌림</span></div>
+  </div>
+
+  <div id="status-message">카메라를 준비하고 있어요...</div>
+
+  <!-- 웹캠 원본 영상은 숨겨두고, 캔버스에만 그려서 보여줍니다 -->
+  <video id="input_video" style="display: none;" playsinline></video>
+
+  <!-- 가로 640, 세로 480 크기의 캔버스 -->
+  <div class="canvas-wrapper">
+    <canvas id="output_canvas" width="640" height="480"></canvas>
+  </div>
+
+  <div class="controls">
+    <button id="start-btn">게임 시작</button>
+  </div>
+
+  <script>
+    // HTML에서 만든 태그들을 자바스크립트로 가져오기
+    const videoElement = document.getElementById('input_video');
+    const canvasElement = document.getElementById('output_canvas');
+    const canvasCtx = canvasElement.getContext('2d');
+    const statusMessage = document.getElementById('status-message');
+    const scoreText = document.getElementById('score-text');
+    const timeText = document.getElementById('time-text');
+    const pinchText = document.getElementById('pinch-text');
+    const startBtn = document.getElementById('start-btn');
+
+    // 게임 상태를 저장하는 변수들
+    let isPlaying = false;      // 지금 게임 중인지 여부
+    let score = 0;              // 현재 점수
+    let timeLeft = 30;          // 남은 시간 (초)
+    let timerInterval = null;   // 타이머를 멈추기 위한 변수
+    let items = [];             // 화면에 떨어지는 음식(아이템) 목록
+    let popups = [];            // "+10점!" 같은 글자 효과 목록
+    let lastSpawnTime = 0;      // 마지막으로 음식이 생긴 시간
+    let wasPinching = false;    // 바로 직전에 손가락을 오므리고 있었는지
+
+    // 먹을 수 있는 음식과 피해야 할 폭탄 목록
+    const itemTypes = [
+      { emoji: '🥟', points: 10, name: '만두' },
+      { emoji: '🍣', points: 20, name: '초밥' },
+      { emoji: '⭐', points: 30, name: '황금별' },
+      { emoji: '💣', points: -20, name: '폭탄' }
+    ];
+
+    // 화면에 에러 메시지를 보여주는 함수
+    function showErrorMessage() {
+      statusMessage.textContent = "카메라를 켤 수 없어요. 주소창의 자물쇠에서 카메라를 허용해 주세요";
+      statusMessage.classList.add('error');
+      startBtn.disabled = true;
+    }
+
+    // 게임을 시작(또는 다시 시작)하는 함수
+    function startGame() {
+      score = 0;
+      timeLeft = 30;
+      items = [];
+      popups = [];
+      isPlaying = true;
+      lastSpawnTime = Date.now();
+
+      scoreText.textContent = score;
+      timeText.textContent = timeLeft;
+      startBtn.textContent = "다시 시작";
+      statusMessage.textContent = "엄지(4번)와 검지(8번)를 오므려서 만두와 초밥을 집어보세요! (폭탄 주의!)";
+
+      // 기존 타이머가 있다면 끄고 새로 시작
+      if (timerInterval) clearInterval(timerInterval);
+      timerInterval = setInterval(() => {
+        timeLeft--;
+        timeText.textContent = timeLeft;
+
+        // 시간이 0초가 되면 게임 종료
+        if (timeLeft <= 0) {
+          clearInterval(timerInterval);
+          isPlaying = false;
+          statusMessage.textContent = `게임 종료! 최종 점수는 ${score}점입니다. 다시 도전해 보세요!`;
+        }
+      }, 1000);
+    }
+
+    // 시작 버튼 클릭 이벤트 연결
+    startBtn.addEventListener('click', startGame);
+
+    // 새로운 음식(또는 폭탄)을 화면 위쪽에 만드는 함수
+    function spawnItem() {
+      // 폭탄은 20% 확률로, 나머지는 음식으로 등장
+      const rand = Math.random();
+      let type = itemTypes[0];
+      if (rand > 0.80) type = itemTypes[3];      // 폭탄
+      else if (rand > 0.65) type = itemTypes[2]; // 황금별
+      else if (rand > 0.35) type = itemTypes[1]; // 초밥
+
+      items.push({
+        x: Math.random() * (canvasElement.width - 80) + 40, // 좌우 여백을 두고 랜덤 위치
+        y: -30,                                             // 화면 위쪽 바깥에서 시작
+        speed: 2.2 + Math.random() * 2.5,                   // 떨어지는 속도
+        emoji: type.emoji,
+        points: type.points
+      });
+    }
+
+    // 점수가 올랐을 때 화면에 잠깐 떠오르는 글자를 추가하는 함수
+    function addPopup(x, y, text, color) {
+      popups.push({
+        x: x,
+        y: y,
+        text: text,
+        color: color,
+        life: 30 // 30프레임 동안 보여줌
+      });
+    }
+
+    // 캔버스에 나무 젓가락을 그려주는 함수
+    function drawChopsticks(thumbX, thumbY, indexX, indexY, isPinching) {
+      // 손목 쪽(오른쪽 아래 방향)으로 뻗어나가는 젓가락 뒷부분 위치 계산
+      const handleOffsetX = 140;
+      const handleOffsetY = 120;
+
+      canvasCtx.lineCap = 'round';
+
+      // 젓가락 1 (엄지 쪽)
+      canvasCtx.beginPath();
+      canvasCtx.moveTo(thumbX, thumbY);
+      canvasCtx.lineTo(thumbX + handleOffsetX, thumbY + handleOffsetY - 15);
+      canvasCtx.lineWidth = 8;
+      canvasCtx.strokeStyle = isPinching ? '#f59e0b' : '#d97706';
+      canvasCtx.stroke();
+
+      // 젓가락 2 (검지 쪽)
+      canvasCtx.beginPath();
+      canvasCtx.moveTo(indexX, indexY);
+      canvasCtx.lineTo(indexX + handleOffsetX, indexY + handleOffsetY + 15);
+      canvasCtx.lineWidth = 8;
+      canvasCtx.strokeStyle = isPinching ? '#facc15' : '#b45309';
+      canvasCtx.stroke();
+
+      // 검지 손가락 끝(8번) 노란 점 강조
+      canvasCtx.beginPath();
+      canvasCtx.arc(indexX, indexY, 10, 0, 2 * Math.PI);
+      canvasCtx.fillStyle = '#facc15';
+      canvasCtx.fill();
+      canvasCtx.lineWidth = 2;
+      canvasCtx.strokeStyle = '#ffffff';
+      canvasCtx.stroke();
+
+      // 엄지 손가락 끝(4번) 주황 점 강조
+      canvasCtx.beginPath();
+      canvasCtx.arc(thumbX, thumbY, 8, 0, 2 * Math.PI);
+      canvasCtx.fillStyle = '#fb923c';
+      canvasCtx.fill();
+      canvasCtx.lineWidth = 2;
+      canvasCtx.strokeStyle = '#ffffff';
+      canvasCtx.stroke();
+    }
+
+    // 손 인식 결과가 나올 때마다 자동으로 실행되는 함수 (게임의 핵심 루프)
+    function onResults(results) {
+      // 에러 상태가 아니라면 기본 안내 유지
+      if (!statusMessage.classList.contains('error') && !isPlaying && timeLeft === 30) {
+        statusMessage.textContent = "손이 인식되고 있어요! 아래 [게임 시작] 버튼을 눌러주세요.";
+      }
+
+      // 1. 캔버스 깨끗하게 지우고, 현재 상태 저장하기
+      canvasCtx.save();
+      canvasCtx.clearRect(0, 0, canvasElement.width, canvasElement.height);
+
+      // 2. 거울처럼 좌우 반전해서 카메라 영상 그리기
+      canvasCtx.translate(canvasElement.width, 0);
+      canvasCtx.scale(-1, 1);
+      canvasCtx.drawImage(results.image, 0, 0, canvasElement.width, canvasElement.height);
+
+      // 3. 다음 그림(젓가락, 음식 등)을 위해 좌우 반전 설정 원래대로 되돌리기
+      canvasCtx.restore();
+
+      // 4. 게임 중일 때 음식 떨어뜨리기 및 그리기
+      if (isPlaying) {
+        const now = Date.now();
+        // 0.9초마다 새로운 음식 생성
+        if (now - lastSpawnTime > 900) {
+          spawnItem();
+          lastSpawnTime = now;
+        }
+
+        // 모든 음식을 아래로 이동시키고 화면에 그리기
+        canvasCtx.font = '38px sans-serif';
+        canvasCtx.textAlign = 'center';
+        canvasCtx.textBaseline = 'middle';
+
+        for (let i = items.length - 1; i >= 0; i--) {
+          const item = items[i];
+          item.y += item.speed;
+          canvasCtx.fillText(item.emoji, item.x, item.y);
+
+          // 화면 아래로 사라진 음식은 목록에서 지우기
+          if (item.y > canvasElement.height + 40) {
+            items.splice(i, 1);
+          }
+        }
+      }
+
+      // 5. 화면에 손이 감지되었다면 젓가락 그리기 및 집기 판정하기
+      if (results.multiHandLandmarks && results.multiHandLandmarks.length > 0) {
+        const handLandmarks = results.multiHandLandmarks[0];
+
+        // 엄지 끝(4번)과 검지 끝(8번) 좌표 가져오기 (좌우 반전이므로 1 - x)
+        const thumbTip = handLandmarks[4];
+        const indexTip = handLandmarks[8];
+
+        const thumbX = (1 - thumbTip.x) * canvasElement.width;
+        const thumbY = thumbTip.y * canvasElement.height;
+        const indexX = (1 - indexTip.x) * canvasElement.width;
+        const indexY = indexTip.y * canvasElement.height;
+
+        // 두 손가락 끝 사이의 거리 계산 (피타고라스 정리)
+        const pinchDist = Math.hypot(indexX - thumbX, indexY - thumbY);
+        // 거리가 42픽셀보다 가까우면 '젓가락을 오므린(집은) 상태'로 판단!
+        const isPinching = pinchDist < 42;
+
+        // 화면 상단에 집기 상태 표시
+        pinchText.textContent = isPinching ? "집음! ✊" : "벌림 ✌️";
+        pinchText.style.color = isPinching ? "#4ade80" : "#facc15";
+
+        // 젓가락 끝의 중간 지점 (음식이 닿는지 확인할 위치)
+        const midX = (thumbX + indexX) / 2;
+        const midY = (thumbY + indexY) / 2;
+
+        // 젓가락 그리기
+        drawChopsticks(thumbX, thumbY, indexX, indexY, isPinching);
+
+        // 게임 중이고, 방금 젓가락을 오므렸을 때 음식 집기 판정!
+        if (isPlaying && isPinching && !wasPinching) {
+          for (let i = items.length - 1; i >= 0; i--) {
+            const item = items[i];
+            const distToItem = Math.hypot(midX - item.x, midY - item.y);
+
+            // 젓가락 끝과 음식 사이가 45픽셀 이내면 집기 성공!
+            if (distToItem < 45) {
+              score += item.points;
+              scoreText.textContent = score;
+
+              // 획득/감점 팝업 글자 띄우기
+              const text = item.points > 0 ? `+${item.points}점` : `${item.points}점`;
+              const color = item.points > 0 ? '#4ade80' : '#f87171';
+              addPopup(item.x, item.y, text, color);
+
+              items.splice(i, 1); // 집은 음식은 화면에서 지우기
+              break; // 한 번에 하나씩만 집도록 종료
+            }
+          }
+        }
+
+        // 다음 프레임을 위해 현재 오므림 상태를 기억해 둠
+        wasPinching = isPinching;
+      } else {
+        wasPinching = false;
+        pinchText.textContent = "손 안보임";
+        pinchText.style.color = "#94a3b8";
+      }
+
+      // 6. "+10점!" 같은 팝업 글자 효과 그리기
+      canvasCtx.font = 'bold 24px sans-serif';
+      for (let i = popups.length - 1; i >= 0; i--) {
+        const p = popups[i];
+        p.y -= 1.5; // 위로 떠오르게 이동
+        p.life--;
+        canvasCtx.fillStyle = p.color;
+        canvasCtx.fillText(p.text, p.x, p.y);
+        if (p.life <= 0) {
+          popups.splice(i, 1);
+        }
+      }
+    }
+
+    // MediaPipe Hands(손 인식 AI) 설정하기
+    const hands = new Hands({
+      locateFile: (file) => {
+        return `https://cdn.jsdelivr.net/npm/@mediapipe/hands@0.4.1675469240/${file}`;
+      }
+    });
+
+    hands.setOptions({
+      maxNumHands: 1,       // 최대 1개의 손만 찾기
+      modelComplexity: 0,   // 가장 가볍고 빠른 모델 사용
+      minDetectionConfidence: 0.5,
+      minTrackingConfidence: 0.5
+    });
+
+    hands.onResults(onResults);
+
+    // 웹캠 카메라 설정하기
+    try {
+      const camera = new Camera(videoElement, {
+        onFrame: async () => {
+          await hands.send({ image: videoElement });
+        },
+        width: 640,
+        height: 480
+      });
+
+      camera.start().catch(() => {
+        showErrorMessage();
+      });
+    } catch (error) {
+      showErrorMessage();
+    }
+  </script>
+</body>
+</html>

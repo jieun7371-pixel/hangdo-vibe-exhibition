@@ -1,0 +1,586 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>NEON BEAT 4K - 리듬 게임</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;600;700;900&family=Orbitron:wght@600;700;900&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --bg-dark: #060812;
+      --neon-cyan: #00f0ff;
+      --neon-pink: #ff2a85;
+      --neon-purple: #a855f7;
+      --neon-gold: #ffd700;
+      --neon-green: #22ff88;
+    }
+
+    * {
+      box-sizing: border-box;
+      user-select: none;
+      -webkit-user-select: none;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background-color: var(--bg-dark);
+      color: #f8fafc;
+      font-family: 'Noto Sans KR', sans-serif;
+    }
+
+    .font-arcade {
+      font-family: 'Orbitron', sans-serif;
+    }
+
+    /* 사이버펑크 배경 그리드 */
+    .cyber-bg {
+      background:
+        radial-gradient(circle at 20% 0%, rgba(0, 240, 255, 0.14), transparent 50%),
+        radial-gradient(circle at 85% 95%, rgba(255, 42, 133, 0.14), transparent 50%),
+        linear-gradient(180deg, #070a17 0%, #04060d 100%);
+    }
+
+    .cyber-grid {
+      background-image:
+        linear-gradient(rgba(0, 240, 255, 0.045) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(0, 240, 255, 0.045) 1px, transparent 1px);
+      background-size: 40px 40px;
+    }
+
+    .glass-panel {
+      background: rgba(12, 17, 34, 0.82);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      box-shadow: 0 12px 40px rgba(0, 0, 0, 0.55);
+    }
+
+    .neon-text-cyan {
+      text-shadow: 0 0 10px rgba(0, 240, 255, 0.8), 0 0 24px rgba(0, 240, 255, 0.45);
+    }
+
+    .neon-text-pink {
+      text-shadow: 0 0 10px rgba(255, 42, 133, 0.8), 0 0 24px rgba(255, 42, 133, 0.45);
+    }
+
+    .btn-neon {
+      background: linear-gradient(135deg, #00f0ff 0%, #7c3aed 50%, #ff2a85 100%);
+      background-size: 200% 200%;
+      transition: all 0.22s ease;
+      box-shadow: 0 0 22px rgba(0, 240, 255, 0.35), 0 0 22px rgba(255, 42, 133, 0.25);
+    }
+
+    .btn-neon:hover {
+      background-position: 100% 50%;
+      transform: translateY(-2px) scale(1.01);
+      box-shadow: 0 0 32px rgba(0, 240, 255, 0.55), 0 0 32px rgba(255, 42, 133, 0.45);
+    }
+
+    .btn-neon:active {
+      transform: translateY(0) scale(0.98);
+    }
+
+    .song-card {
+      transition: all 0.18s ease;
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      background: rgba(15, 22, 44, 0.65);
+    }
+
+    .song-card:hover {
+      border-color: rgba(255, 255, 255, 0.28);
+      background: rgba(22, 32, 62, 0.88);
+    }
+
+    .song-card.selected {
+      background: rgba(22, 34, 68, 0.95);
+      box-shadow: 0 0 22px var(--card-glow, rgba(0, 240, 255, 0.28));
+    }
+
+    .diff-tab {
+      transition: all 0.18s ease;
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      background: rgba(15, 23, 42, 0.65);
+    }
+
+    .diff-tab.active-EASY {
+      border-color: #22ff88;
+      background: rgba(34, 255, 136, 0.16);
+      color: #6ee7b7;
+      box-shadow: 0 0 16px rgba(34, 255, 136, 0.25);
+    }
+
+    .diff-tab.active-NORMAL {
+      border-color: #00f0ff;
+      background: rgba(0, 240, 255, 0.16);
+      color: #67e8f9;
+      box-shadow: 0 0 16px rgba(0, 240, 255, 0.25);
+    }
+
+    .diff-tab.active-HARD {
+      border-color: #ff2a85;
+      background: rgba(255, 42, 133, 0.18);
+      color: #fda4af;
+      box-shadow: 0 0 16px rgba(255, 42, 133, 0.28);
+    }
+
+    @keyframes keyPulse {
+      0%, 100% { box-shadow: 0 0 14px rgba(0, 240, 255, 0.45); transform: scale(1); }
+      50% { box-shadow: 0 0 28px rgba(255, 42, 133, 0.75); transform: scale(1.02); }
+    }
+
+    .key-slot-listening {
+      animation: keyPulse 1s infinite ease-in-out;
+      border-color: #ffffff !important;
+      background: rgba(0, 240, 255, 0.18) !important;
+    }
+
+    input[type="range"] {
+      -webkit-appearance: none;
+      appearance: none;
+      background: rgba(255, 255, 255, 0.14);
+      height: 6px;
+      border-radius: 999px;
+      outline: none;
+    }
+
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 16px;
+      height: 16px;
+      border-radius: 50%;
+      background: #00f0ff;
+      box-shadow: 0 0 10px rgba(0, 240, 255, 0.8);
+      cursor: pointer;
+    }
+
+    canvas {
+      display: block;
+      touch-action: none;
+    }
+
+    .custom-scroll::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    .custom-scroll::-webkit-scrollbar-track {
+      background: rgba(15, 23, 42, 0.4);
+      border-radius: 999px;
+    }
+    .custom-scroll::-webkit-scrollbar-thumb {
+      background: rgba(0, 240, 255, 0.35);
+      border-radius: 999px;
+    }
+  </style>
+</head>
+<body class="cyber-bg cyber-grid relative w-full h-full overflow-hidden">
+
+  <!-- ==================== 1. 타이틀 / 곡 & 난이도 선택 화면 ==================== -->
+  <div id="screen-menu" class="absolute inset-0 z-20 flex flex-col items-center p-3 sm:p-5 overflow-y-auto custom-scroll">
+    <div class="w-full max-w-5xl flex flex-col gap-4 my-auto py-2">
+      <!-- 상단 로고 & 조작 안내 -->
+      <div class="flex flex-col sm:flex-row sm:items-end justify-between gap-2 px-1">
+        <div>
+          <div class="inline-flex items-center gap-2 px-2.5 py-0.5 rounded-full bg-cyan-500/10 border border-cyan-400/30 text-cyan-300 text-[11px] font-semibold tracking-wider mb-1">
+            <span class="w-2 h-2 rounded-full bg-cyan-400 animate-pulse"></span>
+            6 TRACKS • 18 CHARTS • HOLD NOTES
+          </div>
+          <h1 class="font-arcade text-3xl sm:text-5xl font-black tracking-tight text-white leading-none">
+            <span class="text-cyan-400 neon-text-cyan">NEON</span>
+            <span class="text-pink-500 neon-text-pink">BEAT</span>
+            <span class="text-white/90 text-xl sm:text-3xl align-top ml-1">4K</span>
+          </h1>
+        </div>
+        <div class="text-slate-400 text-xs sm:text-sm flex flex-wrap items-center gap-1.5">
+          <span>현재 키:</span>
+          <div id="header-key-hints" class="inline-flex items-center gap-1.5">
+            <kbd class="px-2 py-0.5 rounded bg-slate-800 border border-cyan-400/40 text-cyan-300 font-arcade text-xs">D</kbd>
+            <kbd class="px-2 py-0.5 rounded bg-slate-800 border border-pink-400/40 text-pink-300 font-arcade text-xs">F</kbd>
+            <kbd class="px-2 py-0.5 rounded bg-slate-800 border border-pink-400/40 text-pink-300 font-arcade text-xs">J</kbd>
+            <kbd class="px-2 py-0.5 rounded bg-slate-800 border border-cyan-400/40 text-cyan-300 font-arcade text-xs">K</kbd>
+          </div>
+          <button id="btn-open-keyconfig-header" type="button" class="ml-1 px-2.5 py-1 rounded-lg bg-slate-800/90 hover:bg-slate-700 border border-cyan-400/40 text-cyan-300 text-xs font-bold transition cursor-pointer">
+            ⌨ 키 설정
+          </button>
+        </div>
+      </div>
+
+      <!-- 메인 2단 그리드: 좌측 곡 리스트 / 우측 선택 곡 상세 & 난이도 & 설정 -->
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-4">
+        <!-- 좌측: 6곡 리스트 -->
+        <div class="lg:col-span-7 glass-panel rounded-2xl p-3.5 sm:p-4 flex flex-col gap-3">
+          <div class="flex items-center justify-between">
+            <h2 class="text-sm font-bold text-slate-200 tracking-wide">수록곡 선택 (6곡)</h2>
+            <button id="btn-stop-preview" class="hidden text-xs px-2.5 py-1 rounded-lg bg-pink-500/20 border border-pink-400/40 text-pink-300 hover:bg-pink-500/30 transition cursor-pointer">
+              미리듣기 정지 ■
+            </button>
+          </div>
+          <div id="song-list" class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+            <!-- JS 동적 렌더링 -->
+          </div>
+        </div>
+
+        <!-- 우측: 난이도 선택 + 채보 정보 + 기록 + 설정 -->
+        <div class="lg:col-span-5 flex flex-col gap-3.5">
+          <!-- 선택 곡 & 난이도 카드 -->
+          <div class="glass-panel rounded-2xl p-4 space-y-3.5">
+            <div class="flex items-start justify-between gap-2">
+              <div>
+                <div id="detail-genre" class="text-[11px] font-arcade text-cyan-300 tracking-wider uppercase">SYNTHWAVE • 112 BPM</div>
+                <h3 id="detail-title" class="text-xl sm:text-2xl font-black text-white leading-tight mt-0.5">Neon Pulse</h3>
+                <div id="detail-ko" class="text-xs text-slate-400">네온 펄스</div>
+              </div>
+              <button id="btn-preview-current" class="px-3 py-1.5 rounded-xl bg-slate-800/90 hover:bg-slate-700 border border-cyan-400/40 text-cyan-300 text-xs font-bold flex items-center gap-1.5 transition cursor-pointer shrink-0">
+                <span>▶</span> 미리듣기
+              </button>
+            </div>
+
+            <!-- 난이도 탭 (EASY / NORMAL / HARD) -->
+            <div class="grid grid-cols-3 gap-2" id="diff-tabs">
+              <!-- JS 동적 렌더링 -->
+            </div>
+
+            <!-- 채보 정보 & 로컬스토리지 최고 기록 -->
+            <div class="grid grid-cols-3 gap-2 text-center bg-slate-900/70 rounded-xl p-2.5 border border-white/5">
+              <div>
+                <div class="text-[10px] text-slate-400">총 노트</div>
+                <div id="detail-notes" class="font-arcade text-sm font-bold text-white">0</div>
+              </div>
+              <div>
+                <div class="text-[10px] text-slate-400">홀드 노트</div>
+                <div id="detail-holds" class="font-arcade text-sm font-bold text-pink-400">0</div>
+              </div>
+              <div>
+                <div class="text-[10px] text-slate-400">레벨</div>
+                <div id="detail-level" class="font-arcade text-sm font-bold text-cyan-300">Lv.2</div>
+              </div>
+            </div>
+
+            <div class="flex items-center justify-between bg-slate-900/70 rounded-xl px-3.5 py-2.5 border border-white/5">
+              <div>
+                <div class="text-[10px] text-slate-400">최고 기록</div>
+                <div id="detail-best-score" class="font-arcade text-base font-bold text-white">기록 없음</div>
+              </div>
+              <div class="flex items-center gap-2">
+                <span id="detail-best-badge" class="hidden px-2 py-0.5 rounded text-[10px] font-arcade font-bold bg-pink-500/20 text-pink-300 border border-pink-400/40">FC</span>
+                <span id="detail-best-rank" class="font-arcade text-2xl font-black text-slate-600">-</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- 게임 설정 패널 -->
+          <div class="glass-panel rounded-2xl p-4 space-y-3">
+            <div class="grid grid-cols-2 gap-3">
+              <!-- 노트 속도 -->
+              <div class="space-y-1.5">
+                <div class="flex items-center justify-between text-xs">
+                  <span class="text-slate-300 font-semibold">노트 속도</span>
+                  <span id="speed-value" class="font-arcade text-cyan-300 font-bold">2.0x</span>
+                </div>
+                <input id="speed-slider" type="range" min="1.0" max="4.0" step="0.2" value="2.0" class="w-full" />
+              </div>
+
+              <!-- 싱크 오프셋 -->
+              <div class="space-y-1.5">
+                <div class="flex items-center justify-between text-xs">
+                  <span class="text-slate-300 font-semibold">싱크 오프셋</span>
+                  <span id="offset-value" class="font-arcade text-pink-300 font-bold">0 ms</span>
+                </div>
+                <input id="offset-slider" type="range" min="-150" max="150" step="10" value="0" class="w-full" />
+              </div>
+            </div>
+
+            <!-- 배경음 볼륨 -->
+            <div class="space-y-1.5">
+              <div class="flex items-center justify-between text-xs">
+                <span class="text-slate-300 font-semibold">배경음 볼륨</span>
+                <span id="volume-value" class="font-arcade text-emerald-300 font-bold">75%</span>
+              </div>
+              <input id="volume-slider" type="range" min="0" max="100" step="5" value="75" class="w-full" />
+            </div>
+
+            <!-- 토글 옵션 -->
+            <div class="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-white/10 text-xs text-slate-300">
+              <div class="flex flex-wrap items-center gap-3">
+                <label class="inline-flex items-center gap-2 cursor-pointer">
+                  <input id="toggle-sfx" type="checkbox" checked class="w-4 h-4 accent-cyan-400 rounded cursor-pointer" />
+                  <span>키 타격음</span>
+                </label>
+                <label class="inline-flex items-center gap-2 cursor-pointer">
+                  <input id="toggle-nofail" type="checkbox" checked class="w-4 h-4 accent-pink-500 rounded cursor-pointer" />
+                  <span>노-페일 모드</span>
+                </label>
+              </div>
+              <button id="btn-open-keyconfig-settings" type="button" class="px-3 py-1.5 rounded-lg bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-400/40 text-cyan-300 font-bold transition cursor-pointer">
+                ⌨ 키 설정
+              </button>
+            </div>
+          </div>
+
+          <!-- 게임 시작 버튼 -->
+          <button id="btn-start" class="btn-neon w-full py-3.5 rounded-2xl font-bold text-lg text-white tracking-wider cursor-pointer">
+            게임 시작
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== 2. 게임 플레이 화면 ==================== -->
+  <div id="screen-game" class="hidden absolute inset-0 z-10 flex flex-col items-center justify-between">
+    <!-- 상단 HUD -->
+    <div class="w-full max-w-2xl px-3 sm:px-5 pt-3 pb-2 z-20 pointer-events-none">
+      <div class="w-full h-1.5 bg-slate-800/90 rounded-full overflow-hidden mb-2">
+        <div id="hud-progress" class="h-full bg-gradient-to-r from-cyan-400 via-purple-400 to-pink-500 w-0"></div>
+      </div>
+
+      <div class="flex items-center justify-between gap-2">
+        <div class="flex flex-col gap-1 min-w-0">
+          <div class="flex items-center gap-2">
+            <span id="hud-diff-badge" class="px-2 py-0.5 rounded text-[10px] font-arcade font-bold bg-cyan-500/20 text-cyan-300 border border-cyan-400/40">NORMAL</span>
+            <span id="hud-song-title" class="text-sm sm:text-base font-bold text-white truncate">Neon Pulse</span>
+          </div>
+          <div class="flex items-center gap-2">
+            <span class="text-[10px] font-arcade text-slate-400">HP</span>
+            <div class="w-28 sm:w-36 h-2 bg-slate-800 rounded-full overflow-hidden border border-white/10">
+              <div id="hud-hp" class="h-full bg-gradient-to-r from-emerald-400 to-cyan-400 transition-all duration-150" style="width: 100%"></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="flex items-center gap-3 sm:gap-5">
+          <div class="text-right">
+            <div class="text-[10px] font-arcade text-slate-400">ACCURACY</div>
+            <div id="hud-accuracy" class="font-arcade text-sm sm:text-base font-bold text-cyan-300">100.0%</div>
+          </div>
+          <div class="text-right">
+            <div class="text-[10px] font-arcade text-slate-400">SCORE</div>
+            <div id="hud-score" class="font-arcade text-lg sm:text-2xl font-black text-white tracking-wider">000000</div>
+          </div>
+          <button id="btn-pause" class="pointer-events-auto p-2 rounded-xl bg-slate-800/85 hover:bg-slate-700 border border-white/15 text-slate-200 transition cursor-pointer" title="일시정지 (ESC)">
+            <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M10 9v6m4-6v6" />
+            </svg>
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- 메인 캔버스 컨테이너 -->
+    <div id="canvas-container" class="relative flex-1 w-full max-w-xl flex items-center justify-center overflow-hidden">
+      <canvas id="game-canvas" class="w-full h-full"></canvas>
+    </div>
+
+    <!-- 일시정지 오버레이 -->
+    <div id="pause-overlay" class="hidden absolute inset-0 z-30 bg-slate-950/80 backdrop-blur-md flex items-center justify-center p-4">
+      <div class="glass-panel rounded-2xl p-6 sm:p-8 w-full max-w-sm text-center space-y-5">
+        <h2 class="font-arcade text-3xl font-black text-white tracking-wider">PAUSED</h2>
+        <p class="text-sm text-slate-400">ESC 키를 눌러 이어서 플레이할 수 있습니다.</p>
+        <div class="flex flex-col gap-3">
+          <button id="btn-resume" class="btn-neon py-3 rounded-xl font-bold text-white cursor-pointer">계속하기</button>
+          <button id="btn-open-keyconfig-pause" class="py-3 rounded-xl font-bold bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-400/40 text-cyan-300 transition cursor-pointer">⌨ 키 설정</button>
+          <button id="btn-restart-pause" class="py-3 rounded-xl font-bold bg-slate-800 hover:bg-slate-700 border border-white/10 text-slate-200 transition cursor-pointer">다시 시작</button>
+          <button id="btn-quit-pause" class="py-3 rounded-xl font-bold bg-slate-900/80 hover:bg-red-950/60 border border-red-500/30 text-red-300 transition cursor-pointer">곡 선택으로</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== 3. 결과 화면 ==================== -->
+  <div id="screen-result" class="hidden absolute inset-0 z-30 flex items-center justify-center p-4 overflow-y-auto custom-scroll">
+    <div class="glass-panel rounded-3xl p-6 sm:p-7 w-full max-w-lg space-y-5 my-auto">
+      <div class="flex items-center justify-between border-b border-white/10 pb-4">
+        <div>
+          <div class="flex items-center gap-2 mb-1">
+            <span id="res-status-badge" class="inline-block px-2.5 py-0.5 rounded-full text-xs font-bold bg-cyan-500/20 text-cyan-300 border border-cyan-400/40">STAGE CLEAR</span>
+            <span id="res-new-record" class="hidden px-2 py-0.5 rounded-full text-[11px] font-bold bg-amber-500/25 text-amber-300 border border-amber-400/50 animate-pulse">NEW RECORD!</span>
+          </div>
+          <h2 id="res-song-title" class="text-2xl font-black text-white">Neon Pulse</h2>
+          <p id="res-song-meta" class="text-xs text-slate-400 font-arcade mt-0.5">NORMAL Lv.5 • 112 BPM</p>
+        </div>
+        <div class="text-center">
+          <div class="text-[10px] font-arcade text-slate-400 mb-0.5">RANK</div>
+          <div id="res-rank" class="font-arcade text-5xl sm:text-6xl font-black text-cyan-400 neon-text-cyan leading-none">S+</div>
+        </div>
+      </div>
+
+      <!-- 핵심 스탯 -->
+      <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5 text-center">
+        <div class="bg-slate-900/70 rounded-2xl p-3 border border-white/5">
+          <div class="text-[11px] text-slate-400">최종 점수</div>
+          <div id="res-score" class="font-arcade text-base sm:text-lg font-bold text-white mt-0.5">0</div>
+        </div>
+        <div class="bg-slate-900/70 rounded-2xl p-3 border border-white/5">
+          <div class="text-[11px] text-slate-400">최대 콤보</div>
+          <div id="res-max-combo" class="font-arcade text-base sm:text-lg font-bold text-pink-400 mt-0.5">0</div>
+        </div>
+        <div class="bg-slate-900/70 rounded-2xl p-3 border border-white/5">
+          <div class="text-[11px] text-slate-400">정확도</div>
+          <div id="res-accuracy" class="font-arcade text-base sm:text-lg font-bold text-cyan-300 mt-0.5">100.0%</div>
+        </div>
+        <div class="bg-slate-900/70 rounded-2xl p-3 border border-white/5">
+          <div class="text-[11px] text-slate-400">홀드 완료</div>
+          <div id="res-holds" class="font-arcade text-base sm:text-lg font-bold text-purple-300 mt-0.5">0 / 0</div>
+        </div>
+      </div>
+
+      <!-- 판정 세부 내역 -->
+      <div class="bg-slate-900/60 rounded-2xl p-4 border border-white/5 grid grid-cols-2 gap-x-6 gap-y-2">
+        <div class="flex items-center justify-between text-sm">
+          <span class="font-arcade font-bold text-cyan-300">PERFECT</span>
+          <span id="res-perfect" class="font-arcade font-bold text-white">0</span>
+        </div>
+        <div class="flex items-center justify-between text-sm">
+          <span class="font-arcade font-bold text-emerald-400">GREAT</span>
+          <span id="res-great" class="font-arcade font-bold text-white">0</span>
+        </div>
+        <div class="flex items-center justify-between text-sm">
+          <span class="font-arcade font-bold text-blue-400">GOOD</span>
+          <span id="res-good" class="font-arcade font-bold text-white">0</span>
+        </div>
+        <div class="flex items-center justify-between text-sm">
+          <span class="font-arcade font-bold text-rose-500">MISS</span>
+          <span id="res-miss" class="font-arcade font-bold text-white">0</span>
+        </div>
+      </div>
+
+      <!-- 버튼 -->
+      <div class="grid grid-cols-2 gap-3 pt-1">
+        <button id="btn-retry" class="btn-neon py-3.5 rounded-xl font-bold text-white cursor-pointer">다시 하기</button>
+        <button id="btn-to-menu" class="py-3.5 rounded-xl font-bold bg-slate-800 hover:bg-slate-700 border border-white/10 text-slate-200 transition cursor-pointer">곡 선택으로</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== 4. 키 설정 (Key Config) 모달 ==================== -->
+  <div id="keyconfig-modal" class="hidden fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-md flex items-center justify-center p-4">
+    <div class="glass-panel rounded-3xl p-5 sm:p-6 w-full max-w-md space-y-4 border border-cyan-400/30">
+      <div class="flex items-center justify-between border-b border-white/10 pb-3">
+        <div>
+          <h2 class="font-arcade text-xl font-black text-white tracking-wide">KEY CONFIG</h2>
+          <p class="text-xs text-slate-400 mt-0.5">각 레인을 클릭한 뒤 원하는 키를 누르세요 (ESC 취소)</p>
+        </div>
+        <button id="btn-close-keyconfig-x" type="button" class="p-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 transition cursor-pointer" title="닫기">
+          ✕
+        </button>
+      </div>
+
+      <!-- 4개 레인 키 슬롯 -->
+      <div id="keyconfig-slots" class="grid grid-cols-4 gap-2.5">
+        <!-- JS 동적 렌더링 -->
+      </div>
+
+      <!-- 안내 / 피드백 메시지 -->
+      <div id="keyconfig-feedback" class="min-h-[22px] text-center text-xs font-semibold text-cyan-300">
+        한글 자판 및 CapsLock 상태에서도 정상 인식됩니다.
+      </div>
+
+      <!-- 빠른 프리셋 -->
+      <div class="space-y-2 pt-2 border-t border-white/10">
+        <div class="text-[11px] font-bold text-slate-400">빠른 프리셋</div>
+        <div class="grid grid-cols-2 gap-2">
+          <button type="button" data-preset="dfjk" class="preset-btn py-2 px-3 rounded-xl bg-slate-800/80 hover:bg-slate-700 border border-white/10 text-xs font-bold text-slate-200 transition cursor-pointer">
+            DFJK <span class="text-cyan-400">(기본)</span>
+          </button>
+          <button type="button" data-preset="askl" class="preset-btn py-2 px-3 rounded-xl bg-slate-800/80 hover:bg-slate-700 border border-white/10 text-xs font-bold text-slate-200 transition cursor-pointer">
+            ASKL
+          </button>
+          <button type="button" data-preset="zx" class="preset-btn py-2 px-3 rounded-xl bg-slate-800/80 hover:bg-slate-700 border border-white/10 text-xs font-bold text-slate-200 transition cursor-pointer">
+            ZX./
+          </button>
+          <button type="button" data-preset="arrows" class="preset-btn py-2 px-3 rounded-xl bg-slate-800/80 hover:bg-slate-700 border border-white/10 text-xs font-bold text-slate-200 transition cursor-pointer">
+            방향키 (←↓↑→)
+          </button>
+        </div>
+      </div>
+
+      <!-- 하단 버튼 -->
+      <div class="grid grid-cols-2 gap-2.5 pt-2">
+        <button id="btn-reset-keys" type="button" class="py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 border border-white/15 text-xs sm:text-sm font-bold text-slate-300 transition cursor-pointer">
+          기본값 초기화
+        </button>
+        <button id="btn-close-keyconfig" type="button" class="btn-neon py-2.5 rounded-xl text-xs sm:text-sm font-bold text-white cursor-pointer">
+          완료
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    /**
+     * ============================================================================
+     * NEON BEAT 4K - 6 Tracks / 18 Charts / Hold Notes / Web Audio Synth Engine
+     * ============================================================================
+     */
+
+    // ----------------------------------------------------------------------------
+    // 1. 상수 및 판정 설정
+    // ----------------------------------------------------------------------------
+    const LANE_COUNT = 4;
+    const DEFAULT_KEY_CODES = ['KeyD', 'KeyF', 'KeyJ', 'KeyK'];
+    const KEY_PRESETS = {
+      dfjk: ['KeyD', 'KeyF', 'KeyJ', 'KeyK'],
+      askl: ['KeyA', 'KeyS', 'KeyK', 'KeyL'],
+      zx: ['KeyZ', 'KeyX', 'Period', 'Slash'],
+      arrows: ['ArrowLeft', 'ArrowDown', 'ArrowUp', 'ArrowRight']
+    };
+    const DIFFICULTIES = ['EASY', 'NORMAL', 'HARD'];
+    const STORAGE_KEY = 'neonbeat4k_records_v2';
+    const SETTINGS_STORAGE_KEY = 'neonbeat4k_settings_v1';
+
+    // 난이도별 HUD 배지 스타일
+    const DIFF_STYLES = {
+      EASY: 'bg-emerald-500/20 text-emerald-300 border-emerald-400/40',
+      NORMAL: 'bg-cyan-500/20 text-cyan-300 border-cyan-400/40',
+      HARD: 'bg-pink-500/20 text-pink-300 border-pink-400/40'
+    };
+
+    // 판정 허용 오차 (초 단위)
+    const JUDGE_WINDOWS = {
+      PERFECT: 0.055,
+      GREAT: 0.105,
+      GOOD: 0.155,
+      MISS: 0.21,
+      HOLD_RELEASE_GRACE: 0.14
+    };
+
+    // 판정별 점수, 정확도 가중치, HP 변화 및 이펙트 컬러
+    const JUDGE_CONFIG = {
+      PERFECT: { label: 'PERFECT', score: 300, weight: 1.0, hp: 1.5, color: '#00f0ff', glow: 'rgba(0, 240, 255, 0.85)' },
+      GREAT:   { label: 'GREAT',   score: 200, weight: 0.75, hp: 0.8, color: '#22ff88', glow: 'rgba(34, 255, 136, 0.85)' },
+      GOOD:    { label: 'GOOD',    score: 100, weight: 0.4, hp: -1.0, color: '#38bdf8', glow: 'rgba(56, 189, 248, 0.85)' },
+      MISS:    { label: 'MISS',    score: 0,   weight: 0.0, hp: -8.0, color: '#f43f5e', glow: 'rgba(244, 63, 94, 0.85)' }
+    };
+
+    // MIDI 음정 번호 -> 주파수(Hz) 변환
+    function midiToFreq(midi) {
+      return 440 * Math.pow(2, (midi - 69) / 12);
+    }
+
+    function formatKeyCode(code) {
+// ... existing code ... -->
+    toggleSfx.addEventListener('change', (e) => {
+      settings.sfx = e.target.checked;
+      saveSettings();
+    });
+    toggleNoFail.addEventListener('change', (e) => {
+      settings.noFail = e.target.checked;
+      saveSettings();
+    });
+
+    document.getElementById('btn-preview-current').addEventListener('click', () => {
+// ... existing code ... -->
+        ctx.strokeStyle = pressed ? color : 'rgba(255, 255, 255, 0.12)';
+        ctx.lineWidth = pressed ? 2.5 : 1;
+        ctx.strokeRect(x + 2, judgeY + 4, laneW - 4, keyAreaH - 6);
+
+        const keyLabel = formatKeyCode(settings.keyCodes[i]);
+// ... existing code ... -->

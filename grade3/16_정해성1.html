@@ -1,0 +1,854 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>PIXEL TRAIN DODGE - 레트로 픽셀 기차 피하기</title>
+    <!-- Tailwind CSS CDN -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- 픽셀 폰트: Press Start 2P (영문/숫자) & DungGeunMo (한글) -->
+    <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap" rel="stylesheet">
+    <link href="https://fastly.jsdelivr.net/gh/projectnoonnu/noonfonts_six@1.2/DungGeunMo.css" rel="stylesheet">
+    <!-- MediaPipe Hands & Camera Utils CDN -->
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils/camera_utils.js" crossorigin="anonymous"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands/hands.js" crossorigin="anonymous"></script>
+
+    <style>
+        /* 전체 레트로 픽셀 아트 & 검정/차콜 테마 */
+        * {
+            border-radius: 0px !important; /* 모든 UI 완전 직각 강제 */
+            box-sizing: border-box;
+        }
+        body {
+            font-family: 'Press Start 2P', 'DungGeunMo', monospace;
+            background-color: #000000;
+            color: #ffffff;
+            margin: 0;
+            padding: 0;
+            overflow: hidden;
+            touch-action: none;
+            user-select: none;
+        }
+        #game-container {
+            position: relative;
+            width: 100vw;
+            height: 100vh;
+            background-color: #000000;
+        }
+        canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+            image-rendering: pixelated; /* 도트 선명도 유지 */
+        }
+        #input_video {
+            display: none;
+        }
+        /* 레트로 아케이드 박스 패널 (하드 섀도우) */
+        .pixel-panel {
+            background-color: #111111;
+            border: 4px solid #ffffff;
+            box-shadow: 6px 6px 0px #333333;
+        }
+        /* 레트로 직각 버튼 */
+        .pixel-btn {
+            background-color: #facc15; /* 고대비 옐로우 */
+            color: #000000;
+            border: 4px solid #ffffff;
+            box-shadow: 4px 4px 0px #71717a;
+            transition: transform 0.08s, box-shadow 0.08s;
+            cursor: pointer;
+        }
+        .pixel-btn:hover {
+            background-color: #ffffff;
+            color: #000000;
+        }
+        .pixel-btn:active {
+            transform: translate(4px, 4px);
+            box-shadow: 0px 0px 0px #71717a;
+        }
+        /* 네모난 픽셀 로딩 바 애니메이션 */
+        .pixel-loader {
+            display: inline-block;
+            width: 16px;
+            height: 16px;
+            background-color: #facc15;
+            animation: blink 0.6s steps(2, start) infinite;
+        }
+        @keyframes blink {
+            to { visibility: hidden; }
+        }
+        .pixel-text-kr {
+            font-family: 'DungGeunMo', 'Press Start 2P', monospace;
+        }
+    </style>
+</head>
+<body>
+    <div id="game-container">
+        <!-- 웹캠 입력 비디오 (숨김 처리) -->
+        <video id="input_video" playsinline></video>
+
+        <!-- 메인 게임 캔버스 -->
+        <canvas id="gameCanvas"></canvas>
+
+        <!-- 상단 HUD (직각 점수판 & 검지손가락 감지 상태) -->
+        <div id="hud" class="hidden absolute top-4 left-4 right-4 flex justify-between items-start pointer-events-none z-10 gap-2">
+            <div class="pixel-panel px-4 py-3 flex items-center gap-5">
+                <div>
+                    <p class="text-[10px] text-yellow-400 tracking-wider">SCORE</p>
+                    <p id="scoreDisplay" class="text-xl sm:text-2xl text-white mt-1">0</p>
+                </div>
+                <div class="h-8 w-1 bg-white"></div>
+                <div>
+                    <p class="text-[10px] text-red-500 tracking-wider">BEST</p>
+                    <p id="highScoreDisplay" class="text-xl sm:text-2xl text-yellow-300 mt-1">0</p>
+                </div>
+            </div>
+
+            <!-- 검지손가락 끝 감지 상태 표시기 -->
+            <div id="handStatus" class="pixel-panel px-3 py-2 flex items-center gap-2">
+                <span id="handDot" class="inline-block w-3 h-3 bg-red-500"></span>
+                <span id="handStatusText" class="pixel-text-kr text-xs sm:text-sm text-white">검지 미감지</span>
+            </div>
+        </div>
+
+        <!-- 시작 화면 오버레이 -->
+        <div id="startScreen" class="absolute inset-0 flex items-center justify-center p-4 z-20 bg-black/85">
+            <div class="pixel-panel max-w-md w-full p-6 sm:p-8 text-center">
+                <!-- 타이틀 -->
+                <div class="inline-block bg-red-600 border-2 border-white px-3 py-1 text-[10px] mb-4 tracking-widest">
+                    ARCADE EDITION
+                </div>
+                <h1 class="text-2xl sm:text-3xl text-yellow-400 leading-snug mb-3">
+                    TRAIN<br>DODGE
+                </h1>
+                <p class="pixel-text-kr text-sm text-neutral-300 leading-relaxed mb-6">
+                    웹캠으로 <span class="text-yellow-400">검지손가락 끝</span> 위치를 인식해<br>
+                    3개 선로로 달려오는 기차를 피하세요!
+                </p>
+
+                <!-- 3분할 선로 매핑 안내 -->
+                <div class="grid grid-cols-3 gap-2 mb-6 text-xs">
+                    <div class="bg-black border-2 border-white py-3 px-1">
+                        <div class="text-yellow-400 mb-1">TRK 1</div>
+                        <div class="pixel-text-kr text-neutral-300">왼쪽</div>
+                    </div>
+                    <div class="bg-black border-2 border-white py-3 px-1">
+                        <div class="text-yellow-400 mb-1">TRK 2</div>
+                        <div class="pixel-text-kr text-neutral-300">중앙</div>
+                    </div>
+                    <div class="bg-black border-2 border-white py-3 px-1">
+                        <div class="text-yellow-400 mb-1">TRK 3</div>
+                        <div class="pixel-text-kr text-neutral-300">오른쪽</div>
+                    </div>
+                </div>
+
+                <!-- 에러 메시지 박스 -->
+                <div id="errorBox" class="hidden mb-4 p-3 bg-red-900/60 border-2 border-red-500 pixel-text-kr text-xs text-white text-left leading-relaxed"></div>
+
+                <!-- 시작 버튼 -->
+                <button id="startBtn" class="pixel-btn w-full py-4 text-base sm:text-lg tracking-wider">
+                    GAME START
+                </button>
+
+                <!-- 로딩 상태 -->
+                <div id="loadingState" class="hidden items-center justify-center gap-3 py-3 border-2 border-yellow-400 bg-black">
+                    <span class="pixel-loader"></span>
+                    <p class="pixel-text-kr text-yellow-400 text-sm">카메라 & AI 로딩중...</p>
+                </div>
+
+                <p class="pixel-text-kr text-[11px] text-neutral-400 mt-5 leading-relaxed">
+                    * 카메라 권한이 필요하며 영상은 브라우저에서만 처리됩니다.<br>
+                    * 키보드 방향키(←/→) 또는 화면 탭으로도 플레이 가능
+                </p>
+            </div>
+        </div>
+
+        <!-- 게임 오버 화면 오버레이 -->
+        <div id="gameOverScreen" class="hidden absolute inset-0 flex items-center justify-center p-4 z-20 bg-black/85">
+            <div class="pixel-panel max-w-sm w-full p-6 sm:p-8 text-center border-red-500">
+                <h2 class="text-3xl text-red-500 mb-2">GAME OVER</h2>
+                <p class="pixel-text-kr text-sm text-neutral-300 mb-6">기차와 충돌했습니다!</p>
+
+                <div class="grid grid-cols-2 gap-3 mb-6">
+                    <div class="bg-black border-2 border-white p-3">
+                        <p class="text-[10px] text-neutral-400">SCORE</p>
+                        <p id="finalScore" class="text-2xl text-white mt-2">0</p>
+                    </div>
+                    <div class="bg-black border-2 border-yellow-400 p-3">
+                        <p class="text-[10px] text-yellow-400">BEST</p>
+                        <p id="finalHighScore" class="text-2xl text-yellow-300 mt-2">0</p>
+                    </div>
+                </div>
+
+                <button id="restartBtn" class="pixel-btn w-full py-4 text-base tracking-wider mb-4">
+                    RETRY
+                </button>
+                <p class="pixel-text-kr text-xs text-yellow-300">
+                    TIP: 검지손가락을 화면 맨 위로 들거나<br>SPACE 키를 눌러도 재시작!
+                </p>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        /**
+         * ==========================================
+         * 1. 전역 변수 및 설정
+         * ==========================================
+         */
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        const videoElement = document.getElementById('input_video');
+
+        // UI 요소 참조
+        const startScreen = document.getElementById('startScreen');
+        const gameOverScreen = document.getElementById('gameOverScreen');
+        const hud = document.getElementById('hud');
+        const startBtn = document.getElementById('startBtn');
+        const restartBtn = document.getElementById('restartBtn');
+        const loadingState = document.getElementById('loadingState');
+        const errorBox = document.getElementById('errorBox');
+        const scoreDisplay = document.getElementById('scoreDisplay');
+        const highScoreDisplay = document.getElementById('highScoreDisplay');
+        const finalScore = document.getElementById('finalScore');
+        const finalHighScore = document.getElementById('finalHighScore');
+        const handDot = document.getElementById('handDot');
+        const handStatusText = document.getElementById('handStatusText');
+
+        // 게임 상태
+        let gameState = 'START'; // 'START' | 'PLAYING' | 'GAMEOVER'
+        let score = 0;
+        let highScore = Number(localStorage.getItem('pixelTrainDodgeBest')) || 0;
+        let animationFrameId = null;
+        let lastTime = 0;
+        let animTime = 0;   // 캐릭터 달리기 및 연기 애니메이션 타이머
+        let railOffset = 0; // 선로 침목 스크롤 오프셋
+
+        // 손 인식 상태 (검지손가락 끝 Landmark 8번 기준)
+        let isHandDetected = false;
+        let indexX = 0.5; // 거울 모드 적용된 정규화 X 좌표 (0.0 ~ 1.0)
+        let indexY = 0.5; // 정규화 Y 좌표 (0.0 ~ 1.0)
+        let currentLane = 1; // 0: 왼쪽, 1: 중앙, 2: 오른쪽
+        let cameraInstance = null;
+        let handsInstance = null;
+
+        // 플레이어 상태
+        const player = {
+            lane: 1,
+            x: 0,
+            y: 0,
+            width: 36,
+            height: 48
+        };
+
+        // 기차 장애물 및 픽셀 파티클 배열
+        let trains = [];
+        let particles = [];
+        let spawnTimer = 0;
+        let spawnInterval = 1.6;
+        let baseSpeed = 380;
+
+        /**
+         * ==========================================
+         * 2. 캔버스 리사이즈 및 레인 계산
+         * ==========================================
+         */
+        function resizeCanvas() {
+            canvas.width = window.innerWidth;
+            canvas.height = window.innerHeight;
+            player.y = canvas.height * 0.82;
+            player.x = getLaneCenterX(player.lane);
+        }
+
+        window.addEventListener('resize', resizeCanvas);
+        resizeCanvas();
+        highScoreDisplay.textContent = highScore;
+
+        function getLaneCenterX(laneIndex) {
+            const laneWidth = canvas.width / 3;
+            return laneWidth * laneIndex + laneWidth / 2;
+        }
+
+        /**
+         * ==========================================
+         * 3. MediaPipe Hands 설정 (검지손가락 끝 감지)
+         * ==========================================
+         */
+        function onHandResults(results) {
+            if (results.multiHandLandmarks && results.multiHandLandmarks.length > 0) {
+                isHandDetected = true;
+                const landmarks = results.multiHandLandmarks[0];
+
+                // 검지손가락 끝(Index Finger Tip, Landmark 8번) 좌표 추출
+                const indexTip = landmarks[8];
+
+                // 거울 모드(좌우 반전): 사용자가 화면을 볼 때 직관적으로 좌우가 맞도록 X 반전
+                indexX = 1.0 - indexTip.x;
+                indexY = indexTip.y;
+
+                // UI 상태 업데이트
+                handDot.className = 'inline-block w-3 h-3 bg-yellow-400';
+                handStatusText.textContent = '검지 인식됨';
+
+                // 3분할 X 좌표 매핑 (0.00~0.33: 1번, 0.33~0.66: 2번, 0.66~1.00: 3번)
+                if (indexX < 0.333) {
+                    currentLane = 0;
+                } else if (indexX < 0.666) {
+                    currentLane = 1;
+                } else {
+                    currentLane = 2;
+                }
+
+                if (gameState === 'PLAYING') {
+                    player.lane = currentLane;
+                } else if (gameState === 'GAMEOVER') {
+                    // 게임 오버 상태에서 검지손가락 끝을 화면 맨 위쪽(Y < 0.18)으로 들면 재시작
+                    if (indexY < 0.18) {
+                        startGame();
+                    }
+                }
+            } else {
+                isHandDetected = false;
+                handDot.className = 'inline-block w-3 h-3 bg-red-500';
+                handStatusText.textContent = '검지 미감지';
+                // 손이 감지되지 않을 때는 마지막 위치 유지
+            }
+        }
+
+        async function initMediaPipe() {
+            try {
+                startBtn.classList.add('hidden');
+                errorBox.classList.add('hidden');
+                loadingState.classList.remove('hidden');
+                loadingState.classList.add('flex');
+
+                handsInstance = new Hands({
+                    locateFile: (file) => `https://cdn.jsdelivr.net/npm/@mediapipe/hands/${file}`
+                });
+
+                handsInstance.setOptions({
+                    maxNumHands: 1,
+                    modelComplexity: 1,
+                    minDetectionConfidence: 0.6,
+                    minTrackingConfidence: 0.6
+                });
+
+                handsInstance.onResults(onHandResults);
+
+                cameraInstance = new Camera(videoElement, {
+                    onFrame: async () => {
+                        await handsInstance.send({ image: videoElement });
+                    },
+                    width: 640,
+                    height: 480
+                });
+
+                await cameraInstance.start();
+
+                loadingState.classList.add('hidden');
+                loadingState.classList.remove('flex');
+                startGame();
+            } catch (err) {
+                console.error('카메라 초기화 오류:', err);
+                loadingState.classList.add('hidden');
+                loadingState.classList.remove('flex');
+                startBtn.classList.remove('hidden');
+                errorBox.classList.remove('hidden');
+                errorBox.textContent = '카메라에 접근할 수 없습니다. 권한을 허용하거나 HTTPS/localhost에서 실행하세요. (방향키 ←/→ 로도 플레이 가능)';
+                startBtn.textContent = 'PLAY WITH KEYBOARD';
+                startBtn.onclick = () => startGame();
+            }
+        }
+
+        /**
+         * ==========================================
+         * 4. 게임 진행 및 기차 생성 로직
+         * ==========================================
+         */
+        function startGame() {
+            gameState = 'PLAYING';
+            score = 0;
+            trains = [];
+            particles = [];
+            spawnTimer = 0;
+            spawnInterval = 1.6;
+            baseSpeed = Math.max(360, canvas.height * 0.44);
+            player.lane = currentLane;
+            player.x = getLaneCenterX(player.lane);
+
+            scoreDisplay.textContent = '0';
+            startScreen.classList.add('hidden');
+            gameOverScreen.classList.add('hidden');
+            hud.classList.remove('hidden');
+
+            lastTime = performance.now();
+            if (!animationFrameId) {
+                animationFrameId = requestAnimationFrame(gameLoop);
+            }
+        }
+
+        function triggerGameOver() {
+            gameState = 'GAMEOVER';
+
+            if (score > highScore) {
+                highScore = score;
+                localStorage.setItem('pixelTrainDodgeBest', highScore);
+            }
+
+            finalScore.textContent = score;
+            finalHighScore.textContent = highScore;
+            highScoreDisplay.textContent = highScore;
+
+            // 네모난 픽셀 폭발 파티클 생성
+            const colors = ['#ef4444', '#facc15', '#ffffff', '#f97316'];
+            for (let i = 0; i < 40; i++) {
+                const angle = Math.random() * Math.PI * 2;
+                const speed = 90 + Math.random() * 340;
+                particles.push({
+                    x: player.x,
+                    y: player.y,
+                    vx: Math.cos(angle) * speed,
+                    vy: Math.sin(angle) * speed,
+                    size: Math.random() < 0.5 ? 8 : 12,
+                    life: 1.0,
+                    color: colors[i % colors.length]
+                });
+            }
+
+            gameOverScreen.classList.remove('hidden');
+        }
+
+        // 기차 생성 (최소 1개의 빈 선로 반드시 보장)
+        function spawnTrains() {
+            const doubleChance = Math.min(0.65, 0.25 + score * 0.015);
+            const count = Math.random() < doubleChance ? 2 : 1;
+
+            const availableLanes = [0, 1, 2];
+            // 기차처럼 보이도록 세로로 긴 길이 (객차 + 기관차)
+            const trainHeight = Math.max(240, canvas.height * 0.36);
+            const trainPalettes = [
+                { body: '#dc2626', stripe: '#facc15', roof: '#404040' }, // 레드 클래식 열차
+                { body: '#525252', stripe: '#f97316', roof: '#262626' }, // 차콜/오렌지 화물열차
+                { body: '#16a34a', stripe: '#fef08a', roof: '#27272a' }, // 그린 익스프레스
+                { body: '#ca8a04', stripe: '#000000', roof: '#3f3f46' }  // 옐로우 지하철
+            ];
+
+            for (let i = 0; i < count; i++) {
+                const idx = Math.floor(Math.random() * availableLanes.length);
+                const selectedLane = availableLanes.splice(idx, 1)[0];
+                const palette = trainPalettes[Math.floor(Math.random() * trainPalettes.length)];
+
+                trains.push({
+                    lane: selectedLane,
+                    y: -trainHeight - Math.random() * 60,
+                    height: trainHeight,
+                    speed: baseSpeed * (0.95 + Math.random() * 0.12),
+                    palette: palette,
+                    passed: false
+                });
+            }
+        }
+
+        /**
+         * ==========================================
+         * 5. 직접 그리는 픽셀 아트 렌더링 함수들
+         * ==========================================
+         */
+
+        // 픽셀 아트 기차 그리기 (객차 + 연결부 + 기관차 + 팬터그래프 + 창문 + 헤드라이트)
+        function drawPixelTrain(t, laneW) {
+            const centerX = getLaneCenterX(t.lane);
+            const trainW = Math.min(laneW * 0.54, 110);
+            const tx = Math.floor(centerX - trainW / 2);
+            const ty = Math.floor(t.y);
+            const th = Math.floor(t.height);
+
+            // 객차와 기관차 길이 분할 (상단: 객차, 하단: 기관차)
+            const gap = 10; // 연결부 간격
+            const carH = Math.floor((th - gap) * 0.48);
+            const locoY = ty + carH + gap;
+            const locoH = th - carH - gap;
+
+            // --- 그림자 ---
+            ctx.fillStyle = 'rgba(0, 0, 0, 0.7)';
+            ctx.fillRect(tx + 8, ty + 8, trainW, carH);
+            ctx.fillRect(tx + 8, locoY + 8, trainW, locoH);
+
+            // --- 1. 상단 객차 (Rear Car) ---
+            ctx.fillStyle = t.palette.body;
+            ctx.fillRect(tx, ty, trainW, carH);
+            ctx.strokeStyle = '#000000';
+            ctx.lineWidth = 4;
+            ctx.strokeRect(tx, ty, trainW, carH);
+
+            // 객차 지붕
+            ctx.fillStyle = t.palette.roof;
+            ctx.fillRect(tx + 8, ty + 6, trainW - 16, carH - 12);
+
+            // 객차 양옆 창문 열 (도트 사각형)
+            ctx.fillStyle = '#fef08a';
+            const winRows = Math.max(2, Math.floor((carH - 20) / 28));
+            for (let r = 0; r < winRows; r++) {
+                const wy = ty + 14 + r * 26;
+                ctx.fillRect(tx + 2, wy, 6, 14);
+                ctx.fillRect(tx + trainW - 8, wy, 6, 14);
+            }
+
+            // 객차 지붕 환기구 박스
+            ctx.fillStyle = '#171717';
+            ctx.fillRect(tx + trainW / 2 - 14, ty + 18, 28, 18);
+            ctx.strokeStyle = '#737373';
+            ctx.lineWidth = 2;
+            ctx.strokeRect(tx + trainW / 2 - 14, ty + 18, 28, 18);
+
+            // --- 2. 연결부 (Coupler) ---
+            ctx.fillStyle = '#737373';
+            ctx.fillRect(tx + trainW / 2 - 12, ty + carH - 2, 24, gap + 4);
+            ctx.fillStyle = '#000000';
+            ctx.fillRect(tx + trainW / 2 - 6, ty + carH + 2, 12, gap - 4);
+
+            // --- 3. 하단 기관차 (Locomotive) ---
+            ctx.fillStyle = t.palette.body;
+            ctx.fillRect(tx, locoY, trainW, locoH);
+            ctx.strokeStyle = '#000000';
+            ctx.lineWidth = 4;
+            ctx.strokeRect(tx, locoY, trainW, locoH);
+
+            // 포인트 스트라이프
+            ctx.fillStyle = t.palette.stripe;
+            ctx.fillRect(tx + 2, locoY + locoH - 42, trainW - 4, 8);
+
+            // 기관차 지붕 & 팬터그래프(전선 연결 장치)
+            ctx.fillStyle = t.palette.roof;
+            ctx.fillRect(tx + 8, locoY + 6, trainW - 16, locoH - 48);
+
+            // 팬터그래프 (X자/다이아몬드형 픽셀 라인)
+            const pX = tx + trainW / 2;
+            const pY = locoY + 26;
+            ctx.strokeStyle = '#d4d4d8';
+            ctx.lineWidth = 3;
+            ctx.beginPath();
+            ctx.moveTo(pX - 18, pY);
+            ctx.lineTo(pX + 18, pY);
+            ctx.moveTo(pX - 12, pY - 12);
+            ctx.lineTo(pX + 12, pY + 12);
+            ctx.moveTo(pX + 12, pY - 12);
+            ctx.lineTo(pX - 12, pY + 12);
+            ctx.stroke();
+
+            // 기관차 전면 유리창 (2분할 도트 스타일)
+            ctx.fillStyle = '#000000';
+            const glassY = locoY + locoH - 30;
+            const glassW = Math.floor((trainW - 22) / 2);
+            ctx.fillRect(tx + 8, glassY, glassW, 14);
+            ctx.fillRect(tx + 14 + glassW, glassY, glassW, 14);
+
+            // 유리 반사 하이라이트
+            ctx.fillStyle = '#737373';
+            ctx.fillRect(tx + 10, glassY + 2, 6, 4);
+            ctx.fillRect(tx + 16 + glassW, glassY + 2, 6, 4);
+
+            // 전면 헤드라이트 & 하단 빛 번짐
+            ctx.fillStyle = '#fef08a';
+            ctx.fillRect(tx + 10, locoY + locoH - 12, 12, 8);
+            ctx.fillRect(tx + trainW - 22, locoY + locoH - 12, 12, 8);
+
+            // 헤드라이트 빔 (삼각형 사다리꼴)
+            ctx.fillStyle = 'rgba(254, 240, 138, 0.16)';
+            ctx.beginPath();
+            ctx.moveTo(tx + 10, locoY + locoH);
+            ctx.lineTo(tx - 16, locoY + locoH + 55);
+            ctx.lineTo(tx + trainW + 16, locoY + locoH + 55);
+            ctx.lineTo(tx + trainW - 10, locoY + locoH);
+            ctx.closePath();
+            ctx.fill();
+        }
+
+        // 픽셀 아트 플레이어 캐릭터 그리기 (달리기 애니메이션)
+        function drawPixelPlayer(px, py) {
+            const x = Math.floor(px);
+            const y = Math.floor(py);
+            const frame = Math.floor(animTime * 10) % 2; // 2프레임 달리기 교차
+
+            // 바닥 그림자
+            ctx.fillStyle = 'rgba(255, 255, 255, 0.25)';
+            ctx.fillRect(x - 18, y + 18, 36, 8);
+
+            // 다리 (달리기 애니메이션)
+            ctx.fillStyle = '#e5e5e5';
+            if (frame === 0) {
+                ctx.fillRect(x - 12, y + 8, 8, 14); // 왼발 내딛기
+                ctx.fillRect(x + 4, y + 4, 8, 12);  // 오른발 들기
+            } else {
+                ctx.fillRect(x - 12, y + 4, 8, 12); // 왼발 들기
+                ctx.fillRect(x + 4, y + 8, 8, 14);  // 오른발 내딛기
+            }
+
+            // 몸통 (재킷)
+            ctx.fillStyle = '#facc15';
+            ctx.fillRect(x - 14, y - 10, 28, 20);
+            ctx.strokeStyle = '#000000';
+            ctx.lineWidth = 3;
+            ctx.strokeRect(x - 14, y - 10, 28, 20);
+
+            // 팔 (교차 흔들기)
+            ctx.fillStyle = '#ffffff';
+            if (frame === 0) {
+                ctx.fillRect(x - 20, y - 12, 6, 14);
+                ctx.fillRect(x + 14, y - 4, 6, 14);
+            } else {
+                ctx.fillRect(x - 20, y - 4, 6, 14);
+                ctx.fillRect(x + 14, y - 12, 6, 14);
+            }
+
+            // 머리 (모자 + 얼굴 뒷모습/윗모습)
+            ctx.fillStyle = '#ffffff';
+            ctx.fillRect(x - 12, y - 28, 24, 18);
+            ctx.strokeStyle = '#000000';
+            ctx.lineWidth = 3;
+            ctx.strokeRect(x - 12, y - 28, 24, 18);
+
+            // 모자 (빨간색 캡)
+            ctx.fillStyle = '#dc2626';
+            ctx.fillRect(x - 12, y - 32, 24, 10);
+            ctx.fillRect(x - 6, y - 36, 12, 4);
+        }
+
+        // 검지손가락 끝 네모난 픽셀 조준점(포인터) 그리기
+        function drawIndexPointer(px, py) {
+            const x = Math.floor(px);
+            const y = Math.floor(py);
+
+            ctx.save();
+            ctx.strokeStyle = '#facc15';
+            ctx.lineWidth = 3;
+            // 바깥쪽 직각 사각형 프레임
+            ctx.strokeRect(x - 18, y - 18, 36, 36);
+
+            // 십자선
+            ctx.beginPath();
+            ctx.moveTo(x - 26, y);
+            ctx.lineTo(x - 10, y);
+            ctx.moveTo(x + 10, y);
+            ctx.lineTo(x + 26, y);
+            ctx.moveTo(x, y - 26);
+            ctx.lineTo(x, y - 10);
+            ctx.moveTo(x, y + 10);
+            ctx.lineTo(x, y + 26);
+            ctx.stroke();
+
+            // 중앙 픽셀 점
+            ctx.fillStyle = '#ef4444';
+            ctx.fillRect(x - 4, y - 4, 8, 8);
+            ctx.restore();
+        }
+
+        /**
+         * ==========================================
+         * 6. 업데이트 및 메인 렌더링 루프
+         * ==========================================
+         */
+        function update(dt) {
+            animTime += dt;
+            const difficultyMultiplier = 1 + score * 0.025;
+            const currentScrollSpeed = baseSpeed * difficultyMultiplier;
+
+            if (gameState === 'PLAYING') {
+                railOffset = (railOffset + currentScrollSpeed * dt) % 48;
+            }
+
+            // 플레이어 X 좌표 부드러운 보간
+            const targetX = getLaneCenterX(player.lane);
+            player.x += (targetX - player.x) * Math.min(1, dt * 18);
+
+            if (gameState === 'PLAYING') {
+                spawnTimer += dt;
+                const currentInterval = Math.max(0.65, spawnInterval / (1 + score * 0.02));
+                if (spawnTimer >= currentInterval) {
+                    spawnTimer = 0;
+                    spawnTrains();
+                }
+
+                for (let i = trains.length - 1; i >= 0; i--) {
+                    const t = trains[i];
+                    t.y += t.speed * difficultyMultiplier * dt;
+
+                    // 충돌 판정
+                    const trainTop = t.y;
+                    const trainBottom = t.y + t.height;
+                    const playerTop = player.y - 20;
+                    const playerBottom = player.y + 18;
+
+                    if (t.lane === player.lane && trainBottom > playerTop && trainTop < playerBottom) {
+                        triggerGameOver();
+                        return;
+                    }
+
+                    // 회피 시 점수 증가
+                    if (!t.passed && trainTop > playerBottom) {
+                        t.passed = true;
+                        score += 1;
+                        scoreDisplay.textContent = score;
+                    }
+
+                    if (t.y > canvas.height + 80) {
+                        trains.splice(i, 1);
+                    }
+                }
+            }
+
+            // 네모난 픽셀 파티클 업데이트
+            for (let i = particles.length - 1; i >= 0; i--) {
+                const p = particles[i];
+                p.x += p.vx * dt;
+                p.y += p.vy * dt;
+                p.life -= dt * 1.6;
+                if (p.life <= 0) particles.splice(i, 1);
+            }
+        }
+
+        function draw() {
+            const w = canvas.width;
+            const h = canvas.height;
+            const laneW = w / 3;
+
+            // 1. 완전한 검정색 배경
+            ctx.fillStyle = '#000000';
+            ctx.fillRect(0, 0, w, h);
+
+            // 2. 거울 모드 웹캠 영상 (어둡고 반투명하게 배경 표시)
+            if (videoElement.readyState >= 2) {
+                ctx.save();
+                ctx.translate(w, 0);
+                ctx.scale(-1, 1);
+                ctx.globalAlpha = 0.28;
+
+                const videoAspect = videoElement.videoWidth / videoElement.videoHeight;
+                const canvasAspect = w / h;
+                let drawW, drawH, offsetX, offsetY;
+                if (canvasAspect > videoAspect) {
+                    drawW = w;
+                    drawH = w / videoAspect;
+                    offsetX = 0;
+                    offsetY = (h - drawH) / 2;
+                } else {
+                    drawH = h;
+                    drawW = h * videoAspect;
+                    offsetX = (w - drawW) / 2;
+                    offsetY = 0;
+                }
+                ctx.drawImage(videoElement, offsetX, offsetY, drawW, drawH);
+                ctx.restore();
+            }
+
+            // 3. 3분할 구역 하이라이트 및 선로 그리기
+            for (let i = 0; i < 3; i++) {
+                const x = i * laneW;
+
+                // 현재 검지손가락 끝이 위치한 구역 강조
+                if (i === currentLane && (isHandDetected || gameState === 'PLAYING')) {
+                    ctx.fillStyle = 'rgba(250, 204, 21, 0.10)';
+                    ctx.fillRect(x, 0, laneW, h);
+                }
+
+                const centerX = x + laneW / 2;
+                const railGap = Math.min(laneW * 0.44, 100);
+
+                // 선로 침목 (각진 직사각형)
+                ctx.fillStyle = '#262626';
+                for (let y = railOffset - 48; y < h; y += 48) {
+                    ctx.fillRect(centerX - railGap / 2 - 14, y, railGap + 28, 10);
+                }
+
+                // 좌우 쇠 레일
+                ctx.fillStyle = '#737373';
+                ctx.fillRect(centerX - railGap / 2, 0, 8, h);
+                ctx.fillRect(centerX + railGap / 2 - 8, 0, 8, h);
+            }
+
+            // 4. 3분할 점선 경계선
+            ctx.save();
+            ctx.strokeStyle = 'rgba(255, 255, 255, 0.35)';
+            ctx.lineWidth = 3;
+            ctx.setLineDash([12, 12]);
+            ctx.beginPath();
+            ctx.moveTo(laneW, 0);
+            ctx.lineTo(laneW, h);
+            ctx.moveTo(laneW * 2, 0);
+            ctx.lineTo(laneW * 2, h);
+            ctx.stroke();
+            ctx.restore();
+
+            // 5. 직접 그린 픽셀 아트 기차 렌더링
+            for (const t of trains) {
+                drawPixelTrain(t, laneW);
+            }
+
+            // 6. 직접 그린 픽셀 아트 플레이어 렌더링
+            if (gameState !== 'GAMEOVER') {
+                drawPixelPlayer(player.x, player.y);
+            }
+
+            // 7. 검지손가락 끝 네모난 조준점 표시
+            if (isHandDetected) {
+                drawIndexPointer(indexX * w, indexY * h);
+            }
+
+            // 8. 네모난 픽셀 폭발 파티클 렌더링
+            for (const p of particles) {
+                ctx.save();
+                ctx.globalAlpha = Math.max(0, p.life);
+                ctx.fillStyle = p.color;
+                ctx.fillRect(Math.floor(p.x - p.size / 2), Math.floor(p.y - p.size / 2), p.size, p.size);
+                ctx.restore();
+            }
+        }
+
+        function gameLoop(timestamp) {
+            const dt = Math.min(0.05, (timestamp - lastTime) / 1000);
+            lastTime = timestamp;
+
+            update(dt);
+            draw();
+
+            animationFrameId = requestAnimationFrame(gameLoop);
+        }
+
+        /**
+         * ==========================================
+         * 7. 이벤트 리스너 (버튼, 키보드, 터치)
+         * ==========================================
+         */
+        startBtn.addEventListener('click', initMediaPipe);
+        restartBtn.addEventListener('click', startGame);
+
+        window.addEventListener('keydown', (e) => {
+            if (gameState !== 'PLAYING') {
+                if (e.code === 'Space' && gameState === 'GAMEOVER') startGame();
+                return;
+            }
+            if (e.key === 'ArrowLeft' && player.lane > 0) {
+                player.lane--;
+                currentLane = player.lane;
+            } else if (e.key === 'ArrowRight' && player.lane < 2) {
+                player.lane++;
+                currentLane = player.lane;
+            }
+        });
+
+        canvas.addEventListener('pointerdown', (e) => {
+            if (gameState !== 'PLAYING') return;
+            const clickX = e.clientX / canvas.width;
+            if (clickX < 0.333) currentLane = 0;
+            else if (clickX < 0.666) currentLane = 1;
+            else currentLane = 2;
+            player.lane = currentLane;
+        });
+
+        window.onload = function () {
+            draw();
+        };
+    </script>
+</body>
+</html>

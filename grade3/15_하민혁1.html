@@ -1,0 +1,834 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>주기율표 마스터 - 게임으로 외우는 원소</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Tone.js for sound effects -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/tone/14.8.49/Tone.js"></script>
+    <!-- Google Fonts: Noto Sans KR & JetBrains Mono -->
+    <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@600;800&family=Noto+Sans+KR:wght@400;500;700;900&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Noto Sans KR', sans-serif;
+            background-color: #0f172a;
+            color: #f8fafc;
+            overflow-x: hidden;
+        }
+        .font-mono-num {
+            font-family: 'JetBrains Mono', monospace;
+        }
+        /* Custom Animations */
+        @keyframes popIn {
+            0% { transform: scale(0.9); opacity: 0; }
+            100% { transform: scale(1); opacity: 1; }
+        }
+        @keyframes shake {
+            0%, 100% { transform: translateX(0); }
+            20%, 60% { transform: translateX(-8px); }
+            40%, 80% { transform: translateX(8px); }
+        }
+        @keyframes floatUp {
+            0% { transform: translateY(0); opacity: 1; }
+            100% { transform: translateY(-40px); opacity: 0; }
+        }
+        .animate-pop {
+            animation: popIn 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275) forwards;
+        }
+        .animate-shake {
+            animation: shake 0.4s ease-in-out;
+        }
+        .floating-score {
+            position: fixed;
+            pointer-events: none;
+            font-weight: 900;
+            font-size: 1.5rem;
+            z-index: 50;
+            animation: floatUp 0.8s ease-out forwards;
+        }
+        /* Glassmorphism */
+        .glass {
+            background: rgba(30, 41, 59, 0.7);
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+        }
+        /* Periodic Table Grid (18 columns) */
+        .pt-grid {
+            display: grid;
+            grid-template-columns: repeat(18, minmax(46px, 1fr));
+            gap: 4px;
+        }
+        /* Element Category Colors */
+        .cat-nonmetal { background: linear-gradient(135deg, #3b82f6, #1d4ed8); border-color: #60a5fa; }
+        .cat-noble { background: linear-gradient(135deg, #8b5cf6, #6d28d9); border-color: #a78bfa; }
+        .cat-alkali { background: linear-gradient(135deg, #ef4444, #b91c1c); border-color: #f87171; }
+        .cat-alkaline { background: linear-gradient(135deg, #f97316, #c2410c); border-color: #fb923c; }
+        .cat-metalloid { background: linear-gradient(135deg, #10b981, #047857); border-color: #34d399; }
+        .cat-halogen { background: linear-gradient(135deg, #06b6d4, #0e7490); border-color: #22d3ee; }
+        .cat-post { background: linear-gradient(135deg, #64748b, #334155); border-color: #94a3b8; }
+        .cat-transition { background: linear-gradient(135deg, #eab308, #a16207); border-color: #facc15; }
+        .cat-lanthanide { background: linear-gradient(135deg, #ec4899, #be185d); border-color: #f472b6; }
+        .cat-actinide { background: linear-gradient(135deg, #14b8a6, #0f766e); border-color: #2dd4bf; }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col items-center justify-between selection:bg-indigo-500 selection:text-white">
+
+    <!-- Top Navigation Bar -->
+    <header class="w-full max-w-5xl px-4 py-4 flex flex-wrap items-center justify-between gap-3">
+        <div class="flex items-center gap-3 cursor-pointer" onclick="showScreen('home')">
+            <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-indigo-500 to-purple-600 flex items-center justify-center shadow-lg shadow-indigo-500/30 font-mono-num font-extrabold text-xl">
+                H
+            </div>
+            <div>
+                <h1 class="text-xl font-black tracking-tight bg-clip-text text-transparent bg-gradient-to-r from-white to-slate-400">주기율표 마스터</h1>
+                <p class="text-xs text-slate-400">1번~118번 전체 원소 완전 정복</p>
+            </div>
+        </div>
+
+        <div class="flex items-center gap-2">
+            <button id="soundToggle" onclick="toggleSound()" class="p-2.5 rounded-xl glass hover:bg-slate-700/80 transition text-sm flex items-center gap-1.5" title="효과음 켜기/끄기">
+                <span id="soundIcon">🔊</span>
+                <span class="hidden sm:inline text-xs font-medium text-slate-300">사운드 ON</span>
+            </button>
+            <button onclick="showScreen('home')" class="px-3.5 py-2 rounded-xl glass hover:bg-slate-700/80 transition text-sm font-medium">
+                메뉴
+            </button>
+            <button onclick="showScreen('dex')" class="px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 transition text-sm font-bold shadow-lg shadow-indigo-600/30">
+                도감 보기
+            </button>
+        </div>
+    </header>
+
+    <!-- Main Content Area -->
+    <main class="w-full max-w-5xl px-4 flex-1 flex flex-col items-center justify-center py-4">
+
+        <!-- 1. HOME SCREEN -->
+        <section id="screen-home" class="w-full max-w-2xl text-center animate-pop">
+            <div class="mb-8">
+                <span class="inline-block px-3 py-1 rounded-full bg-indigo-500/20 border border-indigo-500/30 text-indigo-300 text-xs font-bold mb-4">
+                    🎮 재미있게 외우는 화학 원소
+                </span>
+                <h2 class="text-4xl sm:text-5xl font-black mb-4 leading-tight">
+                    게임으로 마스터하는<br>
+                    <span class="bg-clip-text text-transparent bg-gradient-to-r from-cyan-400 via-indigo-400 to-purple-400">주기율표 퀴즈</span>
+                </h2>
+                <p class="text-slate-400 text-sm sm:text-base max-w-lg mx-auto">
+                    중·고등학교 필수 원소(1~20번)부터 전체 주기율표(1~118번)까지!<br>
+                    콤보를 쌓고 최고 기록에 도전해보세요.
+                </p>
+            </div>
+
+            <!-- Range Selection -->
+            <div class="glass rounded-2xl p-4 mb-6 inline-flex flex-wrap items-center justify-center gap-2">
+                <span class="text-xs font-bold text-slate-400 mr-2">출제 범위:</span>
+                <button onclick="setRange(10)" id="range-10" class="range-btn px-3.5 py-2 rounded-xl text-sm font-bold transition bg-slate-800 text-slate-300 hover:bg-slate-700">1~10번 (입문)</button>
+                <button onclick="setRange(20)" id="range-20" class="range-btn px-3.5 py-2 rounded-xl text-sm font-bold transition bg-indigo-600 text-white shadow-md">1~20번 (필수)</button>
+                <button onclick="setRange(36)" id="range-36" class="range-btn px-3.5 py-2 rounded-xl text-sm font-bold transition bg-slate-800 text-slate-300 hover:bg-slate-700">1~36번 (심화)</button>
+                <button onclick="setRange(118)" id="range-118" class="range-btn px-3.5 py-2 rounded-xl text-sm font-bold transition bg-slate-800 text-slate-300 hover:bg-slate-700">1~118번 (전체)</button>
+            </div>
+
+            <!-- Game Mode Cards -->
+            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
+                <button onclick="startGame('symbol')" class="glass p-6 rounded-2xl hover:border-cyan-400/50 hover:-translate-y-1 transition text-left group">
+                    <div class="w-12 h-12 rounded-xl bg-cyan-500/20 text-cyan-300 flex items-center justify-center text-2xl font-mono-num font-black mb-4 group-hover:scale-110 transition">
+                        He
+                    </div>
+                    <h3 class="text-lg font-bold mb-1">원소 기호 맞추기</h3>
+                    <p class="text-xs text-slate-400 leading-relaxed">원소 이름을 보고 알맞은 원소 기호를 선택하세요.</p>
+                </button>
+
+                <button onclick="startGame('name')" class="glass p-6 rounded-2xl hover:border-indigo-400/50 hover:-translate-y-1 transition text-left group">
+                    <div class="w-12 h-12 rounded-xl bg-indigo-500/20 text-indigo-300 flex items-center justify-center text-xl font-black mb-4 group-hover:scale-110 transition">
+                        탄소
+                    </div>
+                    <h3 class="text-lg font-bold mb-1">원소 이름 맞추기</h3>
+                    <p class="text-xs text-slate-400 leading-relaxed">원소 기호와 번호를 보고 한글 이름을 맞추세요.</p>
+                </button>
+
+                <button onclick="startGame('number')" class="glass p-6 rounded-2xl hover:border-purple-400/50 hover:-translate-y-1 transition text-left group">
+                    <div class="w-12 h-12 rounded-xl bg-purple-500/20 text-purple-300 flex items-center justify-center text-2xl font-mono-num font-black mb-4 group-hover:scale-110 transition">
+                        #6
+                    </div>
+                    <h3 class="text-lg font-bold mb-1">원자 번호 맞추기</h3>
+                    <p class="text-xs text-slate-400 leading-relaxed">원소 기호와 이름을 보고 몇 번 원소인지 맞추세요.</p>
+                </button>
+
+                <button onclick="startGame('desc')" class="glass p-6 rounded-2xl hover:border-emerald-400/50 hover:-translate-y-1 transition text-left group">
+                    <div class="w-12 h-12 rounded-xl bg-emerald-500/20 text-emerald-300 flex items-center justify-center text-2xl font-black mb-4 group-hover:scale-110 transition">
+                        💡
+                    </div>
+                    <h3 class="text-lg font-bold mb-1">특징으로 맞추기</h3>
+                    <p class="text-xs text-slate-400 leading-relaxed">원소의 특징 설명을 보고 알맞은 원소 기호를 맞추세요.</p>
+                </button>
+            </div>
+
+            <!-- High Score Badge -->
+            <div class="text-sm text-slate-400">
+                최고 기록: <span id="homeBestScore" class="font-mono-num font-bold text-amber-400">0</span> 점
+            </div>
+        </section>
+
+        <!-- 2. GAME SCREEN -->
+        <section id="screen-game" class="w-full max-w-xl hidden">
+            <!-- Status Bar -->
+            <div class="flex items-center justify-between mb-4 px-1">
+                <div class="flex items-center gap-4">
+                    <div>
+                        <p class="text-[10px] uppercase tracking-wider text-slate-400 font-bold">SCORE</p>
+                        <p id="gameScore" class="text-2xl font-mono-num font-black text-white">0</p>
+                    </div>
+                    <div>
+                        <p class="text-[10px] uppercase tracking-wider text-slate-400 font-bold">COMBO</p>
+                        <p id="gameCombo" class="text-2xl font-mono-num font-black text-amber-400">0</p>
+                    </div>
+                </div>
+                <div class="flex items-center gap-1" id="gameLives">
+                    <!-- Hearts injected here -->
+                </div>
+            </div>
+
+            <!-- Progress Bar -->
+            <div class="w-full h-2.5 bg-slate-800 rounded-full overflow-hidden mb-6 border border-slate-700">
+                <div id="gameProgress" class="h-full bg-gradient-to-r from-cyan-400 to-indigo-500 transition-all duration-300" style="width: 0%"></div>
+            </div>
+
+            <!-- Question Card -->
+            <div id="questionCard" class="glass rounded-3xl p-8 mb-6 text-center relative overflow-hidden">
+                <div class="flex justify-between items-center mb-2">
+                    <span id="qCounter" class="text-xs font-mono-num font-bold text-slate-400">1 / 10</span>
+                    <span id="qCategory" class="text-xs font-bold px-2.5 py-1 rounded-full bg-slate-800 text-slate-300">비금속</span>
+                </div>
+
+                <p id="qPrompt" class="text-sm text-indigo-300 font-medium mb-4">이 원소의 기호는 무엇일까요?</p>
+
+                <!-- Element Description Box (used in 'desc' mode) -->
+                <div id="qDescBox" class="hidden bg-slate-800/70 border border-slate-700 rounded-2xl p-4 mb-5 text-sm sm:text-base text-slate-200 leading-relaxed break-keep">
+                </div>
+
+                <!-- Element Display Box -->
+                <div id="qDisplayBox" class="w-36 h-36 mx-auto rounded-2xl border-2 flex flex-col items-center justify-center shadow-2xl mb-2 cat-nonmetal transition-all duration-300">
+                    <span id="qTopText" class="text-sm font-mono-num font-bold opacity-80">6</span>
+                    <span id="qMainText" class="text-5xl font-mono-num font-black tracking-tight">?</span>
+                    <span id="qBottomText" class="text-sm font-bold mt-1">탄소</span>
+                </div>
+            </div>
+
+            <!-- Options Grid -->
+            <div id="optionsGrid" class="grid grid-cols-2 gap-3 sm:gap-4">
+                <!-- 4 buttons injected here -->
+            </div>
+
+            <!-- Quit Button -->
+            <div class="mt-6 text-center">
+                <button onclick="showScreen('home')" class="text-xs text-slate-400 hover:text-white underline transition">
+                    게임 그만두고 메뉴로 나가기
+                </button>
+            </div>
+        </section>
+
+        <!-- 3. RESULT SCREEN -->
+        <section id="screen-result" class="w-full max-w-md text-center hidden animate-pop">
+            <div class="glass rounded-3xl p-8">
+                <div id="resultEmoji" class="text-6xl mb-4">🏆</div>
+                <h2 id="resultTitle" class="text-3xl font-black mb-2">클리어!</h2>
+                <p id="resultSub" class="text-slate-400 text-sm mb-6">훌륭하게 주기율표를 정복했습니다.</p>
+
+                <div class="grid grid-cols-3 gap-3 mb-6">
+                    <div class="bg-slate-800/80 rounded-2xl p-3">
+                        <p class="text-[11px] text-slate-400 font-bold">최종 점수</p>
+                        <p id="resScore" class="text-2xl font-mono-num font-black text-cyan-400">0</p>
+                    </div>
+                    <div class="bg-slate-800/80 rounded-2xl p-3">
+                        <p class="text-[11px] text-slate-400 font-bold">정답률</p>
+                        <p id="resAccuracy" class="text-2xl font-mono-num font-black text-emerald-400">0%</p>
+                    </div>
+                    <div class="bg-slate-800/80 rounded-2xl p-3">
+                        <p class="text-[11px] text-slate-400 font-bold">최대 콤보</p>
+                        <p id="resMaxCombo" class="text-2xl font-mono-num font-black text-amber-400">0</p>
+                    </div>
+                </div>
+
+                <!-- Wrong answers review -->
+                <div id="wrongListWrap" class="mb-6 text-left hidden">
+                    <h4 class="text-xs font-bold text-rose-400 mb-2">📝 다시 확인해야 할 원소</h4>
+                    <div id="wrongList" class="flex flex-wrap gap-2"></div>
+                </div>
+
+                <div class="flex flex-col sm:flex-row gap-3">
+                    <button onclick="restartGame()" class="flex-1 py-3.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 font-bold transition shadow-lg shadow-indigo-600/30">
+                        다시 도전하기
+                    </button>
+                    <button onclick="showScreen('home')" class="flex-1 py-3.5 rounded-xl bg-slate-700 hover:bg-slate-600 font-bold transition">
+                        메뉴로 이동
+                    </button>
+                </div>
+            </div>
+        </section>
+
+        <!-- 4. PERIODIC TABLE DEX SCREEN -->
+        <section id="screen-dex" class="w-full hidden animate-pop">
+            <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
+                <div>
+                    <h2 class="text-2xl font-black">주기율표 도감 (1~118번 전체)</h2>
+                    <p class="text-xs text-slate-400">원소를 클릭하면 자세한 정보를 볼 수 있습니다.</p>
+                </div>
+                <div class="flex flex-wrap gap-1.5 text-[10px] sm:text-[11px]">
+                    <span class="px-2 py-1 rounded-md cat-nonmetal border">비금속</span>
+                    <span class="px-2 py-1 rounded-md cat-alkali border">알칼리금속</span>
+                    <span class="px-2 py-1 rounded-md cat-alkaline border">알칼리토금속</span>
+                    <span class="px-2 py-1 rounded-md cat-transition border">전이금속</span>
+                    <span class="px-2 py-1 rounded-md cat-post border">전이후금속</span>
+                    <span class="px-2 py-1 rounded-md cat-metalloid border">준금속</span>
+                    <span class="px-2 py-1 rounded-md cat-halogen border">할로젠</span>
+                    <span class="px-2 py-1 rounded-md cat-noble border">비활성기체</span>
+                    <span class="px-2 py-1 rounded-md cat-lanthanide border">란타넘족</span>
+                    <span class="px-2 py-1 rounded-md cat-actinide border">악티늄족</span>
+                </div>
+            </div>
+
+            <!-- Scrollable container for mobile -->
+            <div class="glass rounded-2xl p-4 overflow-x-auto">
+                <div id="ptGrid" class="pt-grid min-w-[880px]">
+                    <!-- Periodic table cells injected here -->
+                </div>
+            </div>
+
+            <!-- Detail Modal / Box -->
+            <div id="dexDetail" class="mt-4 glass rounded-2xl p-5 flex flex-wrap items-center gap-5 border-l-4 border-indigo-500">
+                <div id="detailBadge" class="w-20 h-20 rounded-xl border-2 flex flex-col items-center justify-center cat-nonmetal shrink-0">
+                    <span id="dNum" class="text-xs font-mono-num font-bold opacity-80">1</span>
+                    <span id="dSym" class="text-3xl font-mono-num font-black">H</span>
+                </div>
+                <div class="flex-1 min-w-[200px]">
+                    <div class="flex items-center gap-2 mb-1">
+                        <h3 id="dName" class="text-2xl font-black">수소</h3>
+                        <span id="dEn" class="text-sm text-slate-400 font-mono-num">Hydrogen</span>
+                        <span id="dCat" class="text-xs font-bold px-2 py-0.5 rounded-full bg-slate-800 text-slate-300">비금속</span>
+                    </div>
+                    <p id="dDesc" class="text-sm text-slate-300">우주에서 가장 가볍고 풍부한 원소입니다. 연료전지나 로켓 연료 등으로 사용됩니다.</p>
+                </div>
+            </div>
+        </section>
+
+    </main>
+
+    <!-- Footer -->
+    <footer class="w-full text-center py-4 text-xs text-slate-500">
+        주기율표 마스터 • HTML5 & Tailwind CSS & Tone.js
+    </footer>
+
+    <script>
+        // 1~118번 전체 원소 데이터 (주기율표 좌표 포함: r=행, c=열)
+        const ELEMENTS = [
+            { num: 1, sym: 'H', name: '수소', en: 'Hydrogen', cat: 'nonmetal', catKr: '비금속', r: 1, c: 1, desc: '우주에서 가장 가볍고 풍부한 원소로, 물과 유기물의 핵심 구성 성분입니다.' },
+            { num: 2, sym: 'He', name: '헬륨', en: 'Helium', cat: 'noble', catKr: '비활성기체', r: 1, c: 18, desc: '공기보다 가볍고 불에 타지 않아 풍선이나 비행선에 안전하게 쓰입니다.' },
+            { num: 3, sym: 'Li', name: '리튬', en: 'Lithium', cat: 'alkali', catKr: '알칼리금속', r: 2, c: 1, desc: '가장 가벼운 금속으로 스마트폰, 전기차 등의 이차전지에 필수적입니다.' },
+            { num: 4, sym: 'Be', name: '베릴륨', en: 'Beryllium', cat: 'alkaline', catKr: '알칼리토금속', r: 2, c: 2, desc: '가볍고 단단하며 열전도율이 좋아 항공우주 장비 합금에 사용됩니다.' },
+            { num: 5, sym: 'B', name: '붕소', en: 'Boron', cat: 'metalloid', catKr: '준금속', r: 2, c: 13, desc: '내열 유리나 방탄복 섬유, 세정제(붕사) 등에 널리 쓰입니다.' },
+            { num: 6, sym: 'C', name: '탄소', en: 'Carbon', cat: 'nonmetal', catKr: '비금속', r: 2, c: 14, desc: '모든 생명체의 기본 뼈대를 이루며, 다이아몬드와 흑연으로 존재합니다.' },
+            { num: 7, sym: 'N', name: '질소', en: 'Nitrogen', cat: 'nonmetal', catKr: '비금속', r: 2, c: 15, desc: '지구 대기의 약 78%를 차지하며, 단백질과 DNA의 중요한 성분입니다.' },
+            { num: 8, sym: 'O', name: '산소', en: 'Oxygen', cat: 'nonmetal', catKr: '비금속', r: 2, c: 16, desc: '생물 호흡에 필수적이며, 물질이 타는(연소) 현상을 돕는 기체입니다.' },
+            { num: 9, sym: 'F', name: '플루오린', en: 'Fluorine', cat: 'halogen', catKr: '할로젠', r: 2, c: 17, desc: '반응성이 가장 큰 비금속 원소로, 치약의 불소 성분이나 코팅제에 쓰입니다.' },
+            { num: 10, sym: 'Ne', name: '네온', en: 'Neon', cat: 'noble', catKr: '비활성기체', r: 2, c: 18, desc: '전기를 가하면 선명한 주황빛 붉은색을 내어 네온사인에 이용됩니다.' },
+            { num: 11, sym: 'Na', name: '나트륨', en: 'Sodium', cat: 'alkali', catKr: '알칼리금속', r: 3, c: 1, desc: '소금(염화나트륨)의 성분이며 물과 격렬하게 반응하는 부드러운 금속입니다.' },
+            { num: 12, sym: 'Mg', name: '마그네슘', en: 'Magnesium', cat: 'alkaline', catKr: '알칼리토금속', r: 3, c: 2, desc: '가벼운 금속으로 노트북 외관이나 엽록소의 중심 원소로 존재합니다.' },
+            { num: 13, sym: 'Al', name: '알루미늄', en: 'Aluminium', cat: 'post', catKr: '전이후금속', r: 3, c: 13, desc: '가볍고 녹슬지 않아 음료수 캔, 호일, 비행기 동체에 많이 쓰입니다.' },
+            { num: 14, sym: 'Si', name: '규소', en: 'Silicon', cat: 'metalloid', catKr: '준금속', r: 3, c: 14, desc: '지각에 매우 풍부하며 반도체 칩과 태양전지(실리콘)의 핵심 재료입니다.' },
+            { num: 15, sym: 'P', name: '인', en: 'Phosphorus', cat: 'nonmetal', catKr: '비금속', r: 3, c: 15, desc: '성냥 머리, 비료, 그리고 생명체의 뼈와 에너지원(ATP)에 필수입니다.' },
+            { num: 16, sym: 'S', name: '황', en: 'Sulfur', cat: 'nonmetal', catKr: '비금속', r: 3, c: 16, desc: '노란색 고체로 온천이나 화산 지역에 많으며 화약, 고무 가공에 쓰입니다.' },
+            { num: 17, sym: 'Cl', name: '염소', en: 'Chlorine', cat: 'halogen', catKr: '할로젠', r: 3, c: 17, desc: '수영장 물이나 수돗물의 소독 및 표백제로 널리 사용되는 원소입니다.' },
+            { num: 18, sym: 'Ar', name: '아르곤', en: 'Argon', cat: 'noble', catKr: '비활성기체', r: 3, c: 18, desc: '공기 중 약 1%를 차지하며 백열전구 내부 충전 기체나 용접에 쓰입니다.' },
+            { num: 19, sym: 'K', name: '칼륨', en: 'Potassium', cat: 'alkali', catKr: '알칼리금속', r: 4, c: 1, desc: '바나나에 많이 들어있으며 신경 전달과 식물 성장 비료에 필수적입니다.' },
+            { num: 20, sym: 'Ca', name: '칼슘', en: 'Calcium', cat: 'alkaline', catKr: '알칼리토금속', r: 4, c: 2, desc: '우리 몸의 뼈와 치아를 튼튼하게 구성하는 대표적인 금속 원소입니다.' },
+            { num: 21, sym: 'Sc', name: '스칸듐', en: 'Scandium', cat: 'transition', catKr: '전이금속', r: 4, c: 3, desc: '알루미늄과 합금하여 가볍고 강한 자전거 프레임이나 야구 배트를 만듭니다.' },
+            { num: 22, sym: 'Ti', name: '타이타늄', en: 'Titanium', cat: 'transition', catKr: '전이금속', r: 4, c: 4, desc: '강철보다 강하고 가벼우며 인체 거부반응이 없어 임플란트에 쓰입니다.' },
+            { num: 23, sym: 'V', name: '바나듐', en: 'Vanadium', cat: 'transition', catKr: '전이금속', r: 4, c: 5, desc: '강철에 소량 넣으면 강도가 높아져 공구강이나 스프링 제작에 쓰입니다.' },
+            { num: 24, sym: 'Cr', name: '크로뮴', en: 'Chromium', cat: 'transition', catKr: '전이금속', r: 4, c: 6, desc: '광택이 뛰어나고 녹슬지 않아 도금이나 스테인리스강 제조에 쓰입니다.' },
+            { num: 25, sym: 'Mn', name: '망가니즈', en: 'Manganese', cat: 'transition', catKr: '전이금속', r: 4, c: 7, desc: '건전지의 재료 및 철강의 불순물을 제거하는 데 많이 사용됩니다.' },
+            { num: 26, sym: 'Fe', name: '철', en: 'Iron', cat: 'transition', catKr: '전이금속', r: 4, c: 8, desc: '인류 문명의 핵심 금속으로 건축, 자동차, 그리고 혈액 속 헤모글로빈의 성분입니다.' },
+            { num: 27, sym: 'Co', name: '코발트', en: 'Cobalt', cat: 'transition', catKr: '전이금속', r: 4, c: 9, desc: '짙은 푸른색 안료와 강력한 자석, 리튬이온 배터리 양극재에 쓰입니다.' },
+            { num: 28, sym: 'Ni', name: '니켈', en: 'Nickel', cat: 'transition', catKr: '전이금속', r: 4, c: 10, desc: '부식에 강해 동전, 스테인리스, 전기차 배터리의 핵심 원료로 쓰입니다.' },
+            { num: 29, sym: 'Cu', name: '구리', en: 'Copper', cat: 'transition', catKr: '전이금속', r: 4, c: 11, desc: '전기 전도율이 매우 높아 전선, 전자회로, 동전 등에 널리 사용됩니다.' },
+            { num: 30, sym: 'Zn', name: '아연', en: 'Zinc', cat: 'transition', catKr: '전이금속', r: 4, c: 12, desc: '철의 녹을 방지하는 도금이나 황동 합금, 면역력 영양제로 쓰입니다.' },
+            { num: 31, sym: 'Ga', name: '갈륨', en: 'Gallium', cat: 'post', catKr: '전이후금속', r: 4, c: 13, desc: '손바닥 위(약 30°C)에서 녹는 신기한 금속으로 LED와 반도체에 쓰입니다.' },
+            { num: 32, sym: 'Ge', name: '저마늄', en: 'Germanium', cat: 'metalloid', catKr: '준금속', r: 4, c: 14, desc: '초기 트랜지스터 재료였으며 현재는 광섬유나 적외선 렌즈에 쓰입니다.' },
+            { num: 33, sym: 'As', name: '비소', en: 'Arsenic', cat: 'metalloid', catKr: '준금속', r: 4, c: 15, desc: '독성이 강하기로 유명하지만 소량은 특수 반도체(갈륨비소)에 쓰입니다.' },
+            { num: 34, sym: 'Se', name: '셀레늄', en: 'Selenium', cat: 'nonmetal', catKr: '비금속', r: 4, c: 16, desc: '빛을 받으면 전기가 잘 통해 복사기나 광전지에 이용되는 원소입니다.' },
+            { num: 35, sym: 'Br', name: '브로민', en: 'Bromine', cat: 'halogen', catKr: '할로젠', r: 4, c: 17, desc: '상온에서 유일하게 액체 상태로 존재하는 적갈색의 비금속 원소입니다.' },
+            { num: 36, sym: 'Kr', name: '크립톤', en: 'Krypton', cat: 'noble', catKr: '비활성기체', r: 4, c: 18, desc: '카메라 플래시나 고성능 단열 유리창 내부 기체로 사용됩니다.' },
+            { num: 37, sym: 'Rb', name: '루비듐', en: 'Rubidium', cat: 'alkali', catKr: '알칼리금속', r: 5, c: 1, desc: '매우 반응성이 큰 알칼리 금속으로, 정밀 원자시계나 광전지에 쓰입니다.' },
+            { num: 38, sym: 'Sr', name: '스트론튬', en: 'Strontium', cat: 'alkaline', catKr: '알칼리토금속', r: 5, c: 2, desc: '불꽃놀이에서 선명한 붉은색을 내는 데 사용되는 원소입니다.' },
+            { num: 39, sym: 'Y', name: '이트륨', en: 'Yttrium', cat: 'transition', catKr: '전이금속', r: 5, c: 3, desc: 'LED 텔레비전 형광체나 초전도체, 레이저 크리스탈에 쓰입니다.' },
+            { num: 40, sym: 'Zr', name: '지르코늄', en: 'Zirconium', cat: 'transition', catKr: '전이금속', r: 5, c: 4, desc: '내열성과 내식성이 뛰어나 원자로 연료봉 피복재나 인공 다이아몬드에 쓰입니다.' },
+            { num: 41, sym: 'Nb', name: '나이오븀', en: 'Niobium', cat: 'transition', catKr: '전이금속', r: 5, c: 5, desc: '강철에 소량 첨가해 고강도 합금을 만들며 MRI 초전도 자석에 쓰입니다.' },
+            { num: 42, sym: 'Mo', name: '몰리브데넘', en: 'Molybdenum', cat: 'transition', catKr: '전이금속', r: 5, c: 6, desc: '녹는점이 매우 높아 고온용 합금강과 윤활제에 사용됩니다.' },
+            { num: 43, sym: 'Tc', name: '테크네튬', en: 'Technetium', cat: 'transition', catKr: '전이금속', r: 5, c: 7, desc: '가장 가벼운 방사성 원소로, 병원 영상 진단용 방사성 의약품에 쓰입니다.' },
+            { num: 44, sym: 'Ru', name: '루테늄', en: 'Ruthenium', cat: 'transition', catKr: '전이금속', r: 5, c: 8, desc: '백금족 원소로 전자기기 저항기, 촉매, 도금에 활용됩니다.' },
+            { num: 45, sym: 'Rh', name: '로듐', en: 'Rhodium', cat: 'transition', catKr: '전이금속', r: 5, c: 9, desc: '자동차 배기가스 정화 촉매와 고급 보석 도금에 쓰이는 귀금속입니다.' },
+            { num: 46, sym: 'Pd', name: '팔라듐', en: 'Palladium', cat: 'transition', catKr: '전이금속', r: 5, c: 10, desc: '수소를 잘 흡수하는 특성이 있어 정제 및 배기가스 촉매로 쓰입니다.' },
+            { num: 47, sym: 'Ag', name: '은', en: 'Silver', cat: 'transition', catKr: '전이금속', r: 5, c: 11, desc: '모든 금속 중 전기와 열 전도율이 가장 높으며 장신구와 전자부품에 쓰입니다.' },
+            { num: 48, sym: 'Cd', name: '카드뮴', en: 'Cadmium', cat: 'transition', catKr: '전이금속', r: 5, c: 12, desc: '니켈-카드뮴 전지나 안료에 쓰였으나 독성이 있어 사용이 줄고 있습니다.' },
+            { num: 49, sym: 'In', name: '인듐', en: 'Indium', cat: 'post', catKr: '전이후금속', r: 5, c: 13, desc: '스마트폰 터치스크린의 투명 전극(ITO)을 만드는 데 필수적인 금속입니다.' },
+            { num: 50, sym: 'Sn', name: '주석', en: 'Tin', cat: 'post', catKr: '전이후금속', r: 5, c: 14, desc: '녹슬지 않아 통조림 캔 도금이나 구리와 섞어 청동을 만드는 데 쓰입니다.' },
+            { num: 51, sym: 'Sb', name: '안티모니', en: 'Antimony', cat: 'metalloid', catKr: '준금속', r: 5, c: 15, desc: '플라스틱 난연제와 납축전지 합금 강화에 사용되는 준금속입니다.' },
+            { num: 52, sym: 'Te', name: '텔루륨', en: 'Tellurium', cat: 'metalloid', catKr: '준금속', r: 5, c: 16, desc: '태양전지 패널과 열전 소자, 재기록 가능 광디스크에 쓰입니다.' },
+            { num: 53, sym: 'I', name: '아이오딘', en: 'Iodine', cat: 'halogen', catKr: '할로젠', r: 5, c: 17, desc: '소독약(빨간약)의 성분이며 갑상선 호르몬 생성에 필수적인 원소입니다.' },
+            { num: 54, sym: 'Xe', name: '제논', en: 'Xenon', cat: 'noble', catKr: '비활성기체', r: 5, c: 18, desc: '자동차 고휘도 전조등, 우주선 이온 엔진 추진제 등에 사용됩니다.' },
+            { num: 55, sym: 'Cs', name: '세슘', en: 'Caesium', cat: 'alkali', catKr: '알칼리금속', r: 6, c: 1, desc: '1초의 기준을 정의하는 초정밀 세슘 원자시계에 사용되는 금속입니다.' },
+            { num: 56, sym: 'Ba', name: '바륨', en: 'Barium', cat: 'alkaline', catKr: '알칼리토금속', r: 6, c: 2, desc: '위장 X선 촬영 시 조영제(황산바륨)로 쓰이며 불꽃놀이에서 녹색을 냅니다.' },
+            { num: 57, sym: 'La', name: '란타넘', en: 'Lanthanum', cat: 'lanthanide', catKr: '란타넘족', r: 9, c: 3, desc: '희토류 원소의 대표로, 고급 카메라 렌즈 유리와 배터리 합금에 쓰입니다.' },
+            { num: 58, sym: 'Ce', name: '세륨', en: 'Cerium', cat: 'lanthanide', catKr: '란타넘족', r: 9, c: 4, desc: '라이터 부싯돌과 유리 연마제, 자동차 촉매에 널리 사용되는 희토류입니다.' },
+            { num: 59, sym: 'Pr', name: '프라세오디뮴', en: 'Praseodymium', cat: 'lanthanide', catKr: '란타넘족', r: 9, c: 5, desc: '항공기 엔진용 고강도 합금과 용접용 보안경 유리에 쓰입니다.' },
+            { num: 60, sym: 'Nd', name: '네오디뮴', en: 'Neodymium', cat: 'lanthanide', catKr: '란타넘족', r: 9, c: 6, desc: '현존하는 가장 강력한 영구자석(네오디뮴 자석)을 만드는 원소입니다.' },
+            { num: 61, sym: 'Pm', name: '프로메튬', en: 'Promethium', cat: 'lanthanide', catKr: '란타넘족', r: 9, c: 7, desc: '란타넘족 중 유일한 방사성 원소로 원자력 전지나 야광 도료에 쓰입니다.' },
+            { num: 62, sym: 'Sm', name: '사마륨', en: 'Samarium', cat: 'lanthanide', catKr: '란타넘족', r: 9, c: 8, desc: '고온에서도 자력을 잃지 않는 사마륨-코발트 자석의 핵심 원소입니다.' },
+            { num: 63, sym: 'Eu', name: '유로퓸', en: 'Europium', cat: 'lanthanide', catKr: '란타넘족', r: 9, c: 9, desc: '디스플레이 붉은색 형광체와 유로화 위조방지 잉크에 사용됩니다.' },
+            { num: 64, sym: 'Gd', name: '가돌리늄', en: 'Gadolinium', cat: 'lanthanide', catKr: '란타넘족', r: 9, c: 10, desc: 'MRI 촬영 시 선명한 영상을 얻기 위한 조영제로 널리 쓰입니다.' },
+            { num: 65, sym: 'Tb', name: '터븀', en: 'Terbium', cat: 'lanthanide', catKr: '란타넘족', r: 9, c: 11, desc: '디스플레이 녹색 형광체와 특수 자성 합금에 사용되는 원소입니다.' },
+            { num: 66, sym: 'Dy', name: '디스프로슘', en: 'Dysprosium', cat: 'lanthanide', catKr: '란타넘족', r: 9, c: 12, desc: '전기차 모터용 자석의 내열성을 높이기 위해 첨가하는 희토류입니다.' },
+            { num: 67, sym: 'Ho', name: '홀뮴', en: 'Holmium', cat: 'lanthanide', catKr: '란타넘족', r: 9, c: 13, desc: '자기장 특성이 가장 뛰어나며 의료용 레이저 등에 사용됩니다.' },
+            { num: 68, sym: 'Er', name: '어븀', en: 'Erbium', cat: 'lanthanide', catKr: '란타넘족', r: 9, c: 14, desc: '광섬유 통신 신호를 증폭하는 장치와 피부과 레이저에 쓰입니다.' },
+            { num: 69, sym: 'Tm', name: '툴륨', en: 'Thulium', cat: 'lanthanide', catKr: '란타넘족', r: 9, c: 15, desc: '희토류 중 매우 드문 원소로 휴대용 X선 발생 장치 등에 쓰입니다.' },
+            { num: 70, sym: 'Yb', name: '이터븀', en: 'Ytterbium', cat: 'lanthanide', catKr: '란타넘족', r: 9, c: 16, desc: '정밀 원자시계와 고출력 광섬유 레이저 제조에 활용됩니다.' },
+            { num: 71, sym: 'Lu', name: '루테튬', en: 'Lutetium', cat: 'lanthanide', catKr: '란타넘족', r: 9, c: 17, desc: '란타넘족의 마지막 원소로 PET 의료 영상 검출기 등에 쓰입니다.' },
+            { num: 72, sym: 'Hf', name: '하프늄', en: 'Hafnium', cat: 'transition', catKr: '전이금속', r: 6, c: 4, desc: '중성자를 잘 흡수해 원자로 제어봉과 최신 반도체 절연막에 쓰입니다.' },
+            { num: 73, sym: 'Ta', name: '탄탈럼', en: 'Tantalum', cat: 'transition', catKr: '전이금속', r: 6, c: 5, desc: '부식에 강하고 인체 친화적이라 스마트폰 축전기와 인공뼈에 쓰입니다.' },
+            { num: 74, sym: 'W', name: '텅스텐', en: 'Tungsten', cat: 'transition', catKr: '전이금속', r: 6, c: 6, desc: '모든 금속 중 녹는점이 가장 높아 백열전구 필라멘트와 절삭공구에 쓰입니다.' },
+            { num: 75, sym: 'Re', name: '레늄', en: 'Rhenium', cat: 'transition', catKr: '전이금속', r: 6, c: 7, desc: '고온 강도가 매우 우수해 제트엔진 터빈 블레이드 합금에 쓰입니다.' },
+            { num: 76, sym: 'Os', name: '오스뮴', en: 'Osmium', cat: 'transition', catKr: '전이금속', r: 6, c: 8, desc: '자연계에서 밀도가 가장 높은 금속으로 만년필 촉 등에 쓰입니다.' },
+            { num: 77, sym: 'Ir', name: '이리듐', en: 'Iridium', cat: 'transition', catKr: '전이금속', r: 6, c: 9, desc: '내식성이 극히 뛰어나며 공룡 멸종 지층에서 다량 발견된 원소입니다.' },
+            { num: 78, sym: 'Pt', name: '백금', en: 'Platinum', cat: 'transition', catKr: '전이금속', r: 6, c: 10, desc: '화학적으로 매우 안정한 귀금속으로 보석과 수소연료전지 촉매에 쓰입니다.' },
+            { num: 79, sym: 'Au', name: '금', en: 'Gold', cat: 'transition', catKr: '전이금속', r: 6, c: 11, desc: '변색되지 않고 연성이 뛰어나 화폐, 장신구, 정밀 전자접점에 쓰입니다.' },
+            { num: 80, sym: 'Hg', name: '수은', en: 'Mercury', cat: 'transition', catKr: '전이금속', r: 6, c: 12, desc: '상온에서 유일하게 액체 상태로 존재하는 금속 원소입니다.' },
+            { num: 81, sym: 'Tl', name: '탈륨', en: 'Thallium', cat: 'post', catKr: '전이후금속', r: 6, c: 13, desc: '독성이 매우 강한 중금속으로 과거 쥐약이나 특수 광학유리에 쓰였습니다.' },
+            { num: 82, sym: 'Pb', name: '납', en: 'Lead', cat: 'post', catKr: '전이후금속', r: 6, c: 14, desc: '밀도가 높고 방사선을 잘 차단해 X선 차폐벽과 자동차 배터리에 쓰입니다.' },
+            { num: 83, sym: 'Bi', name: '비스무트', en: 'Bismuth', cat: 'post', catKr: '전이후금속', r: 6, c: 15, desc: '무지개빛 아름다운 계단형 결정을 형성하며 소화제 성분으로도 쓰입니다.' },
+            { num: 84, sym: 'Po', name: '폴로늄', en: 'Polonium', cat: 'post', catKr: '전이후금속', r: 6, c: 16, desc: '마리 퀴리가 발견한 강한 방사성 원소로, 고국 폴란드에서 이름을 땄습니다.' },
+            { num: 85, sym: 'At', name: '아스타틴', en: 'Astatine', cat: 'halogen', catKr: '할로젠', r: 6, c: 17, desc: '지구 지각에 가장 희귀하게 존재하는 방사성 할로젠 원소입니다.' },
+            { num: 86, sym: 'Rn', name: '라돈', en: 'Radon', cat: 'noble', catKr: '비활성기체', r: 6, c: 18, desc: '암석이나 토양에서 자연 발생하는 무색무취의 방사성 기체입니다.' },
+            { num: 87, sym: 'Fr', name: '프랑슘', en: 'Francium', cat: 'alkali', catKr: '알칼리금속', r: 7, c: 1, desc: '반감기가 약 22분으로 매우 짧아 자연계에 극소량만 존재하는 알칼리금속입니다.' },
+            { num: 88, sym: 'Ra', name: '라듐', en: 'Radium', cat: 'alkaline', catKr: '알칼리토금속', r: 7, c: 2, desc: '마리 퀴리가 발견한 방사성 원소로 스스로 푸른빛을 냅니다.' },
+            { num: 89, sym: 'Ac', name: '악티늄', en: 'Actinium', cat: 'actinide', catKr: '악티늄족', r: 10, c: 3, desc: '악티늄족의 첫 번째 원소로 강한 방사능을 띠며 표적 항암치료에 연구됩니다.' },
+            { num: 90, sym: 'Th', name: '토륨', en: 'Thorium', cat: 'actinide', catKr: '악티늄족', r: 10, c: 4, desc: '차세대 원자력 발전 연료로 주목받는 약한 방사성 원소입니다.' },
+            { num: 91, sym: 'Pa', name: '프로탁티늄', en: 'Protactinium', cat: 'actinide', catKr: '악티늄족', r: 10, c: 5, desc: '매우 희귀하고 독성이 있는 방사성 금속으로 학술 연구용으로 쓰입니다.' },
+            { num: 92, sym: 'U', name: '우라늄', en: 'Uranium', cat: 'actinide', catKr: '악티늄족', r: 10, c: 6, desc: '원자력 발전소의 핵분열 연료로 사용되는 대표적인 방사성 원소입니다.' },
+            { num: 93, sym: 'Np', name: '넵투늄', en: 'Neptunium', cat: 'actinide', catKr: '악티늄족', r: 10, c: 7, desc: '우라늄보다 무거운 최초의 초우라늄 원소로 해왕성에서 이름을 땄습니다.' },
+            { num: 94, sym: 'Pu', name: '플루토늄', en: 'Plutonium', cat: 'actinide', catKr: '악티늄족', r: 10, c: 8, desc: '명왕성에서 이름을 땄으며 우주 탐사선의 원자력 전지 연료로 쓰입니다.' },
+            { num: 95, sym: 'Am', name: '아메리슘', en: 'Americium', cat: 'actinide', catKr: '악티늄족', r: 10, c: 9, desc: '가정용 이온화식 화재경보기(연기 감지기)에 극소량 사용되는 원소입니다.' },
+            { num: 96, sym: 'Cm', name: '퀴륨', en: 'Curium', cat: 'actinide', catKr: '악티늄족', r: 10, c: 10, desc: '퀴리 부부를 기리기 위해 명명된 인공 방사성 원소입니다.' },
+            { num: 97, sym: 'Bk', name: '버클륨', en: 'Berkelium', cat: 'actinide', catKr: '악티늄족', r: 10, c: 11, desc: '캘리포니아 대학교 버클리 연구소에서 합성되어 붙은 이름입니다.' },
+            { num: 98, sym: 'Cf', name: '캘리포늄', en: 'Californium', cat: 'actinide', catKr: '악티늄족', r: 10, c: 12, desc: '중성자를 강하게 방출해 원자로 시동이나 광물 탐사에 쓰입니다.' },
+            { num: 99, sym: 'Es', name: '아인슈타이늄', en: 'Einsteinium', cat: 'actinide', catKr: '악티늄족', r: 10, c: 13, desc: '알베르트 아인슈타인을 기리기 위해 이름 붙여진 인공 원소입니다.' },
+            { num: 100, sym: 'Fm', name: '페르뮴', en: 'Fermium', cat: 'actinide', catKr: '악티늄족', r: 10, c: 14, desc: '물리학자 엔리코 페르미를 기념하여 명명된 초우라늄 원소입니다.' },
+            { num: 101, sym: 'Md', name: '멘델레븀', en: 'Mendelevium', cat: 'actinide', catKr: '악티늄족', r: 10, c: 15, desc: '주기율표의 아버지 드미트리 멘델레예프를 기리는 원소입니다.' },
+            { num: 102, sym: 'No', name: '노벨륨', en: 'Nobelium', cat: 'actinide', catKr: '악티늄족', r: 10, c: 16, desc: '노벨상의 창시자 알프레드 노벨의 이름을 딴 인공 원소입니다.' },
+            { num: 103, sym: 'Lr', name: '로렌슘', en: 'Lawrencium', cat: 'actinide', catKr: '악티늄족', r: 10, c: 17, desc: '입자가속기(사이클로트론)를 발명한 어니스트 로런스를 기립니다.' },
+            { num: 104, sym: 'Rf', name: '러더포듐', en: 'Rutherfordium', cat: 'transition', catKr: '전이금속', r: 7, c: 4, desc: '원자핵을 발견한 물리학자 어니스트 러더퍼드의 이름을 땄습니다.' },
+            { num: 105, sym: 'Db', name: '더브늄', en: 'Dubnium', cat: 'transition', catKr: '전이금속', r: 7, c: 5, desc: '러시아의 핵 연구 도시 두브나(Dubna)에서 유래한 인공 원소입니다.' },
+            { num: 106, sym: 'Sg', name: '시보귬', en: 'Seaborgium', cat: 'transition', catKr: '전이금속', r: 7, c: 6, desc: '화학자 글렌 시보그가 살아있을 때 이름이 붙여진 최초의 원소입니다.' },
+            { num: 107, sym: 'Bh', name: '보륨', en: 'Bohrium', cat: 'transition', catKr: '전이금속', r: 7, c: 7, desc: '양자역학의 대가 닐스 보어를 기념하는 초중량 인공 원소입니다.' },
+            { num: 108, sym: 'Hs', name: '하슘', en: 'Hassium', cat: 'transition', catKr: '전이금속', r: 7, c: 8, desc: '합성된 연구소가 위치한 독일 헤센(Hesse) 주에서 이름을 땄습니다.' },
+            { num: 109, sym: 'Mt', name: '마이트너륨', en: 'Meitnerium', cat: 'transition', catKr: '전이금속', r: 7, c: 9, desc: '핵분열을 발견한 여성 물리학자 리제 마이트너를 기립니다.' },
+            { num: 110, sym: 'Ds', name: '다름슈타튬', en: 'Darmstadtium', cat: 'transition', catKr: '전이금속', r: 7, c: 10, desc: '독일 다름슈타트에서 합성된 매우 짧은 반감기의 인공 원소입니다.' },
+            { num: 111, sym: 'Rg', name: '뢴트게늄', en: 'Roentgenium', cat: 'transition', catKr: '전이금속', r: 7, c: 11, desc: 'X선을 발견한 빌헬름 뢴트겐을 기념하여 명명된 원소입니다.' },
+            { num: 112, sym: 'Cn', name: '코페르니슘', en: 'Copernicium', cat: 'transition', catKr: '전이금속', r: 7, c: 12, desc: '지동설을 주장한 천문학자 니콜라우스 코페르니쿠스를 기립니다.' },
+            { num: 113, sym: 'Nh', name: '니호늄', en: 'Nihonium', cat: 'post', catKr: '전이후금속', r: 7, c: 13, desc: '아시아에서 최초로 발견되어 일본(니혼)에서 이름을 딴 원소입니다.' },
+            { num: 114, sym: 'Fl', name: '플레로븀', en: 'Flerovium', cat: 'post', catKr: '전이후금속', r: 7, c: 14, desc: '러시아의 플레로프 핵반응 연구소의 이름에서 유래했습니다.' },
+            { num: 115, sym: 'Mc', name: '모스코븀', en: 'Moscovium', cat: 'post', catKr: '전이후금속', r: 7, c: 15, desc: '러시아 모스크바 주를 기념하여 이름 붙여진 초중량 원소입니다.' },
+            { num: 116, sym: 'Lv', name: '리버모륨', en: 'Livermorium', cat: 'post', catKr: '전이후금속', r: 7, c: 16, desc: '미국 로런스 리버모어 국립연구소에서 유래한 인공 원소입니다.' },
+            { num: 117, sym: 'Ts', name: '테네신', en: 'Tennessine', cat: 'halogen', catKr: '할로젠', r: 7, c: 17, desc: '미국 테네시 주의 핵 연구 기여를 기념하여 명명된 할로젠 원소입니다.' },
+            { num: 118, sym: 'Og', name: '오가네손', en: 'Oganesson', cat: 'noble', catKr: '비활성기체', r: 7, c: 18, desc: '현재까지 확인된 주기율표의 가장 마지막(118번) 원소입니다.' }
+        ];
+
+        // 게임 상태 변수
+        let state = {
+            range: 20,
+            mode: 'symbol', // 'symbol', 'name', 'number'
+            questions: [],
+            currentIdx: 0,
+            score: 0,
+            combo: 0,
+            maxCombo: 0,
+            lives: 3,
+            correctCount: 0,
+            wrongElements: [],
+            isLocked: false,
+            soundOn: true,
+            bestScore: parseInt(localStorage.getItem('pt_best_score') || '0', 10)
+        };
+
+        // Tone.js 신디사이저 초기화 (효과음)
+        let synth = null;
+        function ensureAudio() {
+            if (!synth && typeof Tone !== 'undefined') {
+                synth = new Tone.PolySynth(Tone.Synth).toDestination();
+                synth.volume.value = -8;
+            }
+            if (typeof Tone !== 'undefined' && Tone.context.state !== 'running') {
+                Tone.start();
+            }
+        }
+
+        function playSound(type) {
+            if (!state.soundOn) return;
+            ensureAudio();
+            if (!synth) return;
+            const now = Tone.now();
+            if (type === 'correct') {
+                synth.triggerAttackRelease(['C5', 'E5', 'G5'], '16n', now);
+            } else if (type === 'wrong') {
+                synth.triggerAttackRelease(['C3', 'B2'], '8n', now);
+            } else if (type === 'win') {
+                synth.triggerAttackRelease('C5', '8n', now);
+                synth.triggerAttackRelease('E5', '8n', now + 0.1);
+                synth.triggerAttackRelease('G5', '8n', now + 0.2);
+                synth.triggerAttackRelease('C6', '4n', now + 0.3);
+            } else if (type === 'click') {
+                synth.triggerAttackRelease('A4', '32n', now);
+            }
+        }
+
+        function toggleSound() {
+            state.soundOn = !state.soundOn;
+            document.getElementById('soundIcon').textContent = state.soundOn ? '🔊' : '🔇';
+            const label = document.querySelector('#soundToggle span:last-child');
+            if (label) label.textContent = state.soundOn ? '사운드 ON' : '사운드 OFF';
+        }
+
+        // 화면 전환
+        function showScreen(name) {
+            playSound('click');
+            ['home', 'game', 'result', 'dex'].forEach(id => {
+                document.getElementById(`screen-${id}`).classList.add('hidden');
+            });
+            document.getElementById(`screen-${name}`).classList.remove('hidden');
+
+            if (name === 'home') {
+                document.getElementById('homeBestScore').textContent = state.bestScore;
+            } else if (name === 'dex') {
+                renderPeriodicTable();
+            }
+        }
+
+        // 출제 범위 설정
+        function setRange(r) {
+            playSound('click');
+            state.range = r;
+            document.querySelectorAll('.range-btn').forEach(btn => {
+                btn.className = 'range-btn px-4 py-2 rounded-xl text-sm font-bold transition bg-slate-800 text-slate-300 hover:bg-slate-700';
+            });
+            const activeBtn = document.getElementById(`range-${r}`);
+            activeBtn.className = 'range-btn px-4 py-2 rounded-xl text-sm font-bold transition bg-indigo-600 text-white shadow-md';
+        }
+
+        // 배열 셔플
+        function shuffle(arr) {
+            const copy = [...arr];
+            for (let i = copy.length - 1; i > 0; i--) {
+                const j = Math.floor(Math.random() * (i + 1));
+                [copy[i], copy[j]] = [copy[j], copy[i]];
+            }
+            return copy;
+        }
+
+        // 게임 시작
+        function startGame(mode) {
+            ensureAudio();
+            playSound('click');
+            state.mode = mode;
+            state.currentIdx = 0;
+            state.score = 0;
+            state.combo = 0;
+            state.maxCombo = 0;
+            state.lives = 3;
+            state.correctCount = 0;
+            state.wrongElements = [];
+            state.isLocked = false;
+
+            const pool = ELEMENTS.filter(e => e.num <= state.range);
+            state.questions = shuffle(pool).slice(0, Math.min(10, pool.length));
+
+            showScreen('game');
+            updateGameHUD();
+            renderQuestion();
+        }
+
+        function restartGame() {
+            startGame(state.mode);
+        }
+
+        // 상단 HUD 업데이트
+        function updateGameHUD() {
+            document.getElementById('gameScore').textContent = state.score;
+            document.getElementById('gameCombo').textContent = state.combo > 1 ? `${state.combo}🔥` : state.combo;
+
+            const livesWrap = document.getElementById('gameLives');
+            livesWrap.innerHTML = '';
+            for (let i = 0; i < 3; i++) {
+                const heart = document.createElement('span');
+                heart.className = 'text-2xl transition-all duration-300 ' + (i < state.lives ? 'scale-100 opacity-100' : 'scale-75 opacity-25 grayscale');
+                heart.textContent = '❤️';
+                livesWrap.appendChild(heart);
+            }
+
+            const pct = (state.currentIdx / state.questions.length) * 100;
+            document.getElementById('gameProgress').style.width = `${pct}%`;
+        }
+
+        // 문제 렌더링
+        function renderQuestion() {
+            state.isLocked = false;
+            const q = state.questions[state.currentIdx];
+            const pool = ELEMENTS.filter(e => e.num <= state.range);
+
+            document.getElementById('qCounter').textContent = `${state.currentIdx + 1} / ${state.questions.length}`;
+            document.getElementById('qCategory').textContent = q.catKr;
+
+            const displayBox = document.getElementById('qDisplayBox');
+            displayBox.className = `w-36 h-36 mx-auto rounded-2xl border-2 flex flex-col items-center justify-center shadow-2xl mb-2 transition-all duration-300 cat-${q.cat}`;
+
+            const qPrompt = document.getElementById('qPrompt');
+            const qDescBox = document.getElementById('qDescBox');
+            const topEl = document.getElementById('qTopText');
+            const mainEl = document.getElementById('qMainText');
+            const bottomEl = document.getElementById('qBottomText');
+
+            if (state.mode === 'symbol') {
+                qPrompt.textContent = '이 원소의 기호는 무엇일까요?';
+                qDescBox.classList.add('hidden');
+                topEl.textContent = q.num;
+                mainEl.textContent = '?';
+                bottomEl.textContent = q.name;
+            } else if (state.mode === 'name') {
+                qPrompt.textContent = '이 원소의 한글 이름은 무엇일까요?';
+                qDescBox.classList.add('hidden');
+                topEl.textContent = q.num;
+                mainEl.textContent = q.sym;
+                bottomEl.textContent = '???';
+            } else if (state.mode === 'desc') {
+                qPrompt.textContent = '다음 특징을 가진 원소의 기호는 무엇일까요?';
+                qDescBox.textContent = `"${q.desc}"`;
+                qDescBox.classList.remove('hidden');
+                topEl.textContent = '#?';
+                mainEl.textContent = '?';
+                bottomEl.textContent = '???';
+            } else {
+                qPrompt.textContent = '이 원소의 원자 번호는 몇 번일까요?';
+                qDescBox.classList.add('hidden');
+                topEl.textContent = '#?';
+                mainEl.textContent = q.sym;
+                bottomEl.textContent = q.name;
+            }
+
+            // 오답 3개 추출
+            const distractors = shuffle(pool.filter(e => e.num !== q.num)).slice(0, 3);
+            const options = shuffle([q, ...distractors]);
+
+            const grid = document.getElementById('optionsGrid');
+            grid.innerHTML = '';
+
+            options.forEach(opt => {
+                const btn = document.createElement('button');
+                btn.className = 'option-btn glass py-5 px-4 rounded-2xl font-bold text-xl sm:text-2xl hover:bg-slate-700/90 hover:border-indigo-400/50 active:scale-95 transition flex flex-col items-center justify-center gap-1';
+
+                if (state.mode === 'symbol' || state.mode === 'desc') {
+                    btn.innerHTML = `<span class="font-mono-num font-black">${opt.sym}</span>`;
+                } else if (state.mode === 'name') {
+                    btn.innerHTML = `<span>${opt.name}</span>`;
+                } else {
+                    btn.innerHTML = `<span class="font-mono-num font-black">${opt.num}번</span>`;
+                }
+
+                btn.onclick = (e) => checkAnswer(opt, q, btn, e);
+                grid.appendChild(btn);
+            });
+        }
+
+        // 점수 플로팅 텍스트
+        function showFloatingScore(text, x, y, colorClass) {
+            const el = document.createElement('div');
+            el.className = `floating-score ${colorClass}`;
+            el.textContent = text;
+            el.style.left = `${x - 20}px`;
+            el.style.top = `${y - 20}px`;
+            document.body.appendChild(el);
+            setTimeout(() => el.remove(), 800);
+        }
+
+        // 정답 확인
+        function checkAnswer(selected, correct, btn, event) {
+            if (state.isLocked) return;
+            state.isLocked = true;
+
+            const isCorrect = selected.num === correct.num;
+            const rect = btn.getBoundingClientRect();
+            const centerX = rect.left + rect.width / 2;
+            const centerY = rect.top + rect.height / 2;
+
+            // 정답 공개
+            document.getElementById('qTopText').textContent = correct.num;
+            document.getElementById('qMainText').textContent = correct.sym;
+            document.getElementById('qBottomText').textContent = correct.name;
+
+            if (isCorrect) {
+                playSound('correct');
+                state.combo++;
+                state.maxCombo = Math.max(state.maxCombo, state.combo);
+                state.correctCount++;
+                const earned = 100 + (state.combo - 1) * 20;
+                state.score += earned;
+
+                btn.classList.remove('glass');
+                btn.classList.add('bg-emerald-600', 'border-emerald-400', 'text-white', 'shadow-lg', 'shadow-emerald-600/40');
+                showFloatingScore(`+${earned}`, centerX, centerY, 'text-emerald-400');
+            } else {
+                playSound('wrong');
+                state.combo = 0;
+                state.lives--;
+                if (!state.wrongElements.find(e => e.num === correct.num)) {
+                    state.wrongElements.push(correct);
+                }
+
+                btn.classList.remove('glass');
+                btn.classList.add('bg-rose-600', 'border-rose-400', 'text-white', 'animate-shake');
+                showFloatingScore('MISS', centerX, centerY, 'text-rose-400');
+
+                // 정답 버튼 강조
+                document.querySelectorAll('.option-btn').forEach(b => {
+                    const txt = b.innerText.trim();
+                    if (
+                        ((state.mode === 'symbol' || state.mode === 'desc') && txt === correct.sym) ||
+                        (state.mode === 'name' && txt === correct.name) ||
+                        (state.mode === 'number' && txt === `${correct.num}번`)
+                    ) {
+                        b.classList.remove('glass');
+                        b.classList.add('bg-emerald-600/80', 'border-emerald-400', 'text-white');
+                    }
+                });
+            }
+
+            updateGameHUD();
+
+            setTimeout(() => {
+                state.currentIdx++;
+                if (state.lives <= 0 || state.currentIdx >= state.questions.length) {
+                    finishGame();
+                } else {
+                    renderQuestion();
+                }
+            }, 950);
+        }
+
+        // 게임 종료 및 결과 화면
+        function finishGame() {
+            const isCleared = state.lives > 0;
+            if (isCleared) playSound('win');
+
+            if (state.score > state.bestScore) {
+                state.bestScore = state.score;
+                localStorage.setItem('pt_best_score', state.bestScore.toString());
+            }
+
+            document.getElementById('gameProgress').style.width = '100%';
+            document.getElementById('resultEmoji').textContent = isCleared ? '🏆' : '💪';
+            document.getElementById('resultTitle').textContent = isCleared ? '스테이지 클리어!' : '아쉬워요! 게임 오버';
+            document.getElementById('resultSub').textContent = isCleared
+                ? '주기율표 원소들을 완벽하게 외우고 계시네요!'
+                : '틀린 원소를 복습하고 다시 도전해보세요.';
+
+            const totalAnswered = state.currentIdx;
+            const accuracy = totalAnswered > 0 ? Math.round((state.correctCount / totalAnswered) * 100) : 0;
+            document.getElementById('resScore').textContent = state.score;
+            document.getElementById('resAccuracy').textContent = `${accuracy}%`;
+            document.getElementById('resMaxCombo').textContent = state.maxCombo;
+
+            const wrongWrap = document.getElementById('wrongListWrap');
+            const wrongList = document.getElementById('wrongList');
+            wrongList.innerHTML = '';
+
+            if (state.wrongElements.length > 0) {
+                wrongWrap.classList.remove('hidden');
+                state.wrongElements.forEach(el => {
+                    const badge = document.createElement('span');
+                    badge.className = `px-2.5 py-1 rounded-lg text-xs font-bold border cat-${el.cat}`;
+                    badge.textContent = `${el.num}. ${el.sym} (${el.name})`;
+                    wrongList.appendChild(badge);
+                });
+            } else {
+                wrongWrap.classList.add('hidden');
+            }
+
+            showScreen('result');
+        }
+
+        // 주기율표 도감 렌더링 (1~7주기 + 란타넘족/악티늄족)
+        function renderPeriodicTable() {
+            const grid = document.getElementById('ptGrid');
+            grid.innerHTML = '';
+
+            // 1~7주기 + 빈 줄(8행) + 란타넘족(9행) + 악티늄족(10행)
+            for (let r = 1; r <= 10; r++) {
+                if (r === 8) {
+                    const spacer = document.createElement('div');
+                    spacer.style.gridColumn = '1 / span 18';
+                    spacer.className = 'h-3';
+                    grid.appendChild(spacer);
+                    continue;
+                }
+
+                for (let c = 1; c <= 18; c++) {
+                    // 란타넘족/악티늄족 위치 표시 박스
+                    if (r === 6 && c === 3) {
+                        const marker = document.createElement('div');
+                        marker.className = 'cat-lanthanide/40 border border-dashed border-pink-400/60 rounded-lg p-1 flex flex-col items-center justify-center text-[9px] font-bold text-pink-200 select-none';
+                        marker.innerHTML = '<span>57~71</span><span>란타넘족</span>';
+                        grid.appendChild(marker);
+                        continue;
+                    }
+                    if (r === 7 && c === 3) {
+                        const marker = document.createElement('div');
+                        marker.className = 'cat-actinide/40 border border-dashed border-teal-400/60 rounded-lg p-1 flex flex-col items-center justify-center text-[9px] font-bold text-teal-200 select-none';
+                        marker.innerHTML = '<span>89~103</span><span>악티늄족</span>';
+                        grid.appendChild(marker);
+                        continue;
+                    }
+
+                    const el = ELEMENTS.find(item => item.r === r && item.c === c);
+                    const cell = document.createElement('div');
+                    if (el) {
+                        cell.className = `cat-${el.cat} border rounded-lg p-1 flex flex-col items-center justify-center cursor-pointer hover:scale-110 hover:z-10 transition shadow-md select-none min-h-[50px]`;
+                        cell.innerHTML = `
+                            <span class="text-[8px] font-mono-num opacity-80 leading-none">${el.num}</span>
+                            <span class="text-sm font-mono-num font-black leading-tight">${el.sym}</span>
+                            <span class="text-[8px] font-bold truncate max-w-full">${el.name}</span>
+                        `;
+                        cell.onclick = () => selectDexElement(el);
+                    } else {
+                        cell.className = 'pointer-events-none';
+                    }
+                    grid.appendChild(cell);
+                }
+            }
+        }
+
+        function selectDexElement(el) {
+            playSound('click');
+            document.getElementById('detailBadge').className = `w-20 h-20 rounded-xl border-2 flex flex-col items-center justify-center shrink-0 cat-${el.cat}`;
+            document.getElementById('dNum').textContent = el.num;
+            document.getElementById('dSym').textContent = el.sym;
+            document.getElementById('dName').textContent = el.name;
+            document.getElementById('dEn').textContent = el.en;
+            document.getElementById('dCat').textContent = el.catKr;
+            document.getElementById('dDesc').textContent = el.desc;
+        }
+
+        // 초기화
+        window.onload = function() {
+            document.getElementById('homeBestScore').textContent = state.bestScore;
+        };
+    </script>
+</body>
+</html>

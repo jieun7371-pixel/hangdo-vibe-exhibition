@@ -1,0 +1,834 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Face Drive - 웹캠 얼굴 인식 레이싱</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Google Fonts -->
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;800&family=Orbitron:wght@600;800;900&display=swap" rel="stylesheet">
+  <!-- MediaPipe Hands -->
+  <script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils/camera_utils.js" crossorigin="anonymous"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands/hands.js" crossorigin="anonymous"></script>
+
+  <style>
+    * {
+      box-sizing: border-box;
+      user-select: none;
+    }
+    body {
+      margin: 0;
+      padding: 0;
+      background: radial-gradient(circle at top, #1e1b4b 0%, #09090b 65%);
+      color: #f8fafc;
+      font-family: 'Inter', sans-serif;
+      overflow: hidden;
+      height: 100vh;
+      width: 100vw;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+    }
+    .font-orbitron {
+      font-family: 'Orbitron', sans-serif;
+    }
+    #game-container {
+      position: relative;
+      width: 100%;
+      max-width: 520px;
+      height: 100vh;
+      max-height: 900px;
+      box-shadow: 0 0 50px rgba(56, 189, 248, 0.25);
+      border-left: 2px solid rgba(56, 189, 248, 0.3);
+      border-right: 2px solid rgba(56, 189, 248, 0.3);
+      overflow: hidden;
+      background: #18181b;
+    }
+    canvas#gameCanvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
+    /* 웹캠 프리뷰 좌우 반전 */
+    #webcamVideo {
+      transform: scaleX(-1);
+      object-fit: cover;
+    }
+    .neon-text {
+      text-shadow: 0 0 10px rgba(56, 189, 248, 0.8), 0 0 20px rgba(56, 189, 248, 0.5);
+    }
+    .neon-border {
+      box-shadow: 0 0 15px rgba(56, 189, 248, 0.4), inset 0 0 10px rgba(56, 189, 248, 0.2);
+    }
+    /* 커스텀 슬라이더 */
+    input[type="range"] {
+      accent-color: #38bdf8;
+    }
+    /* 애니메이션 */
+    @keyframes pulse-glow {
+      0%, 100% { box-shadow: 0 0 15px rgba(56, 189, 248, 0.5); }
+      50% { box-shadow: 0 0 30px rgba(56, 189, 248, 0.9); }
+    }
+    .btn-start {
+      animation: pulse-glow 2s infinite;
+    }
+  </style>
+</head>
+<body>
+
+  <div id="game-container" class="sm:rounded-2xl sm:h-[94vh]">
+    <!-- 메인 게임 캔버스 -->
+    <canvas id="gameCanvas"></canvas>
+
+    <!-- 상단 HUD (점수, 최고 점수, 속도) -->
+    <div class="absolute top-3 left-3 right-3 flex justify-between items-start gap-2 pointer-events-none z-10">
+      <div class="bg-slate-900/80 backdrop-blur-md border border-sky-500/40 rounded-xl px-3 py-2 flex flex-col">
+        <span class="text-[10px] uppercase tracking-wider text-sky-400 font-semibold">SCORE</span>
+        <span id="scoreEl" class="font-orbitron text-xl font-bold text-white leading-tight">0</span>
+      </div>
+      <div class="bg-slate-900/80 backdrop-blur-md border border-purple-500/40 rounded-xl px-3 py-2 flex flex-col items-center">
+        <span class="text-[10px] uppercase tracking-wider text-purple-400 font-semibold">SPEED</span>
+        <span class="font-orbitron text-xl font-bold text-white leading-tight"><span id="speedEl">100</span> <span class="text-xs font-normal text-slate-300">km/h</span></span>
+      </div>
+      <div class="bg-slate-900/80 backdrop-blur-md border border-amber-500/40 rounded-xl px-3 py-2 flex flex-col items-end">
+        <span class="text-[10px] uppercase tracking-wider text-amber-400 font-semibold">BEST</span>
+        <span id="bestScoreEl" class="font-orbitron text-xl font-bold text-amber-300 leading-tight">0</span>
+      </div>
+    </div>
+
+    <!-- 우측 하단 웹캠 미니 프리뷰 및 방향 표시 -->
+    <div id="webcamBox" class="hidden fixed top-4 right-4 sm:top-auto sm:bottom-6 sm:right-6 w-32 sm:w-44 bg-slate-900/90 border-2 border-sky-500/60 rounded-xl overflow-hidden shadow-2xl z-40">
+      <div class="relative w-full h-24 sm:h-28 bg-black">
+        <video id="webcamVideo" class="w-full h-full" autoplay playsinline muted></video>
+        <!-- 손 인식 상태 배지 -->
+        <div id="faceStatusBadge" class="absolute top-1 left-1 px-1.5 py-0.5 rounded bg-slate-900/80 text-[10px] font-bold flex items-center gap-1">
+          <span id="statusDot" class="w-2 h-2 rounded-full bg-red-500 inline-block"></span>
+          <span id="statusText" class="text-slate-200">손 찾는 중</span>
+        </div>
+        <!-- 부스터 배지 -->
+        <div id="boostBadge" class="hidden absolute top-1 right-1 px-1.5 py-0.5 rounded bg-sky-500 text-white text-[9px] font-black animate-pulse">
+          BOOST x2
+        </div>
+        <!-- 손 상태 가이드 바 -->
+        <div class="absolute bottom-1 left-1 right-1 bg-slate-900/85 rounded-md h-5 flex items-center justify-between px-1.5 text-[10px] font-bold">
+          <span id="handLeftUI" class="text-slate-400">왼손:✋</span>
+          <span id="handRightUI" class="text-slate-400">오른손:✋</span>
+        </div>
+      </div>
+      <!-- 조향 민감도 조절 -->
+      <div class="p-1.5 flex flex-col gap-1 bg-slate-900/95">
+        <div class="flex items-center justify-between text-[10px] text-slate-300">
+          <span>조향 속도</span>
+          <span id="sensValue">2.5</span>
+        </div>
+        <input id="sensSlider" type="range" min="1.2" max="4.5" step="0.1" value="2.5" class="w-full h-1.5 cursor-pointer" />
+      </div>
+    </div>
+
+    <!-- 시작 화면 오버레이 -->
+    <div id="startOverlay" class="absolute inset-0 bg-slate-950/85 backdrop-blur-sm flex flex-col items-center justify-center p-6 text-center z-30">
+      <div class="mb-2 px-3 py-1 rounded-full bg-sky-500/20 border border-sky-400/50 text-sky-300 text-xs font-semibold tracking-widest uppercase">
+        Webcam Hand AI Racing
+      </div>
+      <h1 class="font-orbitron text-4xl sm:text-5xl font-black text-white neon-text mb-3">
+        HAND<br/><span class="text-sky-400">DRIVE</span>
+      </h1>
+      <p class="text-slate-300 text-sm max-w-xs mb-5 leading-relaxed">
+        웹캠에 <span class="text-sky-300 font-bold">두 손</span>을 보여주고 주먹을 쥐어 조종하세요!<br/>
+        두 손을 다 쥐면 <span class="text-amber-300 font-bold">부스터(점수 2배)</span>가 발동됩니다.
+      </p>
+
+      <div class="w-full max-w-xs bg-slate-900/80 border border-slate-700 rounded-xl p-4 mb-6 text-left text-xs text-slate-300 space-y-2">
+        <div class="flex items-center justify-between">
+          <span>✋ 두 손 다 펼침</span>
+          <span class="text-slate-400">직진 (조향 안 함)</span>
+        </div>
+        <div class="flex items-center justify-between">
+          <span>✊ 왼손만 주먹</span>
+          <span class="text-sky-300 font-bold">왼쪽으로 조향</span>
+        </div>
+        <div class="flex items-center justify-between">
+          <span>✊ 오른손만 주먹</span>
+          <span class="text-sky-300 font-bold">오른쪽으로 조향</span>
+        </div>
+        <div class="flex items-center justify-between">
+          <span>✊✊ 두 손 다 주먹</span>
+          <span class="text-amber-300 font-bold">직진 + 부스터 x2</span>
+        </div>
+        <div class="pt-1 border-t border-slate-800 text-[11px] text-slate-400">
+          키보드: <kbd class="px-1 bg-slate-800 rounded text-sky-300">←</kbd> <kbd class="px-1 bg-slate-800 rounded text-sky-300">→</kbd> 조향, <kbd class="px-1 bg-slate-800 rounded text-amber-300">Space</kbd> 부스터
+        </div>
+      </div>
+
+      <button id="startWebcamBtn" class="btn-start w-full max-w-xs py-3.5 rounded-xl bg-gradient-to-r from-sky-500 to-indigo-500 hover:from-sky-400 hover:to-indigo-400 text-white font-bold text-base transition transform active:scale-95 cursor-pointer mb-3">
+        게임 시작 (웹캠 허용)
+      </button>
+      <button id="startKeyboardBtn" class="w-full max-w-xs py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-600 text-slate-200 font-semibold text-sm transition cursor-pointer">
+        키보드 모드로만 플레이
+      </button>
+    </div>
+
+    <!-- 로딩 오버레이 -->
+    <div id="loadingOverlay" class="hidden absolute inset-0 bg-slate-950/90 backdrop-blur-md flex flex-col items-center justify-center p-6 text-center z-40">
+      <div class="w-12 h-12 border-4 border-sky-500/30 border-t-sky-400 rounded-full animate-spin mb-4"></div>
+      <p id="loadingText" class="text-sky-300 font-semibold text-base mb-1">카메라 및 손 인식 모델 로딩 중...</p>
+      <p class="text-slate-400 text-xs">잠시만 기다려 주세요. (최초 1회 약 3~5초 소요)</p>
+    </div>
+
+    <!-- 게임 오버 오버레이 -->
+    <div id="gameOverOverlay" class="hidden absolute inset-0 bg-slate-950/85 backdrop-blur-sm flex flex-col items-center justify-center p-6 text-center z-30">
+      <h2 class="font-orbitron text-4xl font-black text-rose-500 mb-2 drop-shadow-[0_0_15px_rgba(244,63,94,0.7)]">
+        GAME OVER
+      </h2>
+      <p class="text-slate-300 text-sm mb-6">충돌했습니다! 다시 도전해 보세요.</p>
+
+      <div class="w-full max-w-xs bg-slate-900/90 border border-slate-700 rounded-2xl p-5 mb-6 space-y-3">
+        <div class="flex justify-between items-center border-b border-slate-800 pb-2">
+          <span class="text-slate-400 text-sm">최종 점수</span>
+          <span id="finalScoreEl" class="font-orbitron text-2xl font-bold text-white">0</span>
+        </div>
+        <div class="flex justify-between items-center">
+          <span class="text-slate-400 text-sm">최고 점수</span>
+          <span id="finalBestEl" class="font-orbitron text-2xl font-bold text-amber-400">0</span>
+        </div>
+        <div id="newRecordBadge" class="hidden mt-1 py-1 rounded bg-amber-500/20 border border-amber-400/50 text-amber-300 text-xs font-bold">
+          🎉 최고 기록 경신!
+        </div>
+      </div>
+
+      <button id="restartBtn" class="btn-start w-full max-w-xs py-3.5 rounded-xl bg-gradient-to-r from-sky-500 to-indigo-500 hover:from-sky-400 hover:to-indigo-400 text-white font-bold text-base transition transform active:scale-95 cursor-pointer">
+        다시 하기
+      </button>
+    </div>
+
+    <!-- 알림 메시지 박스 (alert 대체) -->
+    <div id="toastBox" class="hidden absolute top-20 left-1/2 -translate-x-1/2 bg-rose-600/95 text-white text-xs font-semibold px-4 py-2 rounded-full shadow-lg z-50 whitespace-nowrap">
+    </div>
+  </div>
+
+  <script>
+    // =========================================================
+    // 1. DOM 요소 참조
+    // =========================================================
+    const canvas = document.getElementById('gameCanvas');
+    const ctx = canvas.getContext('2d');
+    const container = document.getElementById('game-container');
+
+    const scoreEl = document.getElementById('scoreEl');
+    const speedEl = document.getElementById('speedEl');
+    const bestScoreEl = document.getElementById('bestScoreEl');
+
+    const startOverlay = document.getElementById('startOverlay');
+    const loadingOverlay = document.getElementById('loadingOverlay');
+    const gameOverOverlay = document.getElementById('gameOverOverlay');
+    const webcamBox = document.getElementById('webcamBox');
+
+    const startWebcamBtn = document.getElementById('startWebcamBtn');
+    const startKeyboardBtn = document.getElementById('startKeyboardBtn');
+    const restartBtn = document.getElementById('restartBtn');
+
+    const finalScoreEl = document.getElementById('finalScoreEl');
+    const finalBestEl = document.getElementById('finalBestEl');
+    const newRecordBadge = document.getElementById('newRecordBadge');
+
+    const webcamVideo = document.getElementById('webcamVideo');
+    const statusDot = document.getElementById('statusDot');
+    const statusText = document.getElementById('statusText');
+    const boostBadge = document.getElementById('boostBadge');
+    const handLeftUI = document.getElementById('handLeftUI');
+    const handRightUI = document.getElementById('handRightUI');
+
+    const sensSlider = document.getElementById('sensSlider');
+    const sensValue = document.getElementById('sensValue');
+    const toastBox = document.getElementById('toastBox');
+
+    // =========================================================
+    // 2. 게임 상태 및 설정 변수
+    // =========================================================
+    const LANE_COUNT = 4;
+    let cw = 0, ch = 0;
+    let roadLeft = 0, roadRight = 0, roadWidth = 0, laneWidth = 0;
+
+    let isRunning = false;
+    let isGameOver = false;
+    let animationId = null;
+
+    let score = 0;
+    let bestScore = parseInt(localStorage.getItem('face_drive_best') || '0', 10);
+    bestScoreEl.textContent = bestScore;
+
+    // 속도 및 스크롤
+    let baseSpeed = 5.5;      // 기본 도로/장애물 스크롤 속도 (px/frame 기준)
+    let currentSpeed = baseSpeed;
+    let roadOffset = 0;
+    let spawnTimer = 0;
+    let lastTime = 0;
+
+    // 플레이어 차량
+    const player = {
+      x: 0,
+      targetX: 0,
+      y: 0,
+      w: 44,
+      h: 76,
+      color: '#38bdf8',
+      tilt: 0
+    };
+
+    // 장애물 차량 배열 및 색상 팔레트
+    let enemies = [];
+    const ENEMY_COLORS = ['#ef4444', '#f59e0b', '#10b981', '#a855f7', '#ec4899', '#e2e8f0'];
+
+    // 입력 상태 (키보드 + 손 인식)
+    const keys = { left: false, right: false, boost: false };
+    let useWebcam = false;
+    let handsInstance = null;
+    let cameraInstance = null;
+    let isHandDetected = false;
+    let leftFist = false;
+    let rightFist = false;
+    let isBoosting = false;
+    let sensitivity = parseFloat(sensSlider.value);
+
+    // =========================================================
+    // 3. 유틸리티 & UI 함수
+    // =========================================================
+    function showToast(msg, duration = 3000) {
+      toastBox.textContent = msg;
+      toastBox.classList.remove('hidden');
+      clearTimeout(showToast.timer);
+      showToast.timer = setTimeout(() => {
+        toastBox.classList.add('hidden');
+      }, duration);
+    }
+
+    function resizeCanvas() {
+      cw = container.clientWidth;
+      ch = container.clientHeight;
+      canvas.width = cw;
+      canvas.height = ch;
+
+      // 도로 영역 설정 (좌우 갓길 10%씩 확보)
+      const margin = Math.max(24, cw * 0.08);
+      roadLeft = margin;
+      roadRight = cw - margin;
+      roadWidth = roadRight - roadLeft;
+      laneWidth = roadWidth / LANE_COUNT;
+
+      // 차량 크기를 차선 너비에 맞게 자동 조정
+      player.w = Math.min(48, laneWidth * 0.58);
+      player.h = player.w * 1.72;
+      player.y = ch - player.h - 32;
+
+      if (!isRunning) {
+        player.x = cw / 2;
+        player.targetX = cw / 2;
+      }
+    }
+
+    window.addEventListener('resize', resizeCanvas);
+    resizeCanvas();
+
+    sensSlider.addEventListener('input', (e) => {
+      sensitivity = parseFloat(e.target.value);
+      sensValue.textContent = sensitivity.toFixed(1);
+    });
+
+    // 키보드 이벤트
+    window.addEventListener('keydown', (e) => {
+      if (e.key === 'ArrowLeft' || e.key === 'a' || e.key === 'A') keys.left = true;
+      if (e.key === 'ArrowRight' || e.key === 'd' || e.key === 'D') keys.right = true;
+      if (e.key === ' ') keys.boost = true;
+    });
+    window.addEventListener('keyup', (e) => {
+      if (e.key === 'ArrowLeft' || e.key === 'a' || e.key === 'A') keys.left = false;
+      if (e.key === 'ArrowRight' || e.key === 'd' || e.key === 'D') keys.right = false;
+      if (e.key === ' ') keys.boost = false;
+    });
+
+    function calibrateFace() {
+      if (!isFaceDetected) {
+        showToast('얼굴이 인식된 상태에서 정면을 바라봐 주세요.');
+        return;
+      }
+      neutralFaceOffset = rawFaceOffset;
+      showToast('정면 기준점이 재설정되었습니다!');
+    }
+
+    // 키보드 이벤트
+    window.addEventListener('keydown', (e) => {
+      if (e.key === 'ArrowLeft' || e.key === 'a' || e.key === 'A') keys.left = true;
+      if (e.key === 'ArrowRight' || e.key === 'd' || e.key === 'D') keys.right = true;
+      if ((e.key === 'c' || e.key === 'C') && useWebcam) calibrateFace();
+    });
+    window.addEventListener('keyup', (e) => {
+      if (e.key === 'ArrowLeft' || e.key === 'a' || e.key === 'A') keys.left = false;
+      if (e.key === 'ArrowRight' || e.key === 'd' || e.key === 'D') keys.right = false;
+    });
+
+    // 모바일 터치 대체 조작
+    canvas.addEventListener('touchstart', (e) => {
+      if (!isRunning) return;
+      const touchX = e.touches[0].clientX - canvas.getBoundingClientRect().left;
+      if (touchX < cw / 2) keys.left = true;
+      else keys.right = true;
+    }, { passive: true });
+    canvas.addEventListener('touchend', () => {
+      keys.left = false;
+      keys.right = false;
+    });
+
+    // =========================================================
+    // 4. MediaPipe Hands 초기화 및 주먹 인식
+    // =========================================================
+    async function initWebcamAndHands() {
+      loadingOverlay.classList.remove('hidden');
+      try {
+        const stream = await navigator.mediaDevices.getUserMedia({
+          video: { width: { ideal: 320 }, height: { ideal: 240 }, facingMode: 'user' },
+          audio: false
+        });
+        webcamVideo.srcObject = stream;
+        await webcamVideo.play();
+
+        if (!handsInstance) {
+          handsInstance = new Hands({
+            locateFile: (file) => `https://cdn.jsdelivr.net/npm/@mediapipe/hands/${file}`
+          });
+          handsInstance.setOptions({
+            maxNumHands: 2,
+            modelComplexity: 1,
+            minDetectionConfidence: 0.6,
+            minTrackingConfidence: 0.5
+          });
+          handsInstance.onResults(onHandResults);
+        }
+
+        cameraInstance = new Camera(webcamVideo, {
+          onFrame: async () => {
+            if (handsInstance) {
+              await handsInstance.send({ image: webcamVideo });
+            }
+          },
+          width: 320,
+          height: 240
+        });
+        await cameraInstance.start();
+
+        useWebcam = true;
+        webcamBox.classList.remove('hidden');
+        loadingOverlay.classList.add('hidden');
+        startGame();
+      } catch (err) {
+        console.error('웹캠 초기화 실패:', err);
+        loadingOverlay.classList.add('hidden');
+        showToast('웹캠을 사용할 수 없어 키보드 모드로 시작합니다.');
+        useWebcam = false;
+        startGame();
+      }
+    }
+
+    // 손가락 끝이 손바닥 안쪽으로 접혀있는지 판별하여 주먹 여부 반환
+    function isHandFist(lm) {
+      const wrist = lm[0];
+      const fingerTips = [8, 12, 16, 20]; // 검지, 중지, 약지, 새끼 끝
+      const fingerPips = [6, 10, 14, 18]; // 중간 마디
+      let curledCount = 0;
+
+      for (let i = 0; i < 4; i++) {
+        const tipDist = Math.hypot(lm[fingerTips[i]].x - wrist.x, lm[fingerTips[i]].y - wrist.y);
+        const pipDist = Math.hypot(lm[fingerPips[i]].x - wrist.x, lm[fingerPips[i]].y - wrist.y);
+        if (tipDist < pipDist * 1.1) {
+          curledCount++;
+        }
+      }
+      return curledCount >= 3;
+    }
+
+    function onHandResults(results) {
+      leftFist = false;
+      rightFist = false;
+
+      if (results.multiHandLandmarks && results.multiHandLandmarks.length > 0) {
+        isHandDetected = true;
+
+        results.multiHandLandmarks.forEach((lm) => {
+          // 거울 모드 기준: 원본 영상에서 x > 0.5가 화면상 왼쪽(왼손), x <= 0.5가 화면상 오른쪽(오른손)
+          const palmX = lm[9].x;
+          const fist = isHandFist(lm);
+          if (palmX > 0.5) {
+            leftFist = fist;
+          } else {
+            rightFist = fist;
+          }
+        });
+
+        statusDot.className = 'w-2 h-2 rounded-full bg-emerald-400 inline-block';
+        statusText.textContent = '손 인식 완료';
+      } else {
+        isHandDetected = false;
+        statusDot.className = 'w-2 h-2 rounded-full bg-amber-400 inline-block';
+        statusText.textContent = '손 찾는 중';
+      }
+
+      updateHandUI();
+    }
+
+    function updateHandUI() {
+      handLeftUI.textContent = leftFist ? '왼손:✊' : '왼손:✋';
+      handLeftUI.className = leftFist ? 'text-sky-400 font-black' : 'text-slate-400';
+      handRightUI.textContent = rightFist ? '오른손:✊' : '오른손:✋';
+      handRightUI.className = rightFist ? 'text-sky-400 font-black' : 'text-slate-400';
+      boostBadge.classList.toggle('hidden', !isBoosting);
+    }
+
+    // =========================================================
+    // 5. 게임 로직 (시작, 장애물 생성, 업데이트, 충돌)
+    // =========================================================
+    function startGame() {
+      startOverlay.classList.add('hidden');
+      gameOverOverlay.classList.add('hidden');
+
+      score = 0;
+      currentSpeed = baseSpeed;
+      roadOffset = 0;
+      spawnTimer = 0;
+      enemies = [];
+      isGameOver = false;
+      isRunning = true;
+      isBoosting = false;
+
+      player.x = cw / 2;
+      player.targetX = cw / 2;
+      player.tilt = 0;
+
+      scoreEl.textContent = '0';
+      speedEl.textContent = '100';
+      updateHandUI();
+
+      lastTime = performance.now();
+      if (animationId) cancelAnimationFrame(animationId);
+      animationId = requestAnimationFrame(gameLoop);
+    }
+
+    function spawnEnemyWave() {
+      // 모든 차선이 막히지 않도록 최대 (LANE_COUNT - 1)개까지만 동시 생성
+      const maxCars = score > 300 ? 2 : 1;
+      const count = Math.random() < (score > 150 ? 0.45 : 0.2) ? maxCars : 1;
+
+      const availableLanes = [0, 1, 2, 3];
+      // 셔플
+      for (let i = availableLanes.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [availableLanes[i], availableLanes[j]] = [availableLanes[j], availableLanes[i]];
+      }
+
+      for (let i = 0; i < count; i++) {
+        const lane = availableLanes[i];
+        const w = player.w * (0.95 + Math.random() * 0.12);
+        const h = w * 1.65;
+        const x = roadLeft + lane * laneWidth + laneWidth / 2;
+        const y = -h - Math.random() * 40;
+
+        // 같은 차선에 너무 가까운 차량이 있으면 생성 생략
+        const tooClose = enemies.some(e => Math.abs(e.x - x) < laneWidth * 0.5 && e.y < h * 1.5);
+        if (!tooClose) {
+          enemies.push({
+            x,
+            y,
+            w,
+            h,
+            speedOffset: (Math.random() - 0.3) * 1.2,
+            color: ENEMY_COLORS[Math.floor(Math.random() * ENEMY_COLORS.length)]
+          });
+        }
+      }
+    }
+
+    function update(dt) {
+      // dt 보정 (60fps 기준)
+      const factor = Math.min(dt / 16.67, 2.5);
+
+      // 조향 및 부스터 상태 결정 (손 인식 우선, 키보드 보조)
+      let steerDir = 0; // -1: 왼쪽, 0: 직진, 1: 오른쪽
+      isBoosting = false;
+
+      if (useWebcam && isHandDetected && !keys.left && !keys.right && !keys.boost) {
+        if (leftFist && rightFist) {
+          // 두 손 다 주먹: 직진 + 부스터
+          steerDir = 0;
+          isBoosting = true;
+        } else if (leftFist) {
+          // 왼손만 주먹: 왼쪽 조향
+          steerDir = -1;
+        } else if (rightFist) {
+          // 오른손만 주먹: 오른쪽 조향
+          steerDir = 1;
+        } else {
+          // 두 손 다 펼침: 조향 없음
+          steerDir = 0;
+        }
+      } else {
+        if (keys.boost) {
+          isBoosting = true;
+        }
+        if (keys.left && !keys.right) steerDir = -1;
+        else if (keys.right && !keys.left) steerDir = 1;
+      }
+
+      boostBadge.classList.toggle('hidden', !isBoosting);
+
+      // 점수 증가 및 속도에 따른 난이도 상승 (부스터 시 점수 2배)
+      const scoreMultiplier = isBoosting ? 2.0 : 1.0;
+      score += 0.12 * factor * scoreMultiplier * (1 + (currentSpeed - baseSpeed) * 0.08);
+      const displayScore = Math.floor(score);
+      scoreEl.textContent = displayScore;
+
+      const speedBoost = Math.floor(displayScore / 100) * 0.9 + (displayScore % 100) * 0.009;
+      const boosterAdd = isBoosting ? 4.5 : 0;
+      currentSpeed = Math.min(22, baseSpeed + speedBoost + boosterAdd);
+      speedEl.textContent = Math.floor(100 + (currentSpeed - baseSpeed) * 18);
+
+      // 도로 스크롤
+      roadOffset = (roadOffset + currentSpeed * 1.35 * factor) % 60;
+
+      // 플레이어 이동 처리
+      const minX = roadLeft + player.w / 2 + 6;
+      const maxX = roadRight - player.w / 2 - 6;
+      const moveSpeed = (3.2 * sensitivity) * factor;
+
+      player.targetX += steerDir * moveSpeed;
+      player.targetX = Math.max(minX, Math.min(maxX, player.targetX));
+      const dx = player.targetX - player.x;
+      player.x += dx * 0.28;
+      player.tilt = Math.max(-0.22, Math.min(0.22, dx * 0.018));
+
+      // 장애물 차량 생성
+      spawnTimer += dt;
+      const spawnInterval = Math.max(480, 1250 - (currentSpeed - baseSpeed) * 75);
+      if (spawnTimer >= spawnInterval) {
+        spawnTimer = 0;
+        spawnEnemyWave();
+      }
+
+      // 장애물 이동 및 충돌 판정
+      for (let i = enemies.length - 1; i >= 0; i--) {
+        const e = enemies[i];
+        e.y += (currentSpeed * 0.85 + e.speedOffset) * factor;
+
+        if (e.y - e.h > ch + 50) {
+          enemies.splice(i, 1);
+          continue;
+        }
+
+        // 히트박스(약간의 여유를 두어 억울한 충돌 방지)
+        const padX = player.w * 0.16;
+        const padY = player.h * 0.12;
+        if (
+          Math.abs(player.x - e.x) < (player.w + e.w) / 2 - padX &&
+          Math.abs(player.y + player.h / 2 - (e.y + e.h / 2)) < (player.h + e.h) / 2 - padY
+        ) {
+          triggerGameOver(displayScore);
+          return;
+        }
+      }
+    }
+
+    function triggerGameOver(finalScore) {
+      isRunning = false;
+      isGameOver = true;
+
+      let isNewRecord = false;
+      if (finalScore > bestScore) {
+        bestScore = finalScore;
+        localStorage.setItem('face_drive_best', String(bestScore));
+        bestScoreEl.textContent = bestScore;
+        isNewRecord = true;
+      }
+
+      finalScoreEl.textContent = finalScore;
+      finalBestEl.textContent = bestScore;
+      newRecordBadge.classList.toggle('hidden', !isNewRecord);
+      gameOverOverlay.classList.remove('hidden');
+    }
+
+    // =========================================================
+    // 6. 렌더링 (도로, 자동차 그래픽)
+    // =========================================================
+    function drawRoad() {
+      // 갓길 (어두운 초록/남색 네온 감성)
+      ctx.fillStyle = '#0f172a';
+      ctx.fillRect(0, 0, cw, ch);
+
+      // 아스팔트 도로
+      const roadGrad = ctx.createLinearGradient(roadLeft, 0, roadRight, 0);
+      roadGrad.addColorStop(0, '#1e293b');
+      roadGrad.addColorStop(0.5, '#27272a');
+      roadGrad.addColorStop(1, '#1e293b');
+      ctx.fillStyle = roadGrad;
+      ctx.fillRect(roadLeft, 0, roadWidth, ch);
+
+      // 도로 양옆 네온 라인
+      ctx.strokeStyle = '#38bdf8';
+      ctx.lineWidth = 4;
+      ctx.shadowColor = '#38bdf8';
+      ctx.shadowBlur = 10;
+      ctx.beginPath();
+      ctx.moveTo(roadLeft, 0);
+      ctx.lineTo(roadLeft, ch);
+      ctx.moveTo(roadRight, 0);
+      ctx.lineTo(roadRight, ch);
+      ctx.stroke();
+      ctx.shadowBlur = 0;
+
+      // 차선 점선
+      ctx.strokeStyle = 'rgba(248, 250, 252, 0.35)';
+      ctx.lineWidth = 3;
+      ctx.setLineDash([28, 32]);
+      ctx.lineDashOffset = -roadOffset;
+
+      for (let i = 1; i < LANE_COUNT; i++) {
+        const lx = roadLeft + i * laneWidth;
+        ctx.beginPath();
+        ctx.moveTo(lx, -60);
+        ctx.lineTo(lx, ch + 60);
+        ctx.stroke();
+      }
+      ctx.setLineDash([]);
+    }
+
+    function drawCar(x, y, w, h, color, isPlayer = false, tilt = 0) {
+      ctx.save();
+      ctx.translate(x, y + h / 2);
+      ctx.rotate(tilt);
+
+      // 그림자
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.45)';
+      ctx.beginPath();
+      ctx.roundRect(-w / 2 + 3, -h / 2 + 6, w, h, 9);
+      ctx.fill();
+
+      // 바퀴
+      ctx.fillStyle = '#09090b';
+      const wheelW = 6, wheelH = 14;
+      ctx.fillRect(-w / 2 - 2, -h / 2 + 10, wheelW, wheelH);
+      ctx.fillRect(w / 2 - 4, -h / 2 + 10, wheelW, wheelH);
+      ctx.fillRect(-w / 2 - 2, h / 2 - 24, wheelW, wheelH);
+      ctx.fillRect(w / 2 - 4, h / 2 - 24, wheelW, wheelH);
+
+      // 차체
+      ctx.fillStyle = color;
+      ctx.beginPath();
+      ctx.roundRect(-w / 2, -h / 2, w, h, 10);
+      ctx.fill();
+
+      // 차체 하이라이트
+      ctx.strokeStyle = 'rgba(255,255,255,0.28)';
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+
+      // 앞유리 / 뒷유리
+      ctx.fillStyle = '#0f172a';
+      ctx.beginPath();
+      ctx.roundRect(-w / 2 + 5, -h / 2 + 16, w - 10, h * 0.22, 4);
+      ctx.fill();
+      ctx.beginPath();
+      ctx.roundRect(-w / 2 + 6, h / 2 - 24, w - 12, h * 0.14, 3);
+      ctx.fill();
+
+      // 지붕
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.15)';
+      ctx.beginPath();
+      ctx.roundRect(-w / 2 + 7, -h / 2 + 34, w - 14, h * 0.22, 4);
+      ctx.fill();
+
+      if (isPlayer) {
+        // 부스터 불꽃 이펙트
+        if (isBoosting) {
+          ctx.fillStyle = '#38bdf8';
+          ctx.shadowColor = '#38bdf8';
+          ctx.shadowBlur = 18;
+          const flameH = 14 + Math.random() * 14;
+          ctx.beginPath();
+          ctx.moveTo(-w / 2 + 6, h / 2 - 2);
+          ctx.lineTo(-w / 2 + 12, h / 2 + flameH);
+          ctx.lineTo(-w / 2 + 18, h / 2 - 2);
+          ctx.fill();
+          ctx.beginPath();
+          ctx.moveTo(w / 2 - 18, h / 2 - 2);
+          ctx.lineTo(w / 2 - 12, h / 2 + flameH);
+          ctx.lineTo(w / 2 - 6, h / 2 - 2);
+          ctx.fill();
+          ctx.shadowBlur = 0;
+        }
+
+        // 플레이어 전조등
+        ctx.fillStyle = '#fef08a';
+        ctx.shadowColor = '#fef08a';
+        ctx.shadowBlur = 12;
+        ctx.fillRect(-w / 2 + 5, -h / 2 + 2, 9, 4);
+        ctx.fillRect(w / 2 - 14, -h / 2 + 2, 9, 4);
+        ctx.shadowBlur = 0;
+
+        // 후미등
+        ctx.fillStyle = '#f43f5e';
+        ctx.fillRect(-w / 2 + 6, h / 2 - 4, 8, 3);
+        ctx.fillRect(w / 2 - 14, h / 2 - 4, 8, 3);
+      } else {
+        // 장애물 차량 후미등 (아래쪽을 향함)
+        ctx.fillStyle = '#ef4444';
+        ctx.shadowColor = '#ef4444';
+        ctx.shadowBlur = 8;
+        ctx.fillRect(-w / 2 + 5, h / 2 - 4, 9, 4);
+        ctx.fillRect(w / 2 - 14, h / 2 - 4, 9, 4);
+        ctx.shadowBlur = 0;
+      }
+
+      ctx.restore();
+    }
+
+    function render() {
+      drawRoad();
+      for (const e of enemies) {
+        drawCar(e.x, e.y, e.w, e.h, e.color, false, 0);
+      }
+      drawCar(player.x, player.y, player.w, player.h, player.color, true, player.tilt);
+    }
+
+    function gameLoop(timestamp) {
+      if (!isRunning) return;
+      const dt = timestamp - lastTime;
+      lastTime = timestamp;
+
+      update(dt);
+      render();
+
+      if (isRunning) {
+        animationId = requestAnimationFrame(gameLoop);
+      }
+    }
+
+    // 초기 배경 렌더링
+    render();
+
+    // =========================================================
+    // 7. 버튼 이벤트 연결
+    // =========================================================
+    startWebcamBtn.addEventListener('click', () => {
+      initWebcamAndHands();
+    });
+
+    startKeyboardBtn.addEventListener('click', () => {
+      useWebcam = false;
+      webcamBox.classList.add('hidden');
+      startGame();
+    });
+
+    restartBtn.addEventListener('click', () => {
+      startGame();
+    });
+  </script>
+</body>
+</html>

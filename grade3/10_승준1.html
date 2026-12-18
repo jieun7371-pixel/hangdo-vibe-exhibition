@@ -1,0 +1,1007 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>그녀와의 50일 - 손희경 누나와 결혼하기</title>
+    <!-- Tailwind CSS 로드 -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts (Pretendard / Noto Sans KR) -->
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@300;400;500;700;900&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Noto Sans KR', sans-serif;
+            background: linear-gradient(135deg, #fce7f3 0%, #ede9fe 50%, #e0e7ff 100%);
+            min-height: 100vh;
+            margin: 0;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            overflow-x: hidden;
+        }
+
+        /* 부드러운 부유 애니메이션 */
+        @keyframes float {
+            0%, 100% { transform: translateY(0px); }
+            50% { transform: translateY(-6px); }
+        }
+        .animate-float {
+            animation: float 3s ease-in-out infinite;
+        }
+
+        /* 하트 펄스 */
+        @keyframes heartbeat {
+            0%, 100% { transform: scale(1); }
+            50% { transform: scale(1.15); }
+        }
+        .animate-heartbeat {
+            animation: heartbeat 1.5s ease-in-out infinite;
+        }
+
+        /* 페이드 인 */
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(10px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+        .fade-in {
+            animation: fadeIn 0.4s ease-out forwards;
+        }
+
+        /* 커스텀 스크롤바 */
+        ::-webkit-scrollbar {
+            width: 6px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #f3f4f6;
+            border-radius: 10px;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #f472b6;
+            border-radius: 10px;
+        }
+
+        /* 버튼 호버 효과 */
+        .choice-btn {
+            transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+        }
+        .choice-btn:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 10px 20px -5px rgba(236, 72, 153, 0.25);
+        }
+        .choice-btn:active {
+            transform: translateY(0px);
+        }
+
+        /* 8비트 픽셀 아트 선명하게 렌더링 */
+        .pixel-art {
+            image-rendering: pixelated;
+            image-rendering: crisp-edges;
+            shape-rendering: crispEdges;
+        }
+    </style>
+</head>
+<body class="p-2 sm:p-4">
+
+    <!-- 메인 게임 컨테이너 -->
+    <div id="game-app" class="w-full max-w-2xl bg-white/90 backdrop-blur-md rounded-3xl shadow-2xl border border-white/60 overflow-hidden flex flex-col min-h-[600px] sm:min-h-[680px]">
+        
+        <!-- 1. 인트로(시작) 화면 -->
+        <div id="intro-screen" class="flex-1 flex flex-col items-center justify-center p-6 sm:p-10 text-center space-y-6">
+            <div class="relative animate-float">
+                <div class="w-36 h-36 sm:w-44 sm:h-44 rounded-full bg-gradient-to-tr from-pink-200 to-purple-200 p-1.5 shadow-xl">
+                    <div id="intro-avatar" class="w-full h-full rounded-full bg-white flex items-center justify-center overflow-hidden">
+                        <!-- SVG 캐릭터 일러스트가 JS로 렌더링됩니다 -->
+                    </div>
+                </div>
+                <span class="absolute -bottom-2 -right-2 bg-rose-500 text-white text-xs font-bold px-3 py-1 rounded-full shadow-md">연상녀</span>
+            </div>
+
+            <div class="space-y-2">
+                <h1 class="text-3xl sm:text-4xl font-black text-gray-800 tracking-tight">
+                    그녀와의 <span class="text-rose-500">50일</span>
+                </h1>
+                <p class="text-sm sm:text-base font-medium text-purple-600">
+                    - 손희경 누나와 결혼하기 -
+                </p>
+            </div>
+
+            <div class="bg-pink-50/80 border border-pink-100 rounded-2xl p-4 sm:p-5 text-sm text-gray-600 max-w-md space-y-2 leading-relaxed">
+                <p>나보다 연상인 매력적인 그녀, <b>손희경 누나</b>.</p>
+                <p>앞으로 <b>15일</b> 동안 매일 하루에 한 번, 그녀의 마음을 사로잡고 미래를 함께 그려갈 선택을 하게 됩니다.</p>
+                <p class="text-xs text-rose-500 font-semibold pt-1">
+                    ※ 호감도가 0이 되어도 이별하지 않고 15일까지 계속 진행됩니다.<br>
+                    ※ 15일의 선택이 끝나고 운명의 <b>16일째</b>에 결혼식과 함께 그녀의 직업이 결정됩니다!
+                </p>
+            </div>
+
+            <button onclick="startGame()" class="mt-4 px-10 py-4 bg-gradient-to-r from-rose-500 to-pink-500 hover:from-rose-600 hover:to-pink-600 text-white font-bold text-lg rounded-2xl shadow-lg shadow-rose-300/50 transition-all hover:scale-105 active:scale-95">
+                연애 시작하기 💕
+            </button>
+        </div>
+
+        <!-- 2. 메인 플레이 화면 -->
+        <div id="play-screen" class="hidden flex-1 flex flex-col">
+            
+            <!-- 상단 상태 바 -->
+            <div class="bg-white/95 border-b border-pink-100 px-4 sm:px-6 py-3 sm:py-4 flex flex-wrap items-center justify-between gap-2 shadow-sm">
+                <div class="flex items-center space-x-3">
+                    <div class="bg-gradient-to-r from-rose-500 to-pink-500 text-white font-bold text-sm sm:text-base px-3 py-1 rounded-xl shadow-sm">
+                        DAY <span id="day-display">1</span> <span class="text-xs font-normal opacity-90">/ 15</span>
+                    </div>
+                    <div class="hidden sm:flex items-center space-x-1 text-xs font-medium text-purple-600 bg-purple-50 px-2.5 py-1 rounded-lg">
+                        <span>🎯 D-DAY:</span>
+                        <span id="dday-display">D-15</span>
+                    </div>
+                </div>
+
+                <!-- 호감도 게이지 -->
+                <div class="flex items-center space-x-2 flex-1 max-w-[220px] sm:max-w-[260px] justify-end">
+                    <span class="text-rose-500 animate-heartbeat text-lg">❤️</span>
+                    <div class="w-full">
+                        <div class="flex justify-between text-xs font-bold text-gray-700 mb-0.5">
+                            <span>호감도</span>
+                            <span id="affection-text" class="text-rose-600">50 / 100</span>
+                        </div>
+                        <div class="w-full bg-gray-200 rounded-full h-2.5 overflow-hidden">
+                            <div id="affection-bar" class="bg-gradient-to-r from-pink-400 to-rose-500 h-2.5 rounded-full transition-all duration-500" style="width: 50%"></div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 중앙 캐릭터 및 대화 영역 -->
+            <div class="flex-1 flex flex-col items-center justify-between p-4 sm:p-6 bg-gradient-to-b from-pink-50/40 to-purple-50/40">
+                
+                <!-- 캐릭터 프로필 & 현재 유망 직업 뱃지 -->
+                <div class="w-full flex flex-col items-center my-2">
+                    <div class="relative mb-3">
+                        <div id="character-container" class="w-32 h-32 sm:w-40 sm:h-40 rounded-full bg-gradient-to-tr from-pink-200 via-white to-purple-200 p-1.5 shadow-lg transition-all duration-300">
+                            <!-- 동적 SVG 표정 -->
+                        </div>
+                        <div id="mood-badge" class="absolute -top-1 -right-2 bg-white border border-pink-200 text-xs font-bold px-2.5 py-1 rounded-full shadow-sm text-gray-700">
+                            평온함
+                        </div>
+                    </div>
+
+                    <!-- 대화 박스 -->
+                    <div class="w-full bg-white rounded-2xl p-4 sm:p-5 shadow-md border border-pink-100 relative fade-in">
+                        <div class="absolute -top-3 left-6 bg-purple-600 text-white text-xs font-bold px-3 py-0.5 rounded-full shadow-sm">
+                            손희경 누나
+                        </div>
+                        <p id="dialogue-text" class="text-gray-800 text-sm sm:text-base leading-relaxed font-medium mt-1 min-h-[48px]">
+                            "우리 오늘부터 1일인 거지? 잘 부탁해, 연하남~"
+                        </p>
+                        <div id="event-feedback" class="hidden mt-2 pt-2 border-t border-dashed border-gray-200 text-xs font-bold"></div>
+                    </div>
+                </div>
+
+                <!-- 선택지 영역 -->
+                <div class="w-full space-y-2.5 mt-4" id="choices-container">
+                    <!-- JS로 선택지 버튼들이 렌더링됩니다 -->
+                </div>
+            </div>
+
+            <!-- 하단 미니 상태바 (진로 방향성 힌트) -->
+            <div class="bg-gray-50 border-t border-gray-100 px-4 py-2 flex items-center justify-between text-[11px] sm:text-xs text-gray-500">
+                <span id="career-hint">누나의 현재 관심사: 탐색 중...</span>
+                <button onclick="openStatusModal()" class="text-purple-600 hover:text-purple-800 font-semibold underline">
+                    내 기록 보기
+                </button>
+            </div>
+        </div>
+
+        <!-- 3. 15일 완료 -> 50일 결혼식 전환 화면 -->
+        <div id="transition-screen" class="hidden flex-1 flex flex-col items-center justify-center p-8 text-center space-y-6 bg-gradient-to-b from-purple-50 to-pink-50">
+            <div class="text-5xl animate-bounce">💍</div>
+            <div class="space-y-2">
+                <h2 class="text-2xl sm:text-3xl font-black text-gray-800">15일간의 선택이 끝났습니다!</h2>
+                <p class="text-gray-600 text-sm sm:text-base leading-relaxed">
+                    그동안 손희경 누나와 나눈 추억과 선택들이<br>
+                    드디어 결실을 맺는 <b>16일째</b>가 다가왔습니다...
+                </p>
+            </div>
+            <button onclick="showEnding()" class="px-8 py-3.5 bg-gradient-to-r from-purple-600 to-rose-500 text-white font-bold rounded-2xl shadow-lg hover:scale-105 transition-all">
+                16일째 결혼식장으로 가기 ✨
+            </button>
+        </div>
+
+        <!-- 4. 엔딩 / 게임오버 화면 -->
+        <div id="ending-screen" class="hidden flex-1 flex flex-col items-center justify-center p-6 sm:p-8 text-center space-y-5 overflow-y-auto">
+            <div id="ending-badge" class="px-4 py-1 rounded-full text-xs font-bold tracking-wider uppercase"></div>
+            
+            <div class="relative">
+                <div id="ending-avatar" class="w-48 h-72 sm:w-56 sm:h-80 rounded-3xl p-2 shadow-xl bg-white border-4 border-pink-100 flex items-center justify-center overflow-hidden">
+                </div>
+            </div>
+
+            <div class="space-y-2 max-w-md">
+                <h2 id="ending-title" class="text-2xl sm:text-3xl font-black text-gray-800"></h2>
+                <p id="ending-job" class="text-sm sm:text-base font-bold text-rose-600"></p>
+                <p id="ending-desc" class="text-xs sm:text-sm text-gray-600 leading-relaxed pt-1"></p>
+            </div>
+
+            <div class="w-full max-w-sm grid grid-cols-2 gap-3 bg-pink-50/70 rounded-2xl p-4 border border-pink-100">
+                <div class="bg-white rounded-xl p-3 shadow-sm">
+                    <div class="text-[11px] text-gray-500">최종 호감도</div>
+                    <div id="final-affection" class="text-lg font-black text-rose-500">0 / 100</div>
+                </div>
+                <div class="bg-white rounded-xl p-3 shadow-sm">
+                    <div class="text-[11px] text-gray-500">진행 기간</div>
+                    <div id="final-day" class="text-lg font-black text-purple-600">16일</div>
+                </div>
+            </div>
+
+            <button onclick="resetGame()" class="mt-2 px-8 py-3.5 bg-gradient-to-r from-rose-500 to-pink-500 hover:from-rose-600 hover:to-pink-600 text-white font-bold rounded-2xl shadow-lg transition-all hover:scale-105">
+                처음부터 다시하기 🔄
+            </button>
+        </div>
+    </div>
+
+    <!-- 기록 확인 모달 -->
+    <div id="status-modal" class="hidden fixed inset-0 bg-black/40 backdrop-blur-xs flex items-center justify-center p-4 z-50">
+        <div class="bg-white rounded-3xl p-6 w-full max-w-sm shadow-2xl space-y-4">
+            <div class="flex justify-between items-center border-b border-gray-100 pb-3">
+                <h3 class="font-bold text-gray-800">📊 누나의 직업 성향 기록</h3>
+                <button onclick="closeStatusModal()" class="text-gray-400 hover:text-gray-700 font-bold text-lg">✕</button>
+            </div>
+            <div id="modal-career-bars" class="space-y-3"></div>
+            <button onclick="closeStatusModal()" class="w-full py-2.5 bg-gray-100 hover:bg-gray-200 text-gray-700 font-semibold rounded-xl text-sm">
+                닫기
+            </button>
+        </div>
+    </div>
+
+    <script>
+        // ==========================================
+        // 1. 게임 데이터 및 상태 변수
+        // ==========================================
+        const careerNames = {
+            teacher: { name: "교사", emoji: "👩‍🏫", color: "bg-blue-500" },
+            cheerleader: { name: "치어리더", emoji: "📣", color: "bg-rose-500" },
+            bunnygirl: { name: "바니걸", emoji: "🐰", color: "bg-purple-600" },
+            athlete: { name: "운동선수", emoji: "🏃‍♀️", color: "bg-emerald-500" },
+            actor: { name: "배우", emoji: "🎬", color: "bg-amber-500" }
+        };
+
+        let gameState = {
+            day: 1,
+            affection: 50,
+            careers: { teacher: 0, cheerleader: 0, bunnygirl: 0, athlete: 0, actor: 0 },
+            lastFeedback: ""
+        };
+
+        // 8비트 픽셀 아트 캐릭터 SVG 생성기 (플레이 중 24x24, 엔딩 전신샷 32x48 고퀄리티 도트)
+        function getCharacterSVG(mood = "normal", costume = "default", isFullBody = false) {
+            const p = (x, y, w, h, fill) => `<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="${fill}"/>`;
+
+            // 엔딩용 고퀄리티 32x48 전신샷 (첨부 이미지 화풍 반영: 벽돌 배경, 레드/코랄 웨이브 헤어, 또렷한 눈망울과 속눈썹)
+            if (isFullBody) {
+                let bg = `
+                    <!-- 벽돌 벽면 및 창문 배경 -->
+                    ${p(0, 0, 32, 48, "#d4c3b8")}
+                    <!-- 벽돌 패턴 -->
+                    ${p(0, 2, 7, 3, "#b57c70")}${p(8, 2, 8, 3, "#a86f63")}${p(17, 2, 8, 3, "#b57c70")}${p(26, 2, 6, 3, "#a86f63")}
+                    ${p(0, 6, 4, 3, "#a86f63")}${p(5, 6, 8, 3, "#b57c70")}${p(14, 6, 8, 3, "#a86f63")}${p(23, 6, 9, 3, "#b57c70")}
+                    ${p(0, 10, 7, 3, "#b57c70")}${p(8, 10, 8, 3, "#a86f63")}${p(17, 10, 8, 3, "#b57c70")}${p(26, 10, 6, 3, "#a86f63")}
+                    ${p(0, 14, 4, 3, "#a86f63")}${p(5, 14, 8, 3, "#b57c70")}${p(14, 14, 8, 3, "#a86f63")}${p(23, 14, 9, 3, "#b57c70")}
+                    ${p(0, 18, 7, 3, "#b57c70")}${p(8, 18, 8, 3, "#a86f63")}${p(17, 18, 8, 3, "#b57c70")}${p(26, 18, 6, 3, "#a86f63")}
+                    ${p(0, 22, 4, 3, "#a86f63")}${p(5, 22, 8, 3, "#b57c70")}${p(14, 22, 8, 3, "#a86f63")}${p(23, 22, 9, 3, "#b57c70")}
+                    ${p(0, 26, 7, 3, "#b57c70")}${p(8, 26, 8, 3, "#a86f63")}${p(17, 26, 8, 3, "#b57c70")}${p(26, 26, 6, 3, "#a86f63")}
+                    ${p(0, 30, 4, 3, "#a86f63")}${p(5, 30, 8, 3, "#b57c70")}${p(14, 30, 8, 3, "#a86f63")}${p(23, 30, 9, 3, "#b57c70")}
+                    ${p(0, 34, 7, 3, "#b57c70")}${p(8, 34, 8, 3, "#a86f63")}${p(17, 34, 8, 3, "#b57c70")}${p(26, 34, 6, 3, "#a86f63")}
+                    <!-- 좌측 창문 프레임 -->
+                    ${p(0, 0, 8, 20, "#9ca3af")}${p(1, 1, 6, 18, "#cbd5e1")}
+                    ${p(1, 1, 2, 18, "#94a3b8")}${p(1, 9, 6, 2, "#9ca3af")}
+                    <!-- 바닥 -->
+                    ${p(0, 38, 32, 10, "#9e6b5e")}${p(0, 38, 32, 2, "#7f554a")}
+                    ${p(0, 43, 32, 1, "#7f554a")}
+                `;
+
+                let char = `
+                    <!-- 풍성한 붉은빛 웨이브 뒷머리 & 외곽선 -->
+                    ${p(6, 8, 20, 16, "#5c1a15")}
+                    ${p(4, 12, 24, 12, "#5c1a15")}
+                    ${p(5, 19, 22, 6, "#5c1a15")}
+                    ${p(7, 9, 18, 13, "#b92b27")}
+                    ${p(5, 13, 22, 9, "#b92b27")}
+                    <!-- 오른쪽 풍성한 웨이브/포니테일 볼륨 -->
+                    ${p(22, 17, 7, 8, "#5c1a15")}
+                    ${p(23, 18, 5, 6, "#e6392e")}
+                    ${p(24, 19, 3, 2, "#ff6b57")}
+
+                    <!-- 목 & 쇄골 -->
+                    ${p(14, 21, 4, 4, "#f3b89b")}
+                    ${p(14, 21, 4, 1, "#d99273")}
+
+                    <!-- 얼굴 윤곽 (외곽선 + 맑은 피부톤 + 볼터치) -->
+                    ${p(9, 10, 14, 11, "#ffe5d1")}
+                    ${p(10, 20, 12, 2, "#ffe5d1")}
+                    ${p(8, 12, 1, 7, "#6b241d")}${p(23, 12, 1, 7, "#6b241d")}
+                    ${p(9, 19, 1, 2, "#6b241d")}${p(22, 19, 1, 2, "#6b241d")}
+                    ${p(10, 21, 12, 1, "#6b241d")}
+                    <!-- 양볼 음영 & 핑크 블러셔 -->
+                    ${p(9, 17, 2, 2, "#f7a19a")}${p(21, 17, 2, 2, "#f7a19a")}
+
+                    <!-- 앞머리 (선명한 코랄 레드 & 하이라이트) -->
+                    ${p(9, 6, 14, 4, "#5c1a15")}
+                    ${p(7, 8, 18, 4, "#e6392e")}
+                    ${p(6, 11, 4, 6, "#e6392e")}${p(22, 11, 4, 6, "#e6392e")}
+                    ${p(9, 10, 4, 3, "#e6392e")}${p(19, 10, 4, 3, "#e6392e")}
+                    <!-- 엔젤링 하이라이트 -->
+                    ${p(9, 8, 3, 2, "#ff7d6b")}${p(13, 7, 4, 2, "#ff7d6b")}${p(19, 8, 3, 2, "#ff7d6b")}
+                    ${p(7, 11, 2, 3, "#ff7d6b")}${p(23, 11, 2, 3, "#ff7d6b")}
+                `;
+
+                // 표정별 이목구비 (첨부 이미지처럼 크고 또렷한 눈망울과 속눈썹)
+                if (mood === "sad") {
+                    char += `
+                        ${p(10, 12, 4, 1, "#4a1c17")}${p(18, 12, 4, 1, "#4a1c17")}
+                        ${p(10, 14, 4, 4, "#ffffff")}${p(18, 14, 4, 4, "#ffffff")}
+                        ${p(11, 14, 3, 4, "#1f1210")}${p(18, 14, 3, 4, "#1f1210")}
+                        ${p(11, 14, 1, 1, "#ffffff")}${p(18, 14, 1, 1, "#ffffff")}
+                        ${p(10, 18, 1, 2, "#60a5fa")}
+                        ${p(14, 19, 4, 1, "#9b2c2c")}
+                    `;
+                } else {
+                    // happy / love / normal (참고 이미지 스타일의 큰 눈 & 속눈썹 & 레드 립)
+                    char += `
+                        <!-- 또렷한 눈썹 -->
+                        ${p(10, 12, 4, 1, "#4a1c17")}${p(18, 12, 4, 1, "#4a1c17")}
+                        <!-- 아이라인 & 풍성한 속눈썹 -->
+                        ${p(9, 13, 5, 1, "#1a0d0b")}${p(18, 13, 5, 1, "#1a0d0b")}
+                        ${p(9, 14, 1, 1, "#1a0d0b")}${p(22, 14, 1, 1, "#1a0d0b")}
+                        <!-- 흰자위 & 큰 눈동자 -->
+                        ${p(10, 14, 4, 4, "#ffffff")}${p(18, 14, 4, 4, "#ffffff")}
+                        ${p(11, 14, 3, 4, mood === "love" ? "#b91c1c" : "#2d1815")}
+                        ${p(18, 14, 3, 4, mood === "love" ? "#b91c1c" : "#2d1815")}
+                        <!-- 눈빛 하이라이트 -->
+                        ${p(11, 14, 2, 2, "#ffffff")}${p(18, 14, 2, 2, "#ffffff")}
+                        ${p(13, 16, 1, 1, "#fca5a5")}${p(20, 16, 1, 1, "#fca5a5")}
+                        <!-- 선명한 미소 & 립 -->
+                        ${p(14, 19, 4, 1, "#b91c1c")}${p(15, 20, 2, 1, "#e11d48")}
+                    `;
+                }
+
+                // 직업별 전신 코스튬 (32x48)
+                if (costume === "bunnygirl") {
+                    char += `
+                        <!-- 블랙 바니걸 머리띠 & 귀 -->
+                        ${p(11, 1, 4, 6, "#111827")}${p(12, 2, 2, 4, "#f43f5e")}
+                        ${p(17, 1, 4, 6, "#111827")}${p(18, 2, 2, 4, "#f43f5e")}
+                        ${p(10, 6, 12, 2, "#111827")}
+                        <!-- 화이트 카라 & 보타이 -->
+                        ${p(13, 24, 6, 2, "#ffffff")}${p(15, 24, 2, 2, "#e11d48")}
+                        <!-- 팔 & 화이트 커프스 -->
+                        ${p(8, 25, 3, 7, "#ffe5d1")}${p(21, 25, 3, 7, "#ffe5d1")}
+                        ${p(8, 31, 3, 2, "#ffffff")}${p(21, 31, 3, 2, "#ffffff")}
+                        <!-- 블랙 바디슈트 -->
+                        ${p(11, 25, 10, 9, "#111827")}
+                        ${p(12, 26, 2, 3, "#374151")}
+                        <!-- 복슬복슬한 흰 토끼 꼬리 -->
+                        ${p(21, 31, 3, 3, "#ffffff")}${p(22, 32, 2, 2, "#e5e7eb")}
+                        <!-- 블랙 스타킹 다리 -->
+                        ${p(12, 34, 3, 10, "#1f2937")}${p(17, 34, 3, 10, "#1f2937")}
+                        ${p(13, 34, 1, 9, "#4b5563")}${p(18, 34, 1, 9, "#4b5563")}
+                        <!-- 하이힐 -->
+                        ${p(11, 44, 4, 2, "#000000")}${p(17, 44, 4, 2, "#000000")}
+                    `;
+                } else if (costume === "teacher") {
+                    char += `
+                        <!-- 지적인 안경 -->
+                        ${p(10, 14, 4, 4, "#374151")}${p(11, 15, 2, 2, "#e0f2fe")}
+                        ${p(18, 14, 4, 4, "#374151")}${p(19, 15, 2, 2, "#e0f2fe")}
+                        ${p(14, 15, 4, 1, "#374151")}
+                        <!-- 네이비 자켓 & 화이트 셔츠 -->
+                        ${p(11, 24, 10, 10, "#1e3a8a")}
+                        ${p(14, 24, 4, 8, "#ffffff")}${p(15, 25, 2, 6, "#1d4ed8")}
+                        <!-- 팔 & 지시봉 -->
+                        ${p(8, 24, 3, 8, "#1e3a8a")}${p(8, 32, 3, 2, "#ffe5d1")}
+                        ${p(21, 24, 3, 8, "#1e3a8a")}${p(21, 32, 3, 2, "#ffe5d1")}
+                        ${p(24, 18, 1, 15, "#92400e")}
+                        <!-- H라인 스커트 -->
+                        ${p(11, 33, 10, 6, "#0f172a")}
+                        <!-- 다리 & 구두 -->
+                        ${p(12, 39, 3, 5, "#ffe5d1")}${p(17, 39, 3, 5, "#ffe5d1")}
+                        ${p(11, 44, 4, 2, "#0f172a")}${p(17, 44, 4, 2, "#0f172a")}
+                    `;
+                } else if (costume === "cheerleader") {
+                    char += `
+                        <!-- 레드 리본 -->
+                        ${p(11, 3, 10, 3, "#e11d48")}${p(14, 4, 4, 2, "#fde047")}
+                        <!-- 치어리더 유니폼 상의 -->
+                        ${p(11, 24, 10, 8, "#e11d48")}${p(13, 24, 6, 3, "#fde047")}
+                        ${p(14, 27, 4, 3, "#ffffff")}
+                        <!-- 팔 & 응원 폼폼 -->
+                        ${p(7, 23, 4, 6, "#ffe5d1")}${p(4, 21, 5, 5, "#fde047")}${p(5, 22, 3, 3, "#ffffff")}
+                        ${p(21, 23, 4, 6, "#ffe5d1")}${p(23, 21, 5, 5, "#fde047")}${p(24, 22, 3, 3, "#ffffff")}
+                        <!-- 플리츠 스커트 -->
+                        ${p(10, 32, 12, 6, "#be123c")}${p(9, 36, 14, 2, "#fde047")}
+                        <!-- 다리 & 양말 & 운동화 -->
+                        ${p(12, 38, 3, 4, "#ffe5d1")}${p(17, 38, 3, 4, "#ffe5d1")}
+                        ${p(12, 42, 3, 2, "#ffffff")}${p(17, 42, 3, 2, "#ffffff")}
+                        ${p(11, 44, 4, 2, "#e11d48")}${p(17, 44, 4, 2, "#e11d48")}
+                    `;
+                } else if (costume === "athlete") {
+                    char += `
+                        <!-- 스포츠 헤어밴드 -->
+                        ${p(8, 7, 16, 2, "#10b981")}${p(14, 7, 4, 2, "#ffffff")}
+                        <!-- 트레이닝 저지 -->
+                        ${p(11, 24, 10, 9, "#059669")}${p(15, 24, 2, 9, "#ffffff")}
+                        ${p(8, 24, 3, 8, "#059669")}${p(8, 32, 3, 2, "#ffe5d1")}
+                        ${p(21, 24, 3, 8, "#059669")}${p(21, 32, 3, 2, "#ffe5d1")}
+                        <!-- 트레이닝 팬츠 -->
+                        ${p(11, 33, 10, 11, "#047857")}
+                        ${p(11, 33, 1, 11, "#ffffff")}${p(20, 33, 1, 11, "#ffffff")}
+                        <!-- 런닝화 -->
+                        ${p(10, 44, 5, 2, "#10b981")}${p(17, 44, 5, 2, "#10b981")}
+                    `;
+                } else if (costume === "actor") {
+                    char += `
+                        <!-- 골드 귀걸이 -->
+                        ${p(7, 18, 1, 3, "#fbbf24")}${p(24, 18, 1, 3, "#fbbf24")}
+                        <!-- 목 & 어깨/팔 -->
+                        ${p(11, 24, 10, 4, "#ffe5d1")}
+                        ${p(8, 25, 3, 9, "#ffe5d1")}${p(21, 25, 3, 9, "#ffe5d1")}
+                        <!-- 검정색 가죽 비키니 상의 & 홀터넥 스트랩 -->
+                        ${p(13, 22, 1, 3, "#111827")}${p(18, 22, 1, 3, "#111827")}
+                        ${p(11, 25, 4, 3, "#111827")}${p(17, 25, 4, 3, "#111827")}
+                        ${p(15, 26, 2, 1, "#111827")}
+                        <!-- 가죽 광택 하이라이트 -->
+                        ${p(12, 25, 2, 1, "#4b5563")}${p(18, 25, 2, 1, "#4b5563")}
+                        <!-- 허리 & 복부 -->
+                        ${p(12, 28, 8, 4, "#ffe5d1")}
+                        <!-- 검정색 가죽 비키니 하의 & 골반 스트랩 -->
+                        ${p(10, 32, 12, 1, "#111827")}
+                        ${p(11, 33, 10, 2, "#111827")}${p(13, 35, 6, 1, "#111827")}
+                        ${p(12, 33, 3, 1, "#4b5563")}
+                        <!-- 다리 & 블랙 스트랩 힐 -->
+                        ${p(12, 36, 3, 8, "#ffe5d1")}${p(17, 36, 3, 8, "#ffe5d1")}
+                        ${p(11, 44, 4, 2, "#000000")}${p(17, 44, 4, 2, "#000000")}
+                    `;
+                } else {
+                    // 기본 전신샷 (게임오버 등)
+                    char += `
+                        ${p(11, 24, 10, 9, "#f472b6")}${p(14, 24, 4, 3, "#ffffff")}
+                        ${p(8, 24, 3, 8, "#f472b6")}${p(8, 32, 3, 2, "#ffe5d1")}
+                        ${p(21, 24, 3, 8, "#f472b6")}${p(21, 32, 3, 2, "#ffe5d1")}
+                        ${p(10, 33, 12, 6, "#be123c")}
+                        ${p(12, 39, 3, 5, "#ffe5d1")}${p(17, 39, 3, 5, "#ffe5d1")}
+                        ${p(11, 44, 4, 2, "#881337")}${p(17, 44, 4, 2, "#881337")}
+                    `;
+                }
+
+                return `<svg viewBox="0 0 32 48" class="w-full h-full pixel-art">${bg}${char}</svg>`;
+            }
+
+            // 플레이 중 상반신 24x24 픽셀 아트
+            let svg = `
+                <!-- 배경 -->
+                ${p(0, 0, 24, 24, "#fff5f7")}
+                <!-- 뒷머리 (레이어드 명암 추가) -->
+                ${p(5, 4, 14, 14, "#5c1a15")}
+                ${p(4, 6, 16, 13, "#b92b27")}
+                ${p(3, 8, 18, 9, "#b92b27")}
+                ${p(4, 16, 4, 4, "#5c1a15")}${p(16, 16, 4, 4, "#5c1a15")}
+                <!-- 목 & 쇄골 -->
+                ${p(10, 16, 4, 3, "#f5c2a3")}
+                ${p(10, 16, 4, 1, "#e5a987")}
+                <!-- 얼굴 윤곽 & 명암 -->
+                ${p(6, 7, 12, 8, "#ffe2cf")}
+                ${p(7, 15, 10, 2, "#ffe2cf")}
+                ${p(9, 17, 6, 1, "#ffe2cf")}
+                <!-- 앞머리 & 헤어 하이라이트 -->
+                ${p(6, 3, 12, 3, "#e6392e")}
+                ${p(5, 5, 14, 2, "#e6392e")}
+                ${p(7, 4, 3, 1, "#ff7d6b")}${p(14, 4, 3, 1, "#ff7d6b")}
+                ${p(5, 7, 2, 5, "#e6392e")}${p(17, 7, 2, 5, "#e6392e")}
+                ${p(7, 7, 3, 2, "#e6392e")}${p(14, 7, 2, 1, "#e6392e")}
+            `;
+
+            // 표정별 디테일 픽셀
+            if (mood === "happy") {
+                svg += `
+                    ${p(8, 11, 2, 2, "#1f2937")}${p(8, 11, 1, 1, "#ffffff")}
+                    ${p(14, 11, 2, 2, "#1f2937")}${p(14, 11, 1, 1, "#ffffff")}
+                    ${p(6, 13, 2, 1, "#fda4af")}${p(16, 13, 2, 1, "#fda4af")}
+                    ${p(11, 14, 2, 1, "#e11d48")}
+                    ${p(10, 14, 1, 1, "#f43f5e")}${p(13, 14, 1, 1, "#f43f5e")}
+                `;
+            } else if (mood === "love") {
+                svg += `
+                    ${p(7, 11, 3, 1, "#e11d48")}${p(7, 12, 3, 1, "#f43f5e")}${p(8, 13, 1, 1, "#e11d48")}
+                    ${p(14, 11, 3, 1, "#e11d48")}${p(14, 12, 3, 1, "#f43f5e")}${p(15, 13, 1, 1, "#e11d48")}
+                    ${p(6, 13, 2, 1, "#fb7185")}${p(16, 13, 2, 1, "#fb7185")}
+                    ${p(10, 14, 4, 1, "#e11d48")}${p(11, 15, 2, 1, "#fb7185")}
+                `;
+            } else if (mood === "sad") {
+                svg += `
+                    ${p(8, 12, 2, 1, "#1f2937")}${p(14, 12, 2, 1, "#1f2937")}
+                    ${p(7, 11, 2, 1, "#4a2c35")}${p(15, 11, 2, 1, "#4a2c35")}
+                    ${p(8, 13, 1, 2, "#60a5fa")}
+                    ${p(11, 15, 2, 1, "#9ca3af")}
+                `;
+            } else if (mood === "angry") {
+                svg += `
+                    ${p(7, 10, 2, 1, "#2d1a20")}${p(9, 11, 1, 1, "#2d1a20")}
+                    ${p(15, 10, 2, 1, "#2d1a20")}${p(14, 11, 1, 1, "#2d1a20")}
+                    ${p(8, 12, 2, 1, "#1f2937")}${p(14, 12, 2, 1, "#1f2937")}
+                    ${p(10, 15, 4, 1, "#b91c1c")}
+                `;
+            } else {
+                svg += `
+                    ${p(8, 11, 2, 3, "#1f2937")}${p(8, 11, 1, 1, "#ffffff")}
+                    ${p(14, 11, 2, 3, "#1f2937")}${p(14, 11, 1, 1, "#ffffff")}
+                    ${p(6, 13, 2, 1, "#fecdd3")}${p(16, 13, 2, 1, "#fecdd3")}
+                    ${p(11, 15, 2, 1, "#be123c")}
+                `;
+            }
+
+            // 상체 기본 의상
+            svg += `
+                ${p(6, 19, 12, 5, "#f472b6")}
+                ${p(9, 19, 6, 3, "#ffffff")}
+                ${p(11, 19, 2, 2, "#fb7185")}
+            `;
+
+            return `<svg viewBox="0 0 24 24" class="w-full h-full pixel-art">${svg}</svg>`;
+        }
+
+        // 선택지 풀 (호감도 조건에 따라 동적 필터링)
+        const baseChoices = {
+            // 공통/일상 선택지
+            common: [
+                {
+                    text: "누나랑 같이 카페에서 달콤한 케이크 먹기",
+                    affection: 6,
+                    career: null,
+                    reply: "고마워~ 연하남이랑 먹는 케이크가 제일 달콤하네!"
+                },
+                {
+                    text: "누나를 위해 깜짝 이벤트로 평소보다 늦은 밤에 집 앞 찾아가기",
+                    affection: -20,
+                    career: null,
+                    reply: "하아... 예고도 없이 이렇게 늦게 오면 나도 좀 부담스럽고 피곤해."
+                },
+                {
+                    text: "누나가 말하는 동안 집중해서 고개를 끄덕이며 다른 해결책 찾아보기",
+                    affection: -22,
+                    career: null,
+                    reply: "음... 지금 나한테 필요한 건 해결책이나 조언이 아니라 그냥 공감이었는데..."
+                },
+                {
+                    text: "연상다운 성숙한 매력이 정말 좋다고 솔직하게 칭찬하기",
+                    affection: -25,
+                    career: null,
+                    reply: "...어이없네. 그거 결국 나 나이 많아 보인다고 돌려서 말하는 거지?"
+                },
+                {
+                    text: "손희경 누나가 교육이나 아이들을 좋아한다며 교사 준비 응원하기",
+                    affection: 5,
+                    career: "teacher",
+                    reply: "어머, 내 성격을 잘 아네? 누군가를 가르치는 일, 정말 보람찰 것 같아."
+                },
+                {
+                    text: "주말마다 한강에서 같이 러닝하며 운동하기",
+                    affection: 6,
+                    career: "athlete",
+                    reply: "좋지! 나 체력 하나는 자신 있거든. 너나 나한테 뒤처지지 마라?"
+                },
+                {
+                    text: "누나 오늘 좀 피곤해 보이는데 무리하지 말라고 다정하게 챙겨주기",
+                    affection: 8,
+                    career: "teacher",
+                    reply: "역시... 네가 곁에 있으면 마음이 참 편해져. 고마워."
+                },
+                {
+                    text: "오늘은 내가 멋있게 다 쏠 테니 누나는 가만히 있으라고 리드하기",
+                    affection: -18,
+                    career: null,
+                    reply: "굳이 그렇게까지 무리할 필요는 없었잖아... 괜히 나만 눈치 보이네."
+                },
+                {
+                    text: "체력 단련을 위해 같이 헬스장 PT 등록하기",
+                    affection: 5,
+                    career: "athlete",
+                    reply: "오, 의욕 넘치네! 좋아, 이 참에 제대로 몸 만들어서 선수급 체력 키워볼까?"
+                }
+            ],
+            // 호감도 낮을 때 (0 ~ 40) 전용 - 배우 루트 포함 (엔딩 전까지 '배우'로 표기)
+            low: [
+                {
+                    text: "누나의 끼를 살릴 수 있는 카메라 앞 배우 오디션 제안하기",
+                    affection: -15,
+                    career: "actor",
+                    reply: "갑자기 그런 제안을 하다니... 요즘 우리 사이도 서먹한데, 나도 돈이나 벌어볼까 싶네."
+                },
+                {
+                    text: "화려한 조명 아래에서 일하는 배우 기획사 명함 건네주기",
+                    affection: -12,
+                    career: "actor",
+                    reply: "음... 내가 이런 일에 맞을까? 하지만 너랑 계속 이럴 거라면 내 길은 내가 찾아야지."
+                },
+                {
+                    text: "단기간에 큰돈을 벌 수 있는 화보 및 배우 캐스팅 소개하기",
+                    affection: -18,
+                    career: "actor",
+                    reply: "...나한테 진짜 이런 걸 추천하는 거야? 알았어, 네가 날 어떻게 보는지 잘 알겠네."
+                },
+                {
+                    text: "누나의 과감한 매력을 보여줄 수 있는 배우 데뷔 적극 권유하기",
+                    affection: -14,
+                    career: "actor",
+                    reply: "요즘 너랑 있으면 자꾸 지치네... 그래, 차라리 이쪽으로 나가볼까."
+                },
+                {
+                    text: "분위기를 풀어보려고 유쾌한 유머로 분위기 전환 시도하기",
+                    affection: -16,
+                    career: null,
+                    reply: "...지금은 별로 웃음이 안 나오네. 그냥 집에 갈래."
+                },
+                {
+                    text: "진심을 담아 그동안 미안했다며 사과하고 꽃 선물하기",
+                    affection: 12,
+                    career: null,
+                    reply: "...그래, 네가 그렇게까지 말하는데 한 번 더 믿어볼게."
+                }
+            ],
+            // 호감도 보통 (41 ~ 69)
+            mid: [
+                {
+                    text: "누나의 성숙한 매력을 살릴 수 있는 배우 프로필 사진 찍어주기",
+                    affection: 2,
+                    career: "actor",
+                    reply: "네가 찍어주는 사진이라면... 한 번쯤 도전해 볼 만할지도?"
+                },
+                {
+                    text: "차분한 도서관 데이트하며 임용/교사 자격증 공부 돕기",
+                    affection: 7,
+                    career: "teacher",
+                    reply: "네가 옆에서 집중해 주니까 공부가 훨씬 잘 돼! 든든하네."
+                },
+                {
+                    text: "배드민턴 내기하며 땀 흘리기 (진 사람이 소원 들어주기)",
+                    affection: 8,
+                    career: "athlete",
+                    reply: "승부욕 자극하는데? 나 지는 거 싫어하는 거 알지? 각오해!"
+                }
+            ],
+            // 호감도 높음 (70 ~ 100) - 바니걸 선택지 해금!
+            high: [
+                {
+                    text: "[호감도 70↑] 둘만의 파티를 위해 귀여운 바니걸 코스튬 선물하기 🐰",
+                    affection: 10,
+                    career: "bunnygirl",
+                    reply: "어머나...! 부끄럽긴 한데, 네가 원한다면... 라운지 아르바이트나 이벤트로도 괜찮을지도?"
+                },
+                {
+                    text: "[호감도 70↑] 누나의 미모와 끼를 살려 VIP 바니걸 모델 제안하기 🐰",
+                    affection: 8,
+                    career: "bunnygirl",
+                    reply: "후훗, 네가 내 매력을 그렇게 높게 봐주니까 기분은 좋네. 알겠어, 한 번 해볼게!"
+                },
+                {
+                    text: "[호감도 70↑] 누나를 꼭 안아주며 우리 꼭 결혼하자고 고백하기",
+                    affection: 12,
+                    career: null,
+                    reply: "정말...? 나도 네가 너무 좋아. 50일째 되는 날, 꼭 반지 끼워줘!"
+                }
+            ],
+            // 호감도 최상 (90 ~ 100) - 치어리더 선택지 해금!
+            superHigh: [
+                {
+                    text: "[호감도 90↑] 나의 영원한 응원단장! 치어리더로 데뷔해달라고 제안하기 📣",
+                    affection: 10,
+                    career: "cheerleader",
+                    reply: "꺄악! 너무 좋아! 경기장에서도, 네 인생에서도 내가 제일 크게 응원해 줄게!"
+                },
+                {
+                    text: "[호감도 90↑] 야구장 데이트하며 치어리더 오디션 함께 준비하기 📣",
+                    affection: 9,
+                    career: "cheerleader",
+                    reply: "너를 향한 마음이 이렇게 큰데, 무대 위에서 춤추면 진짜 행복할 것 같아!"
+                }
+            ]
+        };
+
+        // ==========================================
+        // 2. 게임 진행 로직
+        // ==========================================
+        function init() {
+            document.getElementById("intro-avatar").innerHTML = getCharacterSVG("happy");
+        }
+
+        function startGame() {
+            gameState = {
+                day: 1,
+                affection: 50,
+                careers: { teacher: 0, cheerleader: 0, bunnygirl: 0, athlete: 0, actor: 0 },
+                lastFeedback: ""
+            };
+            document.getElementById("intro-screen").classList.add("hidden");
+            document.getElementById("ending-screen").classList.add("hidden");
+            document.getElementById("transition-screen").classList.add("hidden");
+            document.getElementById("play-screen").classList.remove("hidden");
+            
+            updateUI("normal", `"안녕! 앞으로 50일, 아니 평생 잘 부탁해 연하남~"`);
+            renderChoices();
+        }
+
+        function updateUI(mood, dialogue) {
+            document.getElementById("day-display").textContent = gameState.day;
+            document.getElementById("dday-display").textContent = `D-${16 - gameState.day}`;
+            
+            // 호감도 바 (최소 0, 최대 100)
+            const clampedAff = Math.max(0, Math.min(100, gameState.affection));
+            gameState.affection = clampedAff;
+            document.getElementById("affection-text").textContent = `${clampedAff} / 100`;
+            document.getElementById("affection-bar").style.width = `${clampedAff}%`;
+
+            // 표정 및 뱃지
+            let moodLabel = "평온함";
+            if (clampedAff >= 90) { mood = "love"; moodLabel = "완전 반함 💖"; }
+            else if (clampedAff >= 70) { mood = "happy"; moodLabel = "설렘 가득 😊"; }
+            else if (clampedAff <= 30) { mood = "sad"; moodLabel = "마음이 식음 😢"; }
+
+            document.getElementById("character-container").innerHTML = getCharacterSVG(mood);
+            document.getElementById("mood-badge").textContent = moodLabel;
+            document.getElementById("dialogue-text").textContent = dialogue;
+
+            // 피드백 표시
+            const fbEl = document.getElementById("event-feedback");
+            if (gameState.lastFeedback) {
+                fbEl.classList.remove("hidden");
+                fbEl.innerHTML = gameState.lastFeedback;
+            } else {
+                fbEl.classList.add("hidden");
+            }
+
+            // 현재 가장 높은 직업 힌트 (성향 숨김)
+            document.getElementById("career-hint").textContent = `누나의 현재 관심사: 알 수 없음 (16일째 공개)`;
+        }
+
+        function renderChoices() {
+            const container = document.getElementById("choices-container");
+            container.innerHTML = "";
+
+            const aff = gameState.affection;
+            let pool = [...baseChoices.common];
+
+            // 호감도 구간별 선택지 추가
+            let specialChoices = [];
+            if (aff >= 90) {
+                specialChoices.push(...baseChoices.superHigh);
+            }
+            if (aff >= 70) {
+                specialChoices.push(...baseChoices.high);
+            }
+            if (aff >= 41 && aff < 70) {
+                specialChoices.push(...baseChoices.mid);
+            }
+            if (aff <= 40) {
+                specialChoices.push(...baseChoices.low);
+            }
+
+            // 전체 후보군에서 호감도 하락 선택지(negative)와 상승/중립 선택지(positive) 분리
+            const allAvailable = [...specialChoices, ...pool];
+            const negativePool = allAvailable.filter(c => c.affection < 0).sort(() => Math.random() - 0.5);
+            const positivePool = allAvailable.filter(c => c.affection >= 0).sort(() => Math.random() - 0.5);
+
+            pool.sort(() => Math.random() - 0.5);
+            specialChoices.sort(() => Math.random() - 0.5);
+
+            const selected = [];
+            // 1. 치어리더 등 특수 조건 선택지가 있으면 최우선으로 1개 포함
+            if (aff >= 90) {
+                selected.push(baseChoices.superHigh[Math.floor(Math.random() * baseChoices.superHigh.length)]);
+            } else if (specialChoices.length > 0) {
+                selected.push(specialChoices[0]);
+            }
+
+            // 2. 호감도 하락 선택지가 최소 1개 포함되도록 강제 추가
+            if (!selected.some(c => c.affection < 0) && negativePool.length > 0) {
+                selected.push(negativePool[0]);
+            }
+
+            // 3. 나머지 칸(총 3개)을 상승/중립 선택지 위주로 채우고 부족하면 전체에서 보충
+            const fillCandidates = [...positivePool, ...specialChoices, ...pool];
+            for (let item of fillCandidates) {
+                if (selected.length >= 3) break;
+                if (!selected.includes(item)) {
+                    selected.push(item);
+                }
+            }
+
+            // 매번 같은 위치에 하락 선택지가 나오지 않도록 최종 3개 순서 섞기
+            selected.sort(() => Math.random() - 0.5);
+
+            // 버튼 생성 (성향이 드러나지 않도록 모든 선택지 스타일 통일)
+            selected.forEach((choice) => {
+                const btn = document.createElement("button");
+                const styleClass = "bg-white hover:bg-pink-50 border-pink-200 text-gray-800";
+
+                btn.className = `choice-btn w-full text-left p-3.5 sm:p-4 rounded-2xl border-2 text-xs sm:text-sm shadow-sm flex items-center justify-between gap-2 ${styleClass}`;
+                btn.innerHTML = `
+                    <span>${choice.text}</span>
+                    <span class="text-xs opacity-60 shrink-0">선택 ›</span>
+                `;
+                btn.onclick = () => selectChoice(choice);
+                container.appendChild(btn);
+            });
+        }
+
+        function selectChoice(choice) {
+            // 호감도 변동
+            const prevAff = gameState.affection;
+            gameState.affection = Math.max(0, Math.min(100, gameState.affection + choice.affection));
+            const diff = gameState.affection - prevAff;
+
+            let fb = diff >= 0 
+                ? `<span class="text-rose-500">❤️ 호감도 +${diff} 상승!</span>` 
+                : `<span class="text-blue-600">💔 호감도 ${diff} 하락...</span>`;
+
+            if (choice.career) {
+                gameState.careers[choice.career] += 2;
+            }
+            gameState.lastFeedback = fb;
+
+            // 15일 완료 체크 (호감도 0이어도 게임오버 없이 완주)
+            if (gameState.day >= 15) {
+                document.getElementById("play-screen").classList.add("hidden");
+                document.getElementById("transition-screen").classList.remove("hidden");
+                return;
+            }
+
+            // 다음 날로 진행
+            gameState.day += 1;
+
+            // 랜덤 생리일 이벤트 (약 25% 확률)
+            let eventReply = `"${choice.reply}"`;
+            let mood = choice.affection > 0 ? "happy" : (choice.affection < -5 ? "angry" : "sad");
+
+            if (Math.random() < 0.25) {
+                const eventOptions = [5, -5, -10, -25];
+                const eventDiff = eventOptions[Math.floor(Math.random() * eventOptions.length)];
+                gameState.affection = Math.max(0, Math.min(100, gameState.affection + eventDiff));
+
+                if (eventDiff < 0) {
+                    const severityMsg = eventDiff === -25
+                        ? `오늘따라 그날이라 너무 힘들고 예민해... 정말 건드리지 마.`
+                        : `오늘따라 그날이라 예민하고 배가 아파... 좀 조용히 쉬고 싶어.`;
+                    eventReply += ` (※ 🩸 ${severityMsg})`;
+                    gameState.lastFeedback += `<br><span class="text-rose-700">🩸 [랜덤 이벤트] 생리일로 인한 컨디션 난조! 호감도 ${eventDiff}</span>`;
+                    mood = "angry";
+                } else {
+                    eventReply += ` (※ 🩸 사실 오늘 그날인데, 네가 옆에 있어 줘서 조금은 위로가 되네.)`;
+                    gameState.lastFeedback += `<br><span class="text-pink-600">🩸 [랜덤 이벤트] 생리일이지만 다정함에 감동! 호감도 +${eventDiff}</span>`;
+                    mood = "happy";
+                }
+            }
+
+            updateUI(mood, eventReply);
+            renderChoices();
+        }
+
+        function getTopCareer() {
+            let bestKey = "teacher";
+            let maxScore = -1;
+            for (const [k, v] of Object.entries(gameState.careers)) {
+                if (v > maxScore) {
+                    maxScore = v;
+                    bestKey = k;
+                }
+            }
+            return { key: bestKey, score: maxScore };
+        }
+
+        // ==========================================
+        // 3. 엔딩 및 게임오버 처리
+        // ==========================================
+        function showGameOver() {
+            document.getElementById("play-screen").classList.add("hidden");
+            document.getElementById("ending-screen").classList.remove("hidden");
+
+            document.getElementById("ending-badge").className = "px-4 py-1 rounded-full text-xs font-bold bg-gray-800 text-white";
+            document.getElementById("ending-badge").textContent = "GAME OVER";
+            document.getElementById("ending-avatar").innerHTML = getCharacterSVG("sad", "default", true);
+            document.getElementById("ending-title").textContent = "이별... 우리의 인연은 여기까지";
+            document.getElementById("ending-job").textContent = "호감도가 0이 되어 헤어졌습니다.";
+            document.getElementById("ending-desc").innerHTML = `
+                "우리... 아무래도 안 맞는 것 같아. 그동안 고마웠어. 더 좋은 사람 만나."<br><br>
+                손희경 누나의 마음이 완전히 식어버려 <b>${gameState.day}일차</b>에 이별을 맞이했습니다.
+            `;
+            document.getElementById("final-affection").textContent = "0 / 100";
+            document.getElementById("final-day").textContent = `${gameState.day}일`;
+        }
+
+        function showEnding() {
+            document.getElementById("transition-screen").classList.add("hidden");
+            document.getElementById("ending-screen").classList.remove("hidden");
+
+            const aff = gameState.affection;
+            let finalJob = getTopCareer().key;
+
+            // 조건에 따른 최종 직업 보정
+            if (aff <= 30) {
+                finalJob = "actor"; // 호감도 30 이하로 끝나면 무조건 av배우
+            } else if (aff <= 35 && gameState.careers.actor > 0) {
+                finalJob = "actor";
+            } else if (finalJob === "cheerleader" && aff < 90) {
+                finalJob = "teacher"; // 치어리더는 호감도 90 이상일 때만
+            } else if (finalJob === "bunnygirl" && aff < 70) {
+                finalJob = "actor";
+            }
+
+            const jobData = {
+                teacher: {
+                    title: "💍 16일째, 따스한 결혼식!",
+                    jobText: "손희경 누나의 직업: 참된 교육자 [교사]",
+                    desc: `"선생님이 된 나랑 결혼해 줘서 고마워, 연하남~"<br><br>차분하고 지적인 매력의 손희경 누나는 아이들에게 존경받는 교사가 되었습니다. 두 사람은 소소하고 따뜻한 가정을 꾸리며 행복하게 살았답니다.`
+                },
+                cheerleader: {
+                    title: "🎉 16일째, 최고의 해피엔딩 결혼식!",
+                    jobText: "손희경 누나의 직업: 빛나는 여신 [치어리더]",
+                    desc: `"평생 너만을 응원하는 치어리더 아내가 될게!"<br><br>호감도 90 이상의 깊은 사랑으로 탄생한 기적! 경기장의 모든 시선을 사로잡는 인기 치어리더가 된 그녀는 16일째 되는 날, 당신의 영원한 아내가 되었습니다.`
+                },
+                bunnygirl: {
+                    title: "✨ 16일째, 아찔하고 달콤한 결혼식!",
+                    jobText: "손희경 누나의 직업: 매혹적인 [바니걸]",
+                    desc: `"후훗, 다른 사람들한테는 비밀인데... 오늘 밤은 너만을 위한 바니걸이야."<br><br>높은 호감도와 특별한 선택으로 그녀는 최고의 인기를 누리는 VIP 바니걸 모델이 되었습니다. 둘만의 화려한 결혼 생활이 시작됩니다!`
+                },
+                athlete: {
+                    title: "🏆 16일째, 건강한 에너지의 결혼식!",
+                    jobText: "손희경 누나의 직업: 열정의 [운동선수]",
+                    desc: `"나랑 결혼했으니 이제 매일 아침 같이 뛰는 거다?"<br><br>함께 땀 흘리며 사랑를 키운 덕분에 손희경 누나는 국가대표급 운동선수로 거듭났습니다. 누구보다 활기차고 든든한 부부가 되었습니다.`
+                },
+                actor: {
+                    title: "🎬 16일째, 조금은 아슬아슬한 결혼식",
+                    jobText: "손희경 누나의 직업: 화제의 [av배우]",
+                    desc: `"뭐 나 요즘 그런 영상찍어."<br><br>호감도가 낮아진 상태로 맞이한 결말, 그녀는 av배우의 길을 걷게 되었습니다. 바쁜 스케줄 속에서도 서로를 이해하며 살아가는 16일째의 결실입니다.`
+                }
+            };
+
+            const res = jobData[finalJob];
+            document.getElementById("ending-badge").className = "px-4 py-1 rounded-full text-xs font-bold bg-rose-500 text-white";
+            document.getElementById("ending-badge").textContent = "HAPPY WEDDING - DAY 16";
+            document.getElementById("ending-avatar").innerHTML = getCharacterSVG(aff >= 80 ? "love" : "happy", finalJob, true);
+            document.getElementById("ending-title").textContent = res.title;
+            document.getElementById("ending-job").textContent = res.jobText;
+            document.getElementById("ending-desc").innerHTML = res.desc;
+            document.getElementById("final-affection").textContent = `${aff} / 100`;
+            document.getElementById("final-day").textContent = "16일 (완주)";
+        }
+
+        function resetGame() {
+            startGame();
+        }
+
+        // 모달 제어
+        function openStatusModal() {
+            const container = document.getElementById("modal-career-bars");
+            container.innerHTML = "";
+            for (const [key, info] of Object.entries(careerNames)) {
+                const score = gameState.careers[key];
+                const pct = Math.min(100, score * 10);
+                container.innerHTML += `
+                    <div>
+                        <div class="flex justify-between text-xs font-semibold mb-1">
+                            <span>${info.emoji} ${info.name}</span>
+                            <span>${score} pt</span>
+                        </div>
+                        <div class="w-full bg-gray-200 rounded-full h-2">
+                            <div class="${info.color} h-2 rounded-full transition-all" style="width: ${pct}%"></div>
+                        </div>
+                    </div>
+                `;
+            }
+            document.getElementById("status-modal").classList.remove("hidden");
+        }
+
+        function closeStatusModal() {
+            document.getElementById("status-modal").classList.add("hidden");
+        }
+
+        // 초기화 실행
+        window.onload = init;
+    </script>
+</body>
+</html>
