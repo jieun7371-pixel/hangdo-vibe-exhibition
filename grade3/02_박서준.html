@@ -1,0 +1,523 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>미니 농구 게임</title>
+  <style>
+    /* 화면 전체를 깔끔한 어두운 배경과 가운데 정렬로 꾸미기 */
+    body {
+      margin: 0;
+      padding: 20px;
+      background: linear-gradient(135deg, #1e1b4b, #312e81);
+      color: #ffffff;
+      font-family: 'Malgun Gothic', sans-serif;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      min-height: 100vh;
+      box-sizing: border-box;
+      user-select: none; /* 드래그할 때 글자가 선택되지 않게 방지 */
+    }
+
+    h1 {
+      font-size: 28px;
+      margin: 0 0 8px 0;
+      text-shadow: 0 2px 4px rgba(0, 0, 0, 0.5);
+    }
+
+    .subtitle {
+      font-size: 14px;
+      color: #cbd5e1;
+      margin-bottom: 15px;
+      text-align: center;
+    }
+
+    /* 점수판 스타일 */
+    .scoreboard {
+      display: flex;
+      gap: 24px;
+      background: rgba(15, 23, 42, 0.85);
+      padding: 10px 28px;
+      border-radius: 999px;
+      margin-bottom: 15px;
+      border: 2px solid #475569;
+      font-size: 18px;
+      font-weight: bold;
+    }
+
+    .score-highlight {
+      color: #fb923c;
+    }
+
+    /* 게임이 그려질 농구장 캔버스 */
+    canvas {
+      background: linear-gradient(to bottom, #0f172a 0%, #1e293b 65%, #b45309 65%, #d97706 100%);
+      border: 4px solid #ffffff;
+      border-radius: 16px;
+      box-shadow: 0 12px 30px rgba(0, 0, 0, 0.6);
+      max-width: 100%;
+      height: auto;
+      cursor: grab;
+      touch-action: none; /* 모바일에서 터치할 때 화면이 스크롤되지 않게 방지 */
+    }
+
+    canvas:active {
+      cursor: grabbing;
+    }
+
+    /* 다시 시작 버튼 */
+    button {
+      margin-top: 15px;
+      padding: 12px 24px;
+      font-size: 16px;
+      font-weight: bold;
+      color: #0f172a;
+      background: linear-gradient(135deg, #fb923c, #f97316);
+      border: none;
+      border-radius: 999px;
+      cursor: pointer;
+      box-shadow: 0 4px 12px rgba(249, 115, 22, 0.4);
+      transition: transform 0.1s, box-shadow 0.1s;
+    }
+
+    button:hover {
+      transform: translateY(-2px);
+      box-shadow: 0 6px 16px rgba(249, 115, 22, 0.6);
+    }
+
+    button:active {
+      transform: translateY(1px);
+    }
+  </style>
+</head>
+<body>
+
+  <h1>🏀 미니 농구 슈팅 게임</h1>
+  <div class="subtitle">공을 마우스(또는 손가락)로 잡아당겼다가 놓아서 골대에 넣어보세요!</div>
+
+  <!-- 점수 및 기록 표시 -->
+  <div class="scoreboard">
+    <div>점수: <span id="score" class="score-highlight">0</span></div>
+    <div>연속 골: <span id="combo" class="score-highlight">0</span></div>
+    <div>기회: <span id="chances" class="score-highlight">5</span></div>
+  </div>
+
+  <!-- 농구장 도화지 (가로 640, 세로 480) -->
+  <canvas id="game-canvas" width="640" height="480"></canvas>
+
+  <!-- 게임 다시 시작 버튼 -->
+  <button id="restart-btn">🔄 다시 시작</button>
+
+  <script>
+    // 캔버스와 그리기 도구 가져오기
+    const canvas = document.getElementById('game-canvas');
+    const ctx = canvas.getContext('2d');
+    const scoreEl = document.getElementById('score');
+    const comboEl = document.getElementById('combo');
+    const chancesEl = document.getElementById('chances');
+    const restartBtn = document.getElementById('restart-btn');
+
+    // ==========================================
+    // ⭐ 게임 설정 값
+    // ==========================================
+    const MAX_CHANCES = 5;     // 총 주어지는 공 개수
+    const GRAVITY = 0.42;      // 중력 (숫자가 클수록 공이 빨리 떨어짐)
+    const POWER = 0.19;        // 당긴 거리 대비 슛 세기
+    const BALL_RADIUS = 20;    // 농구공 반지름
+
+    // 게임 상태 변수
+    let score = 0;
+    let combo = 0;
+    let chances = MAX_CHANCES;
+    let isGameOver = false;
+    let scoredThisShot = false; // 이번 슛이 골인했는지 체크
+    let message = '';
+    let messageTimer = 0;
+
+    // 드래그(당기기) 상태
+    let isDragging = false;
+    let dragStartX = 0;
+    let dragStartY = 0;
+    let dragCurrentX = 0;
+    let dragCurrentY = 0;
+
+    // 농구공 정보
+    const ball = {
+      startX: 130,
+      startY: 360,
+      x: 130,
+      y: 360,
+      vx: 0,
+      vy: 0,
+      isFlying: false,
+      rotation: 0
+    };
+
+    // 농구 골대 정보
+    const hoop = {
+      x: 500,        // 림(링) 왼쪽 끝 X 좌표
+      y: 200,        // 림 높이 Y 좌표
+      width: 66,     // 림 가로 길이
+      rimRadius: 5,  // 림 테두리 두께
+      boardX: 566,   // 백보드 X 좌표
+      boardY: 115,   // 백보드 위쪽 Y 좌표
+      boardH: 115,   // 백보드 높이
+      speed: 0,      // 점수가 오르면 골대가 위아래로 움직임!
+      dir: 1
+    };
+
+    // 1. 공을 원래 자리로 되돌리는 함수
+    function resetBall() {
+      ball.x = ball.startX;
+      ball.y = ball.startY;
+      ball.vx = 0;
+      ball.vy = 0;
+      ball.isFlying = false;
+      ball.rotation = 0;
+      scoredThisShot = false;
+      isDragging = false;
+    }
+
+    // 2. 게임 처음부터 다시 시작
+    function restartGame() {
+      score = 0;
+      combo = 0;
+      chances = MAX_CHANCES;
+      isGameOver = false;
+      hoop.y = 200;
+      hoop.speed = 0;
+      message = '';
+      messageTimer = 0;
+      updateUI();
+      resetBall();
+    }
+
+    // 3. 점수판 숫자 업데이트
+    function updateUI() {
+      scoreEl.textContent = score;
+      comboEl.textContent = combo;
+      chancesEl.textContent = chances;
+    }
+
+    // 4. 화면 중앙 알림 메시지 표시
+    function showMessage(text, duration = 70) {
+      message = text;
+      messageTimer = duration;
+    }
+
+    // 5. 농구장 배경(코트 선, 관중석 느낌) 그리기
+    function drawBackground() {
+      // 코트 바닥 선
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.35)';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(0, 312);
+      ctx.lineTo(canvas.width, 312);
+      ctx.stroke();
+
+      // 3점 라인 느낌의 호
+      ctx.beginPath();
+      ctx.arc(ball.startX, 360, 140, -Math.PI / 2, Math.PI / 2);
+      ctx.stroke();
+
+      // 기둥 그리기
+      ctx.fillStyle = '#64748b';
+      ctx.fillRect(hoop.boardX + 12, hoop.boardY + 60, 16, canvas.height - (hoop.boardY + 60));
+    }
+
+    // 6. 백보드와 골대 그물 그리기
+    function drawHoopBack() {
+      // 백보드 (하얀 판)
+      ctx.fillStyle = '#f8fafc';
+      ctx.fillRect(hoop.boardX, hoop.boardY, 12, hoop.boardH);
+      ctx.strokeStyle = '#ef4444';
+      ctx.lineWidth = 3;
+      ctx.strokeRect(hoop.boardX, hoop.boardY, 12, hoop.boardH);
+
+      // 백보드 안쪽 빨간 네모
+      ctx.strokeRect(hoop.boardX - 2, hoop.y - 30, 4, 32);
+
+      // 그물 그리기 (공 뒤에 보이는 부분)
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.7)';
+      ctx.lineWidth = 2;
+      const netBottomY = hoop.y + 52;
+      for (let i = 0; i <= 5; i++) {
+        const topX = hoop.x + (hoop.width / 5) * i;
+        const botX = hoop.x + 12 + ((hoop.width - 24) / 5) * i;
+        ctx.beginPath();
+        ctx.moveTo(topX, hoop.y);
+        ctx.lineTo(botX, netBottomY);
+        ctx.stroke();
+      }
+      // 가로 그물망
+      for (let r = 1; r <= 3; r++) {
+        const y = hoop.y + r * 14;
+        const shrink = r * 3;
+        ctx.beginPath();
+        ctx.moveTo(hoop.x + shrink, y);
+        ctx.lineTo(hoop.x + hoop.width - shrink, y);
+        ctx.stroke();
+      }
+    }
+
+    // 7. 림(주황색 링) 앞부분 그리기
+    function drawRimFront() {
+      ctx.strokeStyle = '#ea580c';
+      ctx.lineWidth = 8;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(hoop.x, hoop.y);
+      ctx.lineTo(hoop.x + hoop.width, hoop.y);
+      ctx.stroke();
+    }
+
+    // 8. 조준 포물선(점선) 그리기
+    function drawTrajectory() {
+      if (!isDragging || ball.isFlying) return;
+
+      const vx = (dragStartX - dragCurrentX) * POWER;
+      const vy = (dragStartY - dragCurrentY) * POWER;
+
+      ctx.fillStyle = 'rgba(251, 146, 60, 0.85)';
+      let simX = ball.x;
+      let simY = ball.y;
+      let simVx = vx;
+      let simVy = vy;
+
+      // 앞으로 날아갈 궤적을 16개의 점으로 미리 보여주기
+      for (let i = 0; i < 16; i++) {
+        simX += simVx;
+        simY += simVy;
+        simVy += GRAVITY;
+        if (simY > canvas.height) break;
+
+        ctx.beginPath();
+        ctx.arc(simX, simY, Math.max(2, 6 - i * 0.25), 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+
+    // 9. 농구공 그리기
+    function drawBall() {
+      ctx.save();
+      ctx.translate(ball.x, ball.y);
+      ctx.rotate(ball.rotation);
+
+      ctx.font = '40px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('🏀', 0, 2);
+      ctx.restore();
+    }
+
+    // 10. 공과 림의 모서리(점) 충돌 계산
+    function checkRimCollision(rx, ry) {
+      const dx = ball.x - rx;
+      const dy = ball.y - ry;
+      const dist = Math.hypot(dx, dy);
+      const minDist = BALL_RADIUS + hoop.rimRadius;
+
+      if (dist < minDist) {
+        const nx = dx / dist;
+        const ny = dy / dist;
+        // 겹친 만큼 밀어내기
+        ball.x = rx + nx * minDist;
+        ball.y = ry + ny * minDist;
+        // 튕겨 나가는 속도 계산
+        const dot = ball.vx * nx + ball.vy * ny;
+        ball.vx = (ball.vx - 2 * dot * nx) * 0.72;
+        ball.vy = (ball.vy - 2 * dot * ny) * 0.72;
+      }
+    }
+
+    // 11. 매 프레임 물리 계산 & 게임 규칙 확인
+    function update() {
+      // 점수가 2점 이상이면 골대가 위아래로 움직이기 시작!
+      if (hoop.speed > 0) {
+        hoop.y += hoop.speed * hoop.dir;
+        hoop.boardY = hoop.y - 85;
+        if (hoop.y < 140) hoop.dir = 1;
+        if (hoop.y > 260) hoop.dir = -1;
+      }
+
+      if (ball.isFlying) {
+        const prevY = ball.y;
+
+        // 중력 적용 및 이동
+        ball.x += ball.vx;
+        ball.y += ball.vy;
+        ball.vy += GRAVITY;
+        ball.rotation += ball.vx * 0.05;
+
+        // 백보드 충돌 체크
+        if (
+          ball.x + BALL_RADIUS > hoop.boardX &&
+          ball.x - BALL_RADIUS < hoop.boardX + 12 &&
+          ball.y + BALL_RADIUS > hoop.boardY &&
+          ball.y - BALL_RADIUS < hoop.boardY + hoop.boardH
+        ) {
+          ball.x = hoop.boardX - BALL_RADIUS;
+          ball.vx = -ball.vx * 0.65;
+        }
+
+        // 림 왼쪽 끝, 오른쪽 끝 모서리와 충돌 체크
+        checkRimCollision(hoop.x, hoop.y);
+        checkRimCollision(hoop.x + hoop.width, hoop.y);
+
+        // 골인 판정 (공 중심이 림 높이를 위에서 아래로 통과할 때)
+        if (
+          !scoredThisShot &&
+          prevY < hoop.y &&
+          ball.y >= hoop.y &&
+          ball.x > hoop.x + 8 &&
+          ball.x < hoop.x + hoop.width - 8
+        ) {
+          scoredThisShot = true;
+          combo++;
+          const earned = combo >= 2 ? 2 : 1; // 연속 골이면 2점 보너스!
+          score += earned;
+          if (score >= 2 && hoop.speed === 0) {
+            hoop.speed = 1.2;
+          } else if (hoop.speed > 0 && hoop.speed < 3.5) {
+            hoop.speed += 0.25;
+          }
+          updateUI();
+          showMessage(combo >= 2 ? `🔥 ${combo}연속 골! +${earned}점!` : '🎉 나이스 슛! 골인!');
+        }
+
+        // 공이 화면 밖으로 나가거나 바닥에 떨어졌을 때
+        if (ball.y > canvas.height + 40 || ball.x > canvas.width + 60 || ball.x < -60) {
+          ball.isFlying = false;
+          if (!scoredThisShot) {
+            combo = 0;
+            chances--;
+            updateUI();
+            showMessage('💦 아쉽네요! 놓쳤어요');
+          }
+
+          if (chances <= 0) {
+            isGameOver = true;
+            showMessage(`게임 종료! 최종 ${score}점`, 999999);
+          } else {
+            resetBall();
+          }
+        }
+      }
+
+      if (messageTimer > 0) messageTimer--;
+    }
+
+    // 12. 전체 그리기
+    function draw() {
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+      drawBackground();
+      drawHoopBack();
+      drawTrajectory();
+      drawBall();
+      drawRimFront();
+
+      // 알림 메시지 그리기
+      if (messageTimer > 0 && message) {
+        ctx.save();
+        ctx.font = 'bold 38px "Malgun Gothic", sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.lineWidth = 6;
+        ctx.strokeStyle = 'rgba(0, 0, 0, 0.75)';
+        ctx.strokeText(message, canvas.width / 2, 85);
+        ctx.fillStyle = '#fb923c';
+        ctx.fillText(message, canvas.width / 2, 85);
+        ctx.restore();
+      }
+    }
+
+    function gameLoop() {
+      update();
+      draw();
+      requestAnimationFrame(gameLoop);
+    }
+
+    // 캔버스 기준 좌표 계산
+    function getPos(clientX, clientY) {
+      const rect = canvas.getBoundingClientRect();
+      return {
+        x: (clientX - rect.left) * (canvas.width / rect.width),
+        y: (clientY - rect.top) * (canvas.height / rect.height)
+      };
+    }
+
+    // 드래그 시작
+    function startDrag(x, y) {
+      if (ball.isFlying || isGameOver) return;
+      const dist = Math.hypot(x - ball.x, y - ball.y);
+      if (dist <= 75) {
+        isDragging = true;
+        dragStartX = x;
+        dragStartY = y;
+        dragCurrentX = x;
+        dragCurrentY = y;
+      }
+    }
+
+    // 드래그 중
+    function moveDrag(x, y) {
+      if (!isDragging) return;
+      dragCurrentX = x;
+      dragCurrentY = y;
+    }
+
+    // 드래그 끝 (슛 발사!)
+    function endDrag() {
+      if (!isDragging) return;
+      isDragging = false;
+      const vx = (dragStartX - dragCurrentX) * POWER;
+      const vy = (dragStartY - dragCurrentY) * POWER;
+
+      // 너무 약하게 당겼으면 발사 취소
+      if (Math.hypot(vx, vy) > 3) {
+        ball.vx = vx;
+        ball.vy = vy;
+        ball.isFlying = true;
+      }
+    }
+
+    // 마우스 이벤트
+    canvas.addEventListener('mousedown', (e) => {
+      const p = getPos(e.clientX, e.clientY);
+      startDrag(p.x, p.y);
+    });
+    window.addEventListener('mousemove', (e) => {
+      const p = getPos(e.clientX, e.clientY);
+      moveDrag(p.x, p.y);
+    });
+    window.addEventListener('mouseup', endDrag);
+
+    // 모바일 터치 이벤트
+    canvas.addEventListener('touchstart', (e) => {
+      e.preventDefault();
+      const t = e.touches[0];
+      const p = getPos(t.clientX, t.clientY);
+      startDrag(p.x, p.y);
+    }, { passive: false });
+    window.addEventListener('touchmove', (e) => {
+      if (!isDragging) return;
+      e.preventDefault();
+      const t = e.touches[0];
+      const p = getPos(t.clientX, t.clientY);
+      moveDrag(p.x, p.y);
+    }, { passive: false });
+    window.addEventListener('touchend', endDrag);
+
+    // 다시 시작 버튼
+    restartBtn.addEventListener('click', restartGame);
+
+    // 게임 시작
+    window.onload = function () {
+      gameLoop();
+    };
+  </script>
+</body>
+</html>
