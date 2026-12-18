@@ -1,0 +1,1658 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>웨이브 액션 RPG - 6인의 용사</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Jua&family=Noto+Sans+KR:wght@400;700;900&display=swap');
+
+        body {
+            font-family: 'Noto Sans KR', sans-serif;
+            background-color: #0f172a;
+            color: #f8fafc;
+            overflow: hidden;
+            touch-action: none;
+            user-select: none;
+        }
+
+        .game-title {
+            font-family: 'Jua', sans-serif;
+        }
+
+        /* 커스텀 스크롤바 (모바일 캐릭터 선택용) */
+        ::-webkit-scrollbar {
+            width: 6px;
+            height: 6px;
+        }
+        ::-webkit-scrollbar-track {
+            background: rgba(15, 23, 42, 0.5);
+        }
+        ::-webkit-scrollbar-thumb {
+            background: rgba(100, 116, 139, 0.8);
+            border-radius: 3px;
+        }
+
+        /* 캔버스 스타일 */
+        #gameCanvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+            background: linear-gradient(to bottom, #1e293b 0%, #0f172a 75%, #1e1b4b 100%);
+        }
+
+        /* 캐릭터 카드 호버 효과 */
+        .char-card {
+            transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+        }
+        .char-card:hover {
+            transform: translateY(-4px);
+            box-shadow: 0 10px 25px -5px rgba(59, 130, 246, 0.4);
+        }
+        .char-card:active {
+            transform: scale(0.98);
+        }
+
+        /* 버튼 효과 */
+        .game-btn {
+            box-shadow: 0 4px 0 rgba(0, 0, 0, 0.3);
+            transition: all 0.1s;
+        }
+        .game-btn:active {
+            transform: translateY(3px);
+            box-shadow: 0 1px 0 rgba(0, 0, 0, 0.3);
+        }
+
+        /* 화면 흔들림 애니메이션 */
+        @keyframes shake {
+            0%, 100% { transform: translate(0, 0); }
+            25% { transform: translate(-4px, 4px); }
+            50% { transform: translate(4px, -4px); }
+            75% { transform: translate(-4px, -4px); }
+        }
+        .shake {
+            animation: shake 0.2s ease-in-out;
+        }
+    </style>
+</head>
+<body class="w-screen h-screen flex flex-col items-center justify-center relative">
+
+    <!-- 1. 캐릭터 선택 화면 -->
+    <div id="selectScreen" class="absolute inset-0 z-50 bg-slate-900/95 flex flex-col items-center justify-between p-4 md:p-8 overflow-y-auto">
+        <div class="text-center mt-2 md:mt-4">
+            <h1 class="game-title text-4xl md:text-6xl text-transparent bg-clip-text bg-gradient-to-r from-amber-400 to-orange-500 drop-shadow-lg">
+                6인의 용사: 웨이브 디펜스
+            </h1>
+            <p class="text-slate-300 mt-2 text-sm md:text-base">캐릭터를 선택하여 20웨이브의 악마를 처치하세요!</p>
+        </div>
+
+        <!-- 6종 캐릭터 그리드 -->
+        <div id="characterGrid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 md:gap-5 w-full max-w-6xl my-4 md:my-6">
+            <!-- JS로 카드 동적 생성 -->
+        </div>
+
+        <div class="text-xs md:text-sm text-slate-400 bg-slate-800/80 px-4 py-2 rounded-full border border-slate-700 mb-2">
+            조작법: <span class="text-amber-400 font-bold">←/→</span> 이동 | <span class="text-amber-400 font-bold">↑</span> 점프 | <span class="text-amber-400 font-bold">↓</span> 회피(무적) | <span class="text-rose-400 font-bold">A</span> 공격 | <span class="text-sky-400 font-bold">Q</span> 스킬
+        </div>
+    </div>
+
+    <!-- 2. 게임 플레이 화면 -->
+    <div id="gameContainer" class="hidden w-full h-full relative flex flex-col">
+        <!-- 상단 HUD -->
+        <div class="absolute top-0 left-0 right-0 z-20 p-3 md:p-5 flex justify-between items-start pointer-events-none">
+            <!-- 플레이어 상태 -->
+            <div class="bg-slate-900/80 backdrop-blur-sm p-3 rounded-2xl border border-slate-700/80 w-48 sm:w-64 shadow-xl">
+                <div class="flex justify-between items-center mb-1">
+                    <span id="hudCharName" class="font-bold text-amber-400 text-sm sm:text-base">검사</span>
+                    <span id="hudHpText" class="text-xs font-mono text-white">150 / 150</span>
+                </div>
+                <div class="w-full h-3 sm:h-4 bg-slate-800 rounded-full overflow-hidden border border-slate-700">
+                    <div id="hudHpBar" class="h-full bg-gradient-to-r from-red-500 to-rose-400 transition-all duration-200" style="width: 100%"></div>
+                </div>
+                <!-- 공격 쿨타임 게이지 -->
+                <div class="mt-2 flex items-center gap-2">
+                    <span class="text-[10px] text-slate-400 font-bold">공격 (A)</span>
+                    <div class="flex-1 h-1.5 bg-slate-800 rounded-full overflow-hidden">
+                        <div id="hudAtkBar" class="h-full bg-amber-400" style="width: 0%"></div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 웨이브 정보 -->
+            <div class="bg-slate-900/80 backdrop-blur-sm px-4 py-2 rounded-2xl border border-slate-700/80 text-center shadow-xl">
+                <div id="hudWave" class="game-title text-xl sm:text-2xl text-white">WAVE 1 / 20</div>
+                <div id="hudEnemyType" class="text-xs sm:text-sm text-emerald-400 font-bold">슬라임</div>
+                <div id="hudKillCount" class="text-[11px] font-mono text-amber-300 mt-0.5">처치: 0 / 25</div>
+            </div>
+
+            <!-- 스킬 상태 & 메뉴 -->
+            <div class="flex flex-col items-end gap-2 pointer-events-auto">
+                <div class="bg-slate-900/80 backdrop-blur-sm p-2.5 sm:p-3 rounded-2xl border border-slate-700/80 flex items-center gap-3 shadow-xl">
+                    <div class="text-right">
+                        <div id="hudSkillName" class="text-xs sm:text-sm font-bold text-sky-400">검기</div>
+                        <div id="hudSkillCdText" class="text-[11px] font-mono text-slate-300">READY (Q)</div>
+                    </div>
+                    <div id="hudSkillIcon" class="w-10 h-10 sm:w-12 sm:h-12 rounded-xl bg-sky-500/20 border-2 border-sky-400 flex items-center justify-center text-xl relative overflow-hidden">
+                        ⚡
+                        <div id="hudSkillOverlay" class="absolute inset-0 bg-slate-900/80 hidden flex items-center justify-center font-bold text-white text-sm"></div>
+                    </div>
+                </div>
+                <button onclick="returnToMenu()" class="text-xs bg-slate-800/90 hover:bg-slate-700 text-slate-300 px-3 py-1 rounded-lg border border-slate-600 transition">
+                    캐릭터 재선택
+                </button>
+            </div>
+        </div>
+
+        <!-- 게임 캔버스 -->
+        <canvas id="gameCanvas" class="flex-1"></canvas>
+
+        <!-- 모바일 / 터치 컨트롤러 (하단) -->
+        <div class="absolute bottom-4 left-4 right-4 z-20 flex justify-between items-end md:hidden pointer-events-none">
+            <div class="flex gap-2 pointer-events-auto">
+                <button id="btnLeft" class="game-btn w-14 h-14 bg-slate-800/80 rounded-2xl border border-slate-600 flex items-center justify-center text-2xl active:bg-slate-700">◀</button>
+                <button id="btnRight" class="game-btn w-14 h-14 bg-slate-800/80 rounded-2xl border border-slate-600 flex items-center justify-center text-2xl active:bg-slate-700">▶</button>
+            </div>
+            <div class="flex gap-2 pointer-events-auto">
+                <button id="btnAtk" class="game-btn w-14 h-14 bg-rose-600/80 rounded-2xl border border-rose-400 flex items-center justify-center text-sm font-bold active:bg-rose-500">A<br>공격</button>
+                <button id="btnSkill" class="game-btn w-14 h-14 bg-sky-600/80 rounded-2xl border border-sky-400 flex items-center justify-center text-sm font-bold active:bg-sky-500">Q<br>스킬</button>
+                <button id="btnDodge" class="game-btn w-14 h-14 bg-amber-600/80 rounded-2xl border border-amber-400 flex items-center justify-center text-sm font-bold active:bg-amber-500">↓<br>회피</button>
+                <button id="btnJump" class="game-btn w-14 h-14 bg-emerald-600/80 rounded-2xl border border-emerald-400 flex items-center justify-center text-sm font-bold active:bg-emerald-500">↑<br>점프</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 3. 게임 오버 / 클리어 모달 -->
+    <div id="resultModal" class="hidden absolute inset-0 z-50 bg-slate-950/85 backdrop-blur-sm flex items-center justify-center p-4">
+        <div class="bg-slate-900 border-2 border-slate-700 rounded-3xl p-8 max-w-md w-full text-center shadow-2xl">
+            <div id="resultIcon" class="text-6xl mb-4">💀</div>
+            <h2 id="resultTitle" class="game-title text-4xl text-white mb-2">GAME OVER</h2>
+            <p id="resultDesc" class="text-slate-300 mb-6">Wave 1에서 쓰러졌습니다.</p>
+            <div class="flex gap-3 justify-center">
+                <button onclick="restartCurrentChar()" class="game-btn px-6 py-3 bg-gradient-to-r from-amber-500 to-orange-500 text-slate-950 font-bold rounded-xl">다시 도전</button>
+                <button onclick="returnToMenu()" class="game-btn px-6 py-3 bg-slate-700 text-white font-bold rounded-xl">캐릭터 선택</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 4. 5웨이브 클리어 강화 선택 모달 -->
+    <div id="upgradeModal" class="hidden absolute inset-0 z-50 bg-slate-950/85 backdrop-blur-sm flex items-center justify-center p-4">
+        <div class="bg-slate-900 border-2 border-amber-500/80 rounded-3xl p-6 md:p-8 max-w-lg w-full text-center shadow-2xl">
+            <div class="text-4xl mb-2">✨</div>
+            <h2 class="game-title text-3xl text-amber-400 mb-1">웨이브 돌파 강화!</h2>
+            <p class="text-slate-300 text-sm mb-5">랜덤으로 등장한 2가지 효과 중 하나를 선택하세요.</p>
+            <div id="upgradeOptions" class="flex flex-col gap-3">
+                <!-- JS로 랜덤 2개 버튼 동적 생성 -->
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // 6가지 캐릭터 데이터 정의 (모든 무기 공격 속도 0.7초로 통일)
+        const CHARACTERS = [
+            {
+                id: 1, name: "검사", weapon: "검", icon: "⚔️", color: "#60a5fa",
+                hp: 150, atk: 4, atkSpeed: 0.7,
+                skillName: "검기", skillDmg: 20, skillCd: 17.0, skillType: "projectile",
+                desc: "균형 잡힌 능력치와 강력한 원거리 검기"
+            },
+            {
+                id: 2, name: "암살자", weapon: "단검", icon: "🗡️", color: "#a78bfa",
+                hp: 90, atk: 6, atkSpeed: 0.4,
+                skillName: "은신", skillDmg: 0, skillCd: 17.0, skillType: "stealth", skillDuration: 7.0,
+                desc: "7초간 무적이 되는 은신 스킬"
+            },
+            {
+                id: 3, name: "무사", weapon: "언월도", icon: "🌙", color: "#f87171",
+                hp: 250, atk: 10, atkSpeed: 0.7,
+                skillName: "회천", skillDmg: 15, skillCd: 20.0, skillType: "aoe",
+                desc: "압도적인 체력과 공격력, 주변을 휩쓰는 회천"
+            },
+            {
+                id: 4, name: "광전사", weapon: "도끼", icon: "🪓", color: "#fb923c",
+                hp: 225, atk: 8, atkSpeed: 0.7,
+                skillName: "던지기", skillDmg: 13, skillCd: 15.0, skillType: "throw",
+                desc: "높은 체력과 회전하며 날아가는 도끼 던지기"
+            },
+            {
+                id: 5, name: "결투가", weapon: "레이피어", icon: "🤺", color: "#34d399",
+                hp: 130, atk: 5, atkSpeed: 0.4,
+                skillName: "꿰뚫기", skillDmg: 10, skillCd: 11.0, skillType: "pierce",
+                desc: "짧은 쿨타임의 전방 돌진 꿰뚫기"
+            },
+            {
+                id: 6, name: "창술사", weapon: "창", icon: "🔱", color: "#facc15",
+                hp: 200, atk: 9, atkSpeed: 0.7,
+                skillName: "난창", skillDmg: 17, skillCd: 18.0, skillType: "multi",
+                desc: "긴 리치와 전방을 초토화하는 연속 난창"
+            },
+            {
+                id: 7, name: "사무라이", weapon: "일본도", icon: "Katana", color: "#e2e8f0",
+                hp: 230, atk: 15, atkSpeed: 0.5,
+                skillName: "발도", skillDmg: 40, skillCd: 25.0, skillType: "iaijutsu",
+                desc: "압도적인 일격의 일본도와 전방을 가르는 발도술"
+            }
+        ];
+
+        // DOM 요소
+        const selectScreen = document.getElementById('selectScreen');
+        const characterGrid = document.getElementById('characterGrid');
+        const gameContainer = document.getElementById('gameContainer');
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        const resultModal = document.getElementById('resultModal');
+        const upgradeModal = document.getElementById('upgradeModal');
+
+        // HUD 요소
+        const hudCharName = document.getElementById('hudCharName');
+        const hudHpText = document.getElementById('hudHpText');
+        const hudHpBar = document.getElementById('hudHpBar');
+        const hudAtkBar = document.getElementById('hudAtkBar');
+        const hudWave = document.getElementById('hudWave');
+        const hudEnemyType = document.getElementById('hudEnemyType');
+        const hudKillCount = document.getElementById('hudKillCount');
+        const hudSkillName = document.getElementById('hudSkillName');
+        const hudSkillCdText = document.getElementById('hudSkillCdText');
+        const hudSkillOverlay = document.getElementById('hudSkillOverlay');
+
+        // 게임 상태 변수
+        let animationId;
+        let lastTime = 0;
+        let selectedChar = null;
+        let gameState = 'select'; // select, play, over, clear
+        let wave = 1;
+        let killsInWave = 0;
+        const KILLS_PER_WAVE = 25;
+        let enemiesSpawnedInWave = 0;
+        let spawnTimer = 0;
+        let enemies = [];
+        let projectiles = [];
+        let meteors = [];
+        let effects = [];
+        let floatingTexts = [];
+        let waveBannerTimer = 0;
+
+        // 땅 높이 비율
+        const GROUND_RATIO = 0.78;
+        let groundY = 0;
+
+        // 입력 상태
+        const keys = {
+            ArrowLeft: false,
+            ArrowRight: false,
+            ArrowUp: false,
+            ArrowDown: false
+        };
+
+        // 플레이어 객체
+        let player = {};
+
+        // 1. 캐릭터 선택 화면 렌더링
+        function initCharacterSelect() {
+            characterGrid.innerHTML = '';
+            CHARACTERS.forEach(c => {
+                const card = document.createElement('div');
+                card.className = "char-card bg-slate-800/90 border border-slate-700 hover:border-amber-400 rounded-2xl p-4 cursor-pointer flex flex-col justify-between";
+                card.onclick = () => startGame(c);
+                card.innerHTML = `
+                    <div>
+                        <div class="flex items-center justify-between mb-3">
+                            <div class="flex items-center gap-3">
+                                <div class="w-12 h-12 rounded-xl flex items-center justify-center text-2xl bg-slate-900 border border-slate-700" style="color:${c.color}">
+                                    ${c.icon}
+                                </div>
+                                <div>
+                                    <h3 class="font-bold text-lg text-white">${c.id}번: ${c.name}</h3>
+                                    <span class="text-xs px-2 py-0.5 rounded bg-slate-700 text-slate-300">무기: ${c.weapon}</span>
+                                </div>
+                            </div>
+                        </div>
+                        <p class="text-xs text-slate-400 mb-3">${c.desc}</p>
+                        <div class="grid grid-cols-3 gap-2 text-center text-xs bg-slate-900/70 p-2 rounded-xl mb-3">
+                            <div><div class="text-slate-400">체력</div><div class="font-bold text-rose-400">${c.hp}</div></div>
+                            <div><div class="text-slate-400">공격력</div><div class="font-bold text-amber-400">${c.atk}</div></div>
+                            <div><div class="text-slate-400">공속</div><div class="font-bold text-emerald-400">${c.atkSpeed}초</div></div>
+                        </div>
+                    </div>
+                    <div class="bg-sky-950/60 border border-sky-800/50 rounded-xl p-2 text-xs flex justify-between items-center">
+                        <span class="text-sky-300 font-bold">스킬: ${c.skillName}</span>
+                        <span class="text-slate-300">${c.skillDmg > 0 ? `위력 ${c.skillDmg}` : '7초 무적'} / ${c.skillCd}초</span>
+                    </div>
+                `;
+                characterGrid.appendChild(card);
+            });
+        }
+
+        // 캔버스 크기 조절
+        function resizeCanvas() {
+            canvas.width = window.innerWidth;
+            canvas.height = window.innerHeight;
+            groundY = canvas.height * GROUND_RATIO;
+            if (player.y > groundY) player.y = groundY;
+        }
+        window.addEventListener('resize', resizeCanvas);
+
+        // 게임 시작
+        function startGame(charData) {
+            selectedChar = charData;
+            selectScreen.classList.add('hidden');
+            resultModal.classList.add('hidden');
+            upgradeModal.classList.add('hidden');
+            gameContainer.classList.remove('hidden');
+            resizeCanvas();
+
+            // 플레이어 초기화
+            player = {
+                x: canvas.width * 0.25,
+                y: groundY,
+                vx: 0,
+                vy: 0,
+                w: 44,
+                h: 64,
+                facing: 1, // 1: 오른쪽, -1: 왼쪽
+                hp: charData.hp,
+                maxHp: charData.hp,
+                atk: charData.atk,
+                atkSpeed: charData.atkSpeed,
+                skillCd: charData.skillCd,
+                skillDmg: charData.skillDmg,
+                atkTimer: charData.atkSpeed, // 시작 시 바로 공격 가능하도록 설정
+                skillCdTimer: 0,
+                stealthTimer: 0,
+                dodgeTimer: 0,
+                dodgeCdTimer: 0,
+                poisonTimer: 0,
+                poisonTickTimer: 0,
+                hitFlash: 0,
+                isGrounded: true,
+                atkAnim: 0
+            };
+
+            wave = 1;
+            killsInWave = 0;
+            enemiesSpawnedInWave = 0;
+            spawnTimer = 0;
+            enemies = [];
+            projectiles = [];
+            meteors = [];
+            effects = [];
+            floatingTexts = [];
+            gameState = 'play';
+
+            // HUD 초기화
+            hudCharName.textContent = `${charData.name} (${charData.weapon})`;
+            hudSkillName.textContent = charData.skillName;
+            updateHUD();
+
+            spawnWave(wave);
+
+            lastTime = performance.now();
+            if (animationId) cancelAnimationFrame(animationId);
+            animationId = requestAnimationFrame(gameLoop);
+        }
+
+        // 메뉴로 돌아가기
+        function returnToMenu() {
+            gameState = 'select';
+            if (animationId) cancelAnimationFrame(animationId);
+            resultModal.classList.add('hidden');
+            upgradeModal.classList.add('hidden');
+            gameContainer.classList.add('hidden');
+            selectScreen.classList.remove('hidden');
+        }
+
+        // 현재 캐릭터로 다시 시작
+        function restartCurrentChar() {
+            if (selectedChar) startGame(selectedChar);
+        }
+
+        // 웨이브별 적 정보 반환 (사용자 요청 스펙 100% 반영)
+        function getEnemyConfig(w) {
+            if (w <= 5) {
+                const hpBonus = (w - 1) * 1;
+                return { type: "slime", name: "슬라임", emoji: "🟢", hp: 30 + hpBonus, atk: 1, atkSpeed: 4.0, speed: 70, w: 42, h: 36, color: "#4ade80", targetKills: 5 };
+            }
+            if (w <= 10) {
+                const hpBonus = (w - 6) * 10;
+                return { type: "skeleton", name: "해골", emoji: "💀", hp: 60 + hpBonus, atk: 5, atkSpeed: 3.0, speed: 95, w: 40, h: 58, color: "#e2e8f0", targetKills: 10 };
+            }
+            if (w <= 15) {
+                const hpBonus = (w - 11) * 20;
+                return { type: "zombie", name: "좀비", emoji: "🧟", hp: 100 + hpBonus, atk: 10, atkSpeed: 3.0, speed: 65, w: 44, h: 62, color: "#84cc16", targetKills: 15 };
+            }
+            if (w <= 19) {
+                const hpBonus = (w - 16) * 30;
+                return { type: "spider", name: "거미", emoji: "🕷️", hp: 150 + hpBonus, atk: 7, atkSpeed: 2.0, speed: 125, w: 50, h: 38, color: "#a855f7", targetKills: 20 };
+            }
+            return { type: "demon", name: "보스 - 악마", emoji: "👹", hp: 300, atk: 15, atkSpeed: 2.3, skillCd: 10.0, skillDmg: 40, speed: 90, w: 88, h: 110, color: "#ef4444", targetKills: 1, isBoss: true };
+        }
+
+        // 단일 적 생성 헬퍼
+        function spawnOneEnemy(cfg) {
+            const spawnRight = cfg.isBoss ? true : Math.random() > 0.25;
+            const x = spawnRight ? canvas.width + 60 : -60;
+            enemies.push({
+                type: cfg.type,
+                name: cfg.name,
+                emoji: cfg.emoji,
+                x: x,
+                y: groundY,
+                w: cfg.w,
+                h: cfg.h,
+                hp: cfg.hp,
+                maxHp: cfg.hp,
+                atk: cfg.atk,
+                atkSpeed: cfg.atkSpeed,
+                speed: cfg.speed + (Math.random() * 16 - 8),
+                atkTimer: 0,
+                skillTimer: cfg.isBoss ? cfg.skillCd : 0,
+                hitFlash: 0,
+                color: cfg.color,
+                isBoss: !!cfg.isBoss,
+                revived: false
+            });
+        }
+
+        // 웨이브 시작
+        function spawnWave(w) {
+            const cfg = getEnemyConfig(w);
+            killsInWave = 0;
+            enemiesSpawnedInWave = 0;
+            spawnTimer = 0.5;
+            waveBannerTimer = 2.0;
+            hudWave.textContent = `WAVE ${w} / 20`;
+            hudEnemyType.textContent = cfg.name;
+            hudEnemyType.style.color = cfg.color;
+
+            // 보스전은 즉시 1마리 소환, 일반 웨이브는 초반 4마리 소환 후 순차적으로 추가 소환
+            const initialCount = cfg.isBoss ? 1 : Math.min(4, cfg.targetKills);
+            for (let i = 0; i < initialCount; i++) {
+                spawnOneEnemy(cfg);
+                enemiesSpawnedInWave++;
+            }
+        }
+
+        // 데미지 플로팅 텍스트 추가
+        function addFloatingText(x, y, text, color = "#fff", size = 18) {
+            floatingTexts.push({ x, y, text, color, size, life: 0.9, vy: -60 });
+        }
+
+        // 스킬 발동 (Q키)
+        function triggerSkill() {
+            if (gameState !== 'play') return;
+            if (player.skillCdTimer > 0) return;
+
+            player.skillCdTimer = player.skillCd;
+            const c = selectedChar;
+            addFloatingText(player.x, player.y - player.h - 20, `${c.skillName}!`, "#38bdf8", 22);
+
+            if (c.skillType === 'stealth') {
+                // 2번 단검: 7초간 무적(은신) - 보라빛 연막 & 파동
+                player.stealthTimer = c.skillDuration;
+                effects.push({ type: 'ring', x: player.x, y: player.y - 30, r: 10, maxR: 110, color: '#a78bfa', life: 0.45, maxLife: 0.45 });
+                effects.push({ type: 'smoke', x: player.x, y: player.y - 30, color: '#4c1d95', life: 0.6, maxLife: 0.6 });
+            } else if (c.skillType === 'projectile') {
+                // 1번 검: 검기 발사 + 시전 슬래시
+                player.atkAnim = 0.25;
+                effects.push({ type: 'slash', x: player.x + player.facing * 20, y: player.y - 36, facing: player.facing, r: 78, color: '#38bdf8', life: 0.25, maxLife: 0.25 });
+                projectiles.push({
+                    x: player.x + player.facing * 30,
+                    y: player.y - 36,
+                    vx: player.facing * 560,
+                    w: 44, h: 68,
+                    dmg: player.skillDmg,
+                    color: '#38bdf8',
+                    type: 'wave',
+                    pierce: true,
+                    hitSet: new Set(),
+                    life: 2.0
+                });
+            } else if (c.skillType === 'aoe') {
+                // 3번 언월도: 회천 (주변 광역 회전 폭풍)
+                player.atkAnim = 0.35;
+                effects.push({ type: 'whirl', x: player.x, y: player.y - 32, maxR: 185, color: '#f87171', life: 0.45, maxLife: 0.45 });
+                effects.push({ type: 'ring', x: player.x, y: player.y - 32, r: 20, maxR: 180, color: '#fca5a5', life: 0.35, maxLife: 0.35 });
+                shakeScreen();
+                enemies.forEach(e => {
+                    if (Math.abs(e.x - player.x) <= 185) {
+                        damageEnemy(e, player.skillDmg, '#f87171');
+                    }
+                });
+            } else if (c.skillType === 'throw') {
+                // 4번 도끼: 던지기
+                player.atkAnim = 0.25;
+                projectiles.push({
+                    x: player.x + player.facing * 20,
+                    y: player.y - 36,
+                    vx: player.facing * 460,
+                    w: 46, h: 46,
+                    dmg: player.skillDmg,
+                    color: '#fb923c',
+                    type: 'axe',
+                    pierce: true,
+                    hitSet: new Set(),
+                    life: 2.5,
+                    angle: 0
+                });
+            } else if (c.skillType === 'pierce') {
+                // 5번 레이피어: 꿰뚫기 (전방 돌진 찌르기 + 소닉 붐)
+                player.atkAnim = 0.28;
+                const oldX = player.x;
+                player.x = Math.max(40, Math.min(canvas.width - 40, player.x + player.facing * 190));
+                effects.push({ type: 'beam', x1: oldX, x2: player.x, y: player.y - 36, facing: player.facing, color: '#34d399', life: 0.32, maxLife: 0.32 });
+                shakeScreen();
+                enemies.forEach(e => {
+                    const minX = Math.min(oldX, player.x) - 35;
+                    const maxX = Math.max(oldX, player.x) + 35;
+                    if (e.x >= minX && e.x <= maxX) {
+                        damageEnemy(e, player.skillDmg, '#34d399');
+                    }
+                });
+            } else if (c.skillType === 'multi') {
+                // 6번 창: 난창 (연속 찌르기 섬광)
+                player.atkAnim = 0.35;
+                effects.push({ type: 'multi', x: player.x + player.facing * 60, y: player.y - 34, facing: player.facing, color: '#facc15', life: 0.45, maxLife: 0.45 });
+                shakeScreen();
+                enemies.forEach(e => {
+                    const dx = (e.x - player.x) * player.facing;
+                    if (dx >= -20 && dx <= 200) {
+                        damageEnemy(e, player.skillDmg, '#facc15');
+                    }
+                });
+            } else if (c.skillType === 'iaijutsu') {
+                // 7번 일본도: 발도 (초고속 돌진 일섬)
+                player.atkAnim = 0.35;
+                const oldX = player.x;
+                player.x = Math.max(40, Math.min(canvas.width - 40, player.x + player.facing * 260));
+                effects.push({ type: 'beam', x1: oldX, x2: player.x, y: player.y - 34, facing: player.facing, color: '#f8fafc', life: 0.45, maxLife: 0.45 });
+                effects.push({ type: 'slash', x: player.x + player.facing * 10, y: player.y - 34, facing: player.facing, r: 95, color: '#f8fafc', life: 0.35, maxLife: 0.35 });
+                effects.push({ type: 'ring', x: player.x, y: player.y - 34, r: 15, maxR: 130, color: '#94a3b8', life: 0.4, maxLife: 0.4 });
+                shakeScreen();
+                const minX = Math.min(oldX, player.x) - 55;
+                const maxX = Math.max(oldX, player.x) + 55;
+                enemies.forEach(e => {
+                    if (e.x >= minX && e.x <= maxX) {
+                        damageEnemy(e, player.skillDmg, '#f8fafc');
+                    }
+                });
+            }
+        }
+        // 기본 공격 (A키)
+        function performBasicAttack() {
+            player.atkAnim = 0.25;
+            const range = selectedChar.id === 6 ? 145 : (selectedChar.id === 3 || selectedChar.id === 7 ? 130 : (selectedChar.id === 5 ? 120 : 100));
+            let hitCount = 0;
+
+            // 공격 모션 이펙트 추가
+            if (selectedChar.id === 5 || selectedChar.id === 6) {
+                effects.push({
+                    type: 'thrust',
+                    x: player.x + player.facing * 20,
+                    y: player.y - 30,
+                    facing: player.facing,
+                    len: range - 10,
+                    color: selectedChar.color,
+                    life: 0.2,
+                    maxLife: 0.2
+                });
+            } else {
+                effects.push({
+                    type: 'slash',
+                    x: player.x + player.facing * 12,
+                    y: player.y - 34,
+                    facing: player.facing,
+                    r: range - 15,
+                    color: selectedChar.color,
+                    life: 0.2,
+                    maxLife: 0.2
+                });
+            }
+
+            enemies.forEach(e => {
+                const dx = (e.x - player.x) * player.facing;
+                if (dx >= -30 && dx <= range && Math.abs(e.y - player.y) < 90) {
+                    damageEnemy(e, player.atk, "#ffffff");
+                    hitCount++;
+                }
+            });
+
+            if (hitCount === 0) {
+                // 가까운 적이 반대 방향에 있으면 방향 전환 도움 (부드러운 전투)
+                const nearest = enemies.reduce((prev, curr) => {
+                    if (!prev) return curr;
+                    return Math.abs(curr.x - player.x) < Math.abs(prev.x - player.x) ? curr : prev;
+                }, null);
+                if (nearest && Math.abs(nearest.x - player.x) < range) {
+                    player.facing = nearest.x >= player.x ? 1 : -1;
+                    damageEnemy(nearest, player.atk, "#ffffff");
+                }
+            }
+        }
+
+        // 게임 루프
+        function gameLoop(timestamp) {
+            if (gameState !== 'play') return;
+            const dt = Math.min((timestamp - lastTime) / 1000, 0.05);
+            lastTime = timestamp;
+
+            update(dt);
+            draw();
+            updateHUD();
+
+            animationId = requestAnimationFrame(gameLoop);
+        }
+
+        // 물리/로직 업데이트
+        function update(dt) {
+            // 쿨타임 및 타이머 감소
+            if (player.skillCdTimer > 0) player.skillCdTimer = Math.max(0, player.skillCdTimer - dt);
+            if (player.stealthTimer > 0) player.stealthTimer = Math.max(0, player.stealthTimer - dt);
+            if (player.dodgeTimer > 0) player.dodgeTimer = Math.max(0, player.dodgeTimer - dt);
+            if (player.dodgeCdTimer > 0) player.dodgeCdTimer = Math.max(0, player.dodgeCdTimer - dt);
+            if (player.hitFlash > 0) player.hitFlash = Math.max(0, player.hitFlash - dt);
+            if (player.atkAnim > 0) player.atkAnim = Math.max(0, player.atkAnim - dt);
+            if (waveBannerTimer > 0) waveBannerTimer = Math.max(0, waveBannerTimer - dt);
+
+            // 공격 쿨타임 충전 (0.7초마다 A키 공격 가능)
+            if (player.atkTimer < player.atkSpeed) {
+                player.atkTimer = Math.min(player.atkSpeed, player.atkTimer + dt);
+            }
+
+            // 플레이어 이동 (좌/우 방향키)
+            const moveSpeed = 280;
+            player.vx = 0;
+            if (keys.ArrowLeft) {
+                player.vx = -moveSpeed;
+                player.facing = -1;
+            }
+            if (keys.ArrowRight) {
+                player.vx = moveSpeed;
+                player.facing = 1;
+            }
+
+            // 회피 (아래 방향키, 짧은 무적 + 대시)
+            if (keys.ArrowDown && player.dodgeCdTimer <= 0) {
+                player.dodgeTimer = 0.35;
+                player.dodgeCdTimer = 1.2;
+                player.x += player.facing * 90;
+                addFloatingText(player.x, player.y - player.h - 16, "회피!", "#fbbf24", 15);
+            }
+
+            // 점프 (위 방향키)
+            if (keys.ArrowUp && player.isGrounded) {
+                player.vy = -560;
+                player.isGrounded = false;
+            }
+
+            // 중력 및 위치 적용
+            player.vy += 1400 * dt;
+            player.x += player.vx * dt;
+            player.y += player.vy * dt;
+
+            if (player.y >= groundY) {
+                player.y = groundY;
+                player.vy = 0;
+                player.isGrounded = true;
+            }
+            player.x = Math.max(30, Math.min(canvas.width - 30, player.x));
+
+            // 투사체 업데이트 및 적 충돌 처리
+            for (let i = projectiles.length - 1; i >= 0; i--) {
+                const p = projectiles[i];
+                p.x += p.vx * dt;
+                p.life -= dt;
+                if (p.type === 'axe') p.angle += 14 * dt;
+
+                enemies.forEach(e => {
+                    if (!p.hitSet.has(e) && Math.abs(e.x - p.x) < (e.w + p.w) * 0.5 && Math.abs((e.y - e.h / 2) - p.y) < (e.h + p.h) * 0.6) {
+                        damageEnemy(e, p.dmg, p.color);
+                        p.hitSet.add(e);
+                    }
+                });
+
+                if (p.life <= 0 || p.x < -100 || p.x > canvas.width + 100) {
+                    projectiles.splice(i, 1);
+                }
+            }
+
+            // 스킬 이펙트 수명 업데이트 및 제거
+            for (let i = effects.length - 1; i >= 0; i--) {
+                effects[i].life -= dt;
+                if (effects[i].life <= 0) effects.splice(i, 1);
+            }
+
+            // 플로팅 텍스트 이동 및 제거
+            for (let i = floatingTexts.length - 1; i >= 0; i--) {
+                const ft = floatingTexts[i];
+                ft.y += ft.vy * dt;
+                ft.life -= dt;
+                if (ft.life <= 0) floatingTexts.splice(i, 1);
+            }
+
+            // 독 상태이상 처리 (1초당 1데미지, 5초간 지속)
+            if (player.poisonTimer > 0) {
+                player.poisonTimer = Math.max(0, player.poisonTimer - dt);
+                player.poisonTickTimer += dt;
+                if (player.poisonTickTimer >= 1.0) {
+                    player.poisonTickTimer -= 1.0;
+                    if (player.stealthTimer <= 0 && player.dodgeTimer <= 0) {
+                        player.hp = Math.max(0, player.hp - 1);
+                        addFloatingText(player.x, player.y - player.h - 28, "독 -1", "#c084fc", 14);
+                        if (player.hp <= 0) {
+                            endGame(false);
+                            return;
+                        }
+                    }
+                }
+            }
+            // 현재 웨이브 추가 스폰 관리 (25명까지 순차 소환)
+            const currentCfg = getEnemyConfig(wave);
+            if (!currentCfg.isBoss && enemiesSpawnedInWave < currentCfg.targetKills && enemies.length < 6) {
+                spawnTimer -= dt;
+                if (spawnTimer <= 0) {
+                    spawnOneEnemy(currentCfg);
+                    enemiesSpawnedInWave++;
+                    spawnTimer = 1.2;
+                }
+            }
+
+            // 악마 보스 운석 스킬 업데이트
+            for (let i = meteors.length - 1; i >= 0; i--) {
+                const m = meteors[i];
+                m.y += m.vy * dt;
+                if (m.y >= groundY) {
+                    effects.push({ type: 'ring', x: m.x, y: groundY - 10, r: 10, maxR: m.r, color: '#ef4444', life: 0.4 });
+                    shakeScreen();
+                    if (Math.abs(player.x - m.x) <= m.r && player.y >= groundY - 80) {
+                        if (player.stealthTimer > 0 || player.dodgeTimer > 0) {
+                            addFloatingText(player.x, player.y - player.h - 10, "MISS", "#a78bfa", 15);
+                        } else {
+                            player.hp = Math.max(0, player.hp - m.dmg);
+                            player.hitFlash = 0.25;
+                            addFloatingText(player.x, player.y - player.h - 10, `운석 -${m.dmg}`, "#ef4444", 20);
+                            if (player.hp <= 0) {
+                                endGame(false);
+                                return;
+                            }
+                        }
+                    }
+                    meteors.splice(i, 1);
+                }
+            }
+
+            // 적 업데이트
+            for (let i = enemies.length - 1; i >= 0; i--) {
+                const e = enemies[i];
+                if (e.hitFlash > 0) e.hitFlash -= dt;
+
+                // 사망 처리 (좀비 부활 포함)
+                if (e.hp <= 0) {
+                    if (e.type === 'zombie' && !e.revived && Math.random() < 0.1) {
+                        e.revived = true;
+                        e.hp = 40;
+                        addFloatingText(e.x, e.y - e.h - 15, "부활!", "#84cc16", 18);
+                        continue;
+                    }
+                    killsInWave++;
+                    enemies.splice(i, 1);
+
+                    // 웨이브 클리어 체크
+                    const cfg = getEnemyConfig(wave);
+                    if (killsInWave >= cfg.targetKills) {
+                        if (wave >= 20) {
+                            endGame(true);
+                            return;
+                        }
+                        // 5, 10, 15웨이브 클리어 시 랜덤 2개 강화 선택 모달 열기
+                        if (wave % 5 === 0) {
+                            openUpgradeModal();
+                            return;
+                        }
+                        advanceToNextWave();
+                        return;
+                    }
+                    continue;
+                }
+
+                // 플레이어 방향으로 이동 및 공격
+                const dx = player.x - e.x;
+                const dist = Math.abs(dx);
+                const attackRange = e.isBoss ? 90 : 48;
+
+                if (dist > attackRange) {
+                    e.x += Math.sign(dx) * e.speed * dt;
+                } else {
+                    e.atkTimer -= dt;
+                    if (e.atkTimer <= 0) {
+                        e.atkTimer = e.atkSpeed;
+                        if (player.stealthTimer > 0 || player.dodgeTimer > 0 || !player.isGrounded) {
+                            addFloatingText(player.x, player.y - player.h - 10, !player.isGrounded ? "점프 회피!" : "MISS", !player.isGrounded ? "#38bdf8" : "#a78bfa", 15);
+                        } else {
+                            player.hp = Math.max(0, player.hp - e.atk);
+                            player.hitFlash = 0.2;
+                            addFloatingText(player.x, player.y - player.h - 10, `-${e.atk}`, "#f87171", 18);
+                            if (e.type === 'spider') {
+                                player.poisonTimer = 5.0;
+                                player.poisonTickTimer = 0;
+                            }
+                            if (player.hp <= 0) {
+                                endGame(false);
+                                return;
+                            }
+                        }
+                    }
+                }
+
+                // 악마 보스 운석 스킬
+                if (e.isBoss) {
+                    e.skillTimer -= dt;
+                    if (e.skillTimer <= 0) {
+                        e.skillTimer = 10.0;
+                        addFloatingText(e.x, e.y - e.h - 30, "운석 낙하!", "#ef4444", 22);
+                        meteors.push({ x: player.x, y: -40, vy: 420, r: 95, dmg: 40 });
+                    }
+                }
+            }
+        }
+
+        // 적 피격 처리 함수
+        function damageEnemy(e, dmg, color = "#fff") {
+            e.hp -= dmg;
+            e.hitFlash = 0.12;
+            addFloatingText(e.x + (Math.random() * 20 - 10), e.y - e.h - 8, `${dmg}`, color, 16);
+        }
+
+        // 화면 흔들림 효과
+        function shakeScreen() {
+            gameContainer.classList.remove('shake');
+            void gameContainer.offsetWidth;
+            gameContainer.classList.add('shake');
+        }
+
+        // 강화 옵션 데이터 정의
+        const UPGRADE_POOL = [
+            { id: 'atk', label: '⚔️ 공격력 증가', value: '+5', border: 'border-amber-500/50', text: 'text-amber-400' },
+            { id: 'atkSpeed', label: '⚡ 공격 속도 감소', value: '-0.1초', border: 'border-emerald-500/50', text: 'text-emerald-400' },
+            { id: 'skillCd', label: '⏱️ 스킬 쿨타임 감소', value: '-1.5초', border: 'border-sky-500/50', text: 'text-sky-400' },
+            { id: 'maxHp', label: '❤️ 최대 체력 증가', value: '+20', border: 'border-rose-500/50', text: 'text-rose-400' },
+            { id: 'heal', label: '💖 체력 회복', value: '+35', border: 'border-pink-500/50', text: 'text-pink-400' }
+        ];
+
+        // 다음 웨이브로 진행 (스탯 상승 + 체력 50% 회복 + 스폰)
+        function advanceToNextWave() {
+            wave++;
+            let atkGain = 2;
+            if (wave >= 6 && wave <= 10) atkGain = 4;
+            else if (wave >= 11 && wave <= 15) atkGain = 6;
+            else if (wave >= 16) atkGain = 8;
+            player.atk += atkGain;
+
+            if (selectedChar.skillDmg > 0) {
+                const skillGain = wave >= 10 ? 7 : 5;
+                player.skillDmg += skillGain;
+            }
+
+            // 웨이브 클리어 시 최대 체력의 50% 회복
+            const healAmount = Math.round(player.maxHp * 0.5);
+            player.hp = Math.min(player.maxHp, player.hp + healAmount);
+
+            addFloatingText(player.x, player.y - player.h - 42, `공격력 +${atkGain}!`, "#fbbf24", 18);
+            addFloatingText(player.x, player.y - player.h - 62, `체력 +${healAmount} 회복!`, "#4ade80", 16);
+            spawnWave(wave);
+        }
+
+        // 5웨이브 클리어마다 랜덤 2가지 강화 선택 모달 열기
+        function openUpgradeModal() {
+            gameState = 'upgrade';
+            const container = document.getElementById('upgradeOptions');
+            container.innerHTML = '';
+
+            // 5개 중 랜덤으로 2개 추출
+            const shuffled = [...UPGRADE_POOL].sort(() => Math.random() - 0.5);
+            const choices = shuffled.slice(0, 2);
+
+            choices.forEach(opt => {
+                const btn = document.createElement('button');
+                btn.className = `game-btn w-full py-4 px-5 bg-slate-800 hover:bg-slate-700 border-2 ${opt.border} rounded-xl text-white font-bold flex justify-between items-center text-base`;
+                btn.onclick = () => applyUpgrade(opt.id);
+                btn.innerHTML = `<span>${opt.label}</span><span class="${opt.text}">${opt.value}</span>`;
+                container.appendChild(btn);
+            });
+
+            upgradeModal.classList.remove('hidden');
+        }
+
+        // 선택한 강화 적용 후 다음 웨이브 시작
+        function applyUpgrade(pick) {
+            let msg = "";
+            if (pick === 'atk') {
+                player.atk += 5;
+                msg = "강화: 공격력 +5!";
+            } else if (pick === 'atkSpeed') {
+                player.atkSpeed = Math.max(0.1, Number((player.atkSpeed - 0.1).toFixed(2)));
+                msg = "강화: 공속 -0.1초!";
+            } else if (pick === 'skillCd') {
+                player.skillCd = Math.max(1.0, Number((player.skillCd - 1.5).toFixed(1)));
+                msg = "강화: 쿨타임 -1.5초!";
+            } else if (pick === 'maxHp') {
+                player.maxHp += 20;
+                player.hp += 20;
+                msg = "강화: 최대체력 +20!";
+            } else if (pick === 'heal') {
+                player.hp = Math.min(player.maxHp, player.hp + 35);
+                msg = "강화: 체력 +35 회복!";
+            }
+            upgradeModal.classList.add('hidden');
+            addFloatingText(player.x, player.y - player.h - 65, msg, "#fde047", 20);
+            advanceToNextWave();
+            gameState = 'play';
+            lastTime = performance.now();
+            animationId = requestAnimationFrame(gameLoop);
+        }
+
+        // 화면 렌더링 함수
+        function draw() {
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+            // 배경 및 땅 그리기
+            const groundGrad = ctx.createLinearGradient(0, groundY, 0, canvas.height);
+            groundGrad.addColorStop(0, "#334155");
+            groundGrad.addColorStop(1, "#0f172a");
+            ctx.fillStyle = groundGrad;
+            ctx.fillRect(0, groundY, canvas.width, canvas.height - groundY);
+            ctx.strokeStyle = "#475569";
+            ctx.lineWidth = 3;
+            ctx.beginPath();
+            ctx.moveTo(0, groundY);
+            ctx.lineTo(canvas.width, groundY);
+            ctx.stroke();
+
+            // 플레이어 그리기
+            ctx.save();
+            ctx.translate(player.x, player.y);
+            if (player.stealthTimer > 0) ctx.globalAlpha = 0.45;
+            drawCharacter(ctx, selectedChar, player);
+            drawWeapon(ctx, selectedChar, player);
+            ctx.restore();
+
+            // 적 그리기
+            enemies.forEach(e => {
+                ctx.save();
+                ctx.translate(e.x, e.y);
+                if (e.hitFlash > 0) ctx.globalAlpha = 0.7;
+                ctx.font = `${e.isBoss ? 78 : 36}px sans-serif`;
+                ctx.textAlign = "center";
+                ctx.textBaseline = "bottom";
+                ctx.fillText(e.emoji, 0, -4);
+
+                // 적 체력바
+                const bw = e.isBoss ? 90 : 44;
+                const bh = e.isBoss ? 8 : 5;
+                const by = -e.h - 10;
+                ctx.fillStyle = "#1e293b";
+                ctx.fillRect(-bw / 2, by, bw, bh);
+                ctx.fillStyle = e.isBoss ? "#ef4444" : e.color;
+                ctx.fillRect(-bw / 2, by, bw * Math.max(0, e.hp / e.maxHp), bh);
+                ctx.restore();
+            });
+
+            // 운석 그리기
+            meteors.forEach(m => {
+                ctx.save();
+                ctx.translate(m.x, m.y);
+                ctx.fillStyle = "#ef4444";
+                ctx.shadowColor = "#f97316";
+                ctx.shadowBlur = 20;
+                ctx.beginPath();
+                ctx.arc(0, 0, 26, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.restore();
+            });
+
+            // 투사체 그리기 (고퀄리티 검기 파동 & 회전 배틀액스)
+            projectiles.forEach(p => {
+                ctx.save();
+                ctx.translate(p.x, p.y);
+                ctx.shadowColor = p.color;
+                ctx.shadowBlur = 16;
+                if (p.type === 'wave') {
+                    const dir = Math.sign(p.vx) || 1;
+                    ctx.scale(dir, 1);
+                    ctx.fillStyle = p.color;
+                    ctx.beginPath();
+                    ctx.arc(-10, 0, p.h * 0.52, -Math.PI * 0.45, Math.PI * 0.45);
+                    ctx.quadraticCurveTo(6, 0, -10 + Math.cos(-Math.PI * 0.45) * p.h * 0.52, Math.sin(-Math.PI * 0.45) * p.h * 0.52);
+                    ctx.fill();
+                    // 내부 밝은 코어
+                    ctx.fillStyle = "#e0f2fe";
+                    ctx.beginPath();
+                    ctx.arc(-6, 0, p.h * 0.38, -Math.PI * 0.4, Math.PI * 0.4);
+                    ctx.fill();
+                } else if (p.type === 'axe') {
+                    ctx.rotate(p.angle || 0);
+                    // 회전 잔상 링
+                    ctx.strokeStyle = "rgba(251, 146, 60, 0.55)";
+                    ctx.lineWidth = 4;
+                    ctx.beginPath();
+                    ctx.arc(0, 0, 24, 0, Math.PI * 2);
+                    ctx.stroke();
+                    // 도끼날
+                    ctx.fillStyle = "#f8fafc";
+                    ctx.beginPath();
+                    ctx.moveTo(-4, -22); ctx.quadraticCurveTo(22, 0, -4, 22); ctx.lineTo(-10, 0); ctx.closePath();
+                    ctx.fill();
+                    ctx.fillStyle = "#78350f";
+                    ctx.fillRect(-20, -3, 40, 6);
+                }
+                ctx.restore();
+            });
+
+            // 스킬 및 공격 이펙트 그리기 (고퀄리티 업그레이드)
+            effects.forEach(ef => {
+                ctx.save();
+                const ratio = ef.maxLife ? (ef.life / ef.maxLife) : Math.min(1, ef.life * 2);
+                ctx.globalAlpha = Math.max(0, ratio);
+                ctx.shadowColor = ef.color;
+                ctx.shadowBlur = 14;
+
+                if (ef.type === 'ring') {
+                    const r = ef.maxR * (1 - ratio * 0.85);
+                    ctx.strokeStyle = ef.color;
+                    ctx.lineWidth = 6 * ratio + 1;
+                    ctx.beginPath();
+                    ctx.arc(ef.x, ef.y, Math.max(5, r), 0, Math.PI * 2);
+                    ctx.stroke();
+                } else if (ef.type === 'slash') {
+                    // 초승달 베기 궤적
+                    ctx.translate(ef.x, ef.y);
+                    ctx.scale(ef.facing, 1);
+                    ctx.strokeStyle = ef.color;
+                    ctx.lineWidth = 14 * ratio + 2;
+                    ctx.lineCap = "round";
+                    ctx.beginPath();
+                    ctx.arc(-8, 0, ef.r, -Math.PI * 0.42, Math.PI * 0.38);
+                    ctx.stroke();
+                    ctx.strokeStyle = "#ffffff";
+                    ctx.lineWidth = 4 * ratio;
+                    ctx.beginPath();
+                    ctx.arc(-4, 0, ef.r, -Math.PI * 0.35, Math.PI * 0.3);
+                    ctx.stroke();
+                } else if (ef.type === 'thrust') {
+                    // 날카로운 찌르기 잔상
+                    ctx.translate(ef.x, ef.y);
+                    ctx.scale(ef.facing, 1);
+                    ctx.fillStyle = ef.color;
+                    ctx.beginPath();
+                    ctx.moveTo(0, -8 * ratio);
+                    ctx.lineTo(ef.len * (1.1 - ratio * 0.3), 0);
+                    ctx.lineTo(0, 8 * ratio);
+                    ctx.closePath();
+                    ctx.fill();
+                } else if (ef.type === 'whirl') {
+                    // 회천: 회전하는 3중 검기 폭풍
+                    const spin = (1 - ratio) * 14;
+                    ctx.translate(ef.x, ef.y);
+                    ctx.rotate(spin);
+                    ctx.strokeStyle = ef.color;
+                    ctx.lineWidth = 10 * ratio + 2;
+                    for (let k = 0; k < 3; k++) {
+                        ctx.rotate((Math.PI * 2) / 3);
+                        ctx.beginPath();
+                        ctx.arc(0, 0, ef.maxR * (0.45 + (1 - ratio) * 0.55), 0, Math.PI * 0.65);
+                        ctx.stroke();
+                    }
+                } else if (ef.type === 'smoke') {
+                    // 은신 보라빛 연막
+                    for (let k = 0; k < 6; k++) {
+                        const ang = (k / 6) * Math.PI * 2 + (1 - ratio) * 2;
+                        const dist = (1 - ratio) * 65;
+                        ctx.fillStyle = ef.color;
+                        ctx.beginPath();
+                        ctx.arc(ef.x + Math.cos(ang) * dist, ef.y + Math.sin(ang) * dist * 0.6, 20 * ratio + 4, 0, Math.PI * 2);
+                        ctx.fill();
+                    }
+                } else if (ef.type === 'beam') {
+                    // 꿰뚫기 소닉 붐 돌진 궤적
+                    ctx.strokeStyle = ef.color;
+                    ctx.lineWidth = 18 * ratio + 2;
+                    ctx.lineCap = "round";
+                    ctx.beginPath();
+                    ctx.moveTo(ef.x1, ef.y);
+                    ctx.lineTo(ef.x2, ef.y);
+                    ctx.stroke();
+                    ctx.strokeStyle = "#ffffff";
+                    ctx.lineWidth = 5 * ratio;
+                    ctx.beginPath();
+                    ctx.moveTo(ef.x1, ef.y);
+                    ctx.lineTo(ef.x2, ef.y);
+                    ctx.stroke();
+                } else if (ef.type === 'multi') {
+                    // 난창 연속 찌르기 섬광
+                    for (let k = -2; k <= 2; k++) {
+                        const offset = Math.sin((1 - ratio) * 18 + k) * 14;
+                        ctx.strokeStyle = k % 2 === 0 ? ef.color : "#fef08a";
+                        ctx.lineWidth = 7 * ratio + 1;
+                        ctx.lineCap = "round";
+                        ctx.beginPath();
+                        ctx.moveTo(ef.x - ef.facing * 20 + offset, ef.y + k * 14);
+                        ctx.lineTo(ef.x + ef.facing * 125 + offset, ef.y + k * 14);
+                        ctx.stroke();
+                    }
+                }
+                ctx.restore();
+            });
+
+            // 플로팅 텍스트 그리기
+            floatingTexts.forEach(ft => {
+                ctx.save();
+                ctx.globalAlpha = Math.max(0, ft.life);
+                ctx.font = `bold ${ft.size}px 'Noto Sans KR', sans-serif`;
+                ctx.fillStyle = ft.color;
+                ctx.textAlign = "center";
+                ctx.fillText(ft.text, ft.x, ft.y);
+                ctx.restore();
+            });
+
+            // 웨이브 배너
+            if (waveBannerTimer > 0) {
+                ctx.save();
+                ctx.globalAlpha = Math.min(1, waveBannerTimer);
+                ctx.font = "bold 42px 'Jua', sans-serif";
+                ctx.fillStyle = "#fde047";
+                ctx.textAlign = "center";
+                ctx.fillText(`WAVE ${wave}`, canvas.width / 2, canvas.height * 0.32);
+                ctx.restore();
+            }
+        }
+
+        // 캐릭터별 고유 외형 그리기 함수 (고퀄리티 업그레이드)
+        function drawCharacter(ctx, char, p) {
+            ctx.save();
+            ctx.scale(p.facing, 1); // 바라보는 방향으로 반전
+
+            const isHit = p.hitFlash > 0;
+            const t = performance.now() / 120;
+            const isMoving = p.vx !== 0 && p.isGrounded;
+            const walkOffset = isMoving ? Math.sin(t * 2) * 7 : 0;
+            const breathe = isMoving ? Math.abs(Math.cos(t * 2)) * 2 : Math.sin(t * 0.8) * 1.5;
+
+            // 은신/회피 시 발밑 잔상 오라
+            if (p.stealthTimer > 0) {
+                ctx.save();
+                ctx.strokeStyle = "rgba(167, 139, 250, 0.7)";
+                ctx.lineWidth = 2;
+                ctx.beginPath();
+                ctx.ellipse(0, -32, 26, 38, 0, 0, Math.PI * 2);
+                ctx.stroke();
+                ctx.restore();
+            }
+
+            // 1. 망토 (부드러운 펄럭임 애니메이션)
+            const capeWave = Math.sin(t * 1.8) * (isMoving ? 8 : 3);
+            if ([1, 5, 6, 7].includes(char.id)) {
+                ctx.fillStyle = isHit ? "#fff" : (char.id === 1 ? "#1e3a8a" : char.id === 5 ? "#065f46" : char.id === 7 ? "#1e293b" : "#92400e");
+                ctx.beginPath();
+                ctx.moveTo(-10, -45 + breathe);
+                ctx.quadraticCurveTo(-24, -28 + capeWave * 0.5, -32 - Math.abs(walkOffset), -10 + capeWave);
+                ctx.lineTo(-10, -14);
+                ctx.closePath();
+                ctx.fill();
+                // 망토 테두리 금빛 라인
+                if (!isHit) {
+                    ctx.strokeStyle = "#facc15";
+                    ctx.lineWidth = 1.5;
+                    ctx.stroke();
+                }
+            }
+
+            // 2. 다리 & 부츠 (입체감 있는 디자인)
+            const drawLeg = (lx, isFront) => {
+                ctx.save();
+                ctx.translate(lx, -16);
+                ctx.fillStyle = isHit ? "#fff" : (isFront ? "#334155" : "#1e293b");
+                ctx.beginPath();
+                ctx.roundRect(-4.5, 0, 9, 13, 3);
+                ctx.fill();
+                // 부츠 밑창
+                ctx.fillStyle = isHit ? "#fff" : "#0f172a";
+                ctx.beginPath();
+                ctx.roundRect(-5, 11, 12, 6, 2);
+                ctx.fill();
+                // 무릎 보호대
+                if (!isHit && [1, 3, 4, 6].includes(char.id)) {
+                    ctx.fillStyle = "#94a3b8";
+                    ctx.fillRect(-3.5, 4, 7, 4);
+                }
+                ctx.restore();
+            };
+            drawLeg(-6 - walkOffset, false);
+            drawLeg(4 + walkOffset, true);
+
+            // 3. 몸통 (그라데이션 갑옷 & 허리띠)
+            ctx.save();
+            ctx.translate(0, breathe);
+            const bodyGrad = ctx.createLinearGradient(-15, -48, 15, -14);
+            if (isHit) {
+                bodyGrad.addColorStop(0, "#ffffff");
+                bodyGrad.addColorStop(1, "#e2e8f0");
+            } else {
+                bodyGrad.addColorStop(0, char.color);
+                bodyGrad.addColorStop(1, "#1e293b");
+            }
+            ctx.fillStyle = bodyGrad;
+            ctx.beginPath();
+            ctx.roundRect(-15, -47, 30, 33, 8);
+            ctx.fill();
+            ctx.strokeStyle = isHit ? "#fff" : "rgba(255,255,255,0.25)";
+            ctx.lineWidth = 1.5;
+            ctx.stroke();
+
+            // 흉갑 문양 / 금빛 라인
+            if (!isHit) {
+                ctx.fillStyle = char.id === 2 ? "#4c1d95" : "#facc15";
+                ctx.fillRect(-15, -24, 30, 4); // 허리띠
+                ctx.fillStyle = "#f8fafc";
+                ctx.fillRect(0, -25, 6, 6); // 버클
+                if (char.id === 1 || char.id === 6) {
+                    ctx.fillStyle = "rgba(255,255,255,0.35)";
+                    ctx.beginPath();
+                    ctx.moveTo(-6, -42); ctx.lineTo(6, -42); ctx.lineTo(0, -28); ctx.closePath();
+                    ctx.fill();
+                }
+            }
+
+            // 어깨 갑옷 (폴드런)
+            ctx.fillStyle = isHit ? "#fff" : (char.id === 2 ? "#3b0764" : char.id === 5 ? "#047857" : "#94a3b8");
+            ctx.beginPath();
+            ctx.arc(-13, -42, 7.5, Math.PI * 0.6, Math.PI * 1.9);
+            ctx.fill();
+            ctx.beginPath();
+            ctx.arc(13, -42, 7.5, Math.PI * 1.1, Math.PI * 2.4);
+            ctx.fill();
+
+            // 4. 머리 & 표정
+            ctx.fillStyle = isHit ? "#fff" : "#fde68a";
+            ctx.beginPath();
+            ctx.arc(0, -58, 13.5, 0, Math.PI * 2);
+            ctx.fill();
+            // 볼터치/음영
+            if (!isHit) {
+                ctx.fillStyle = "rgba(244, 63, 94, 0.25)";
+                ctx.beginPath();
+                ctx.ellipse(5, -54, 3, 1.8, 0, 0, Math.PI * 2);
+                ctx.fill();
+            }
+
+            // 눈 (선명한 하이라이트 포함)
+            ctx.fillStyle = "#0f172a";
+            ctx.beginPath();
+            ctx.roundRect(4, -61, 4.5, 5.5, 2);
+            ctx.fill();
+            ctx.fillStyle = "#ffffff";
+            ctx.fillRect(6, -60, 1.5, 1.5);
+
+            // 5. 직업별 고퀄리티 투구 / 머리 장식
+            if (!isHit) {
+                if (char.id === 1) { // 검사: 기사 풀헬름 & 붉은 깃털 장식
+                    ctx.fillStyle = "#cbd5e1";
+                    ctx.beginPath();
+                    ctx.arc(0, -60, 14.5, Math.PI * 0.9, Math.PI * 2.1);
+                    ctx.fill();
+                    ctx.fillStyle = "#64748b";
+                    ctx.fillRect(-14, -61, 28, 4);
+                    // 붉은 깃털
+                    ctx.fillStyle = "#ef4444";
+                    ctx.beginPath();
+                    ctx.moveTo(-2, -73);
+                    ctx.quadraticCurveTo(-18, -86, -24, -70);
+                    ctx.quadraticCurveTo(-12, -72, -2, -73);
+                    ctx.fill();
+                    // 투구 광택
+                    ctx.fillStyle = "rgba(255,255,255,0.5)";
+                    ctx.beginPath();
+                    ctx.arc(4, -68, 3, 0, Math.PI * 2);
+                    ctx.fill();
+                } else if (char.id === 2) { // 암살자: 날렵한 두건 & 복면 & 빛나는 보라빛 눈
+                    ctx.fillStyle = "#3b0764";
+                    ctx.beginPath();
+                    ctx.arc(0, -59, 15, Math.PI * 0.75, Math.PI * 2.15);
+                    ctx.fill();
+                    // 뒤로 날리는 두건 꼬리
+                    ctx.beginPath();
+                    ctx.moveTo(-12, -62);
+                    ctx.lineTo(-26, -54 + capeWave * 0.5);
+                    ctx.lineTo(-14, -52);
+                    ctx.fill();
+                    // 복면
+                    ctx.fillStyle = "#1e1b4b";
+                    ctx.fillRect(-13, -55, 27, 9);
+                    // 빛나는 안광
+                    ctx.fillStyle = "#c084fc";
+                    ctx.shadowColor = "#c084fc";
+                    ctx.shadowBlur = 8;
+                    ctx.fillRect(4, -60, 5.5, 3);
+                    ctx.shadowBlur = 0;
+                } else if (char.id === 3) { // 무사: 카리스마 있는 무사 갓 & 황금 초승달 장식
+                    ctx.fillStyle = "#7f1d1d";
+                    ctx.beginPath();
+                    ctx.moveTo(-22, -65);
+                    ctx.quadraticCurveTo(0, -80, 22, -65);
+                    ctx.closePath();
+                    ctx.fill();
+                    ctx.strokeStyle = "#facc15";
+                    ctx.lineWidth = 2;
+                    ctx.stroke();
+                    // 황금 초승달
+                    ctx.fillStyle = "#facc15";
+                    ctx.beginPath();
+                    ctx.arc(0, -76, 6.5, 0.2, Math.PI * 1.8);
+                    ctx.arc(2, -77, 4.5, 0.2, Math.PI * 1.8, true);
+                    ctx.fill();
+                } else if (char.id === 4) { // 광전사: 거대한 양뿔 야만전사 투구
+                    ctx.fillStyle = "#7c2d12";
+                    ctx.beginPath();
+                    ctx.arc(0, -60, 15, Math.PI, 0);
+                    ctx.fill();
+                    ctx.fillStyle = "#fb923c";
+                    ctx.fillRect(-15, -62, 30, 5);
+                    // 양뿔
+                    ctx.fillStyle = "#fef3c7";
+                    ctx.beginPath();
+                    ctx.moveTo(-9, -66); ctx.quadraticCurveTo(-24, -76, -18, -86); ctx.quadraticCurveTo(-12, -74, -3, -69); ctx.fill();
+                    ctx.beginPath();
+                    ctx.moveTo(9, -66); ctx.quadraticCurveTo(24, -76, 18, -86); ctx.quadraticCurveTo(12, -74, 3, -69); ctx.fill();
+                } else if (char.id === 5) { // 결투가: 우아한 챙 모자 & 에메랄드 깃털
+                    ctx.fillStyle = "#064e3b";
+                    ctx.beginPath();
+                    ctx.ellipse(0, -67, 22, 4, -0.08, 0, Math.PI * 2);
+                    ctx.fill();
+                    ctx.beginPath();
+                    ctx.arc(0, -68, 12, Math.PI, 0);
+                    ctx.fill();
+                    // 황금 띠
+                    ctx.fillStyle = "#facc15";
+                    ctx.fillRect(-12, -70, 24, 3);
+                    // 화려한 깃털
+                    ctx.strokeStyle = "#34d399";
+                    ctx.lineWidth = 4;
+                    ctx.lineCap = "round";
+                    ctx.beginPath();
+                    ctx.moveTo(-8, -71); ctx.quadraticCurveTo(-24, -88, -14, -94); ctx.stroke();
+                } else if (char.id === 6) { // 창술사: 황금 서클릿 & 휘날리는 포니테일
+                    ctx.fillStyle = "#0f172a";
+                    ctx.beginPath();
+                    ctx.arc(0, -60, 14, Math.PI, 0);
+                    ctx.fill();
+                    // 금빛 서클릿
+                    ctx.fillStyle = "#facc15";
+                    ctx.fillRect(-14, -66, 28, 4);
+                    ctx.fillStyle = "#ef4444";
+                    ctx.beginPath();
+                    ctx.arc(6, -64, 3, 0, Math.PI * 2);
+                    ctx.fill();
+                    // 휘날리는 포니테일
+                    ctx.fillStyle = "#1e293b";
+                    ctx.beginPath();
+                    ctx.moveTo(-12, -62);
+                    ctx.quadraticCurveTo(-26, -58 + capeWave * 0.6, -30, -46 + capeWave);
+                    ctx.lineTo(-18, -50);
+                    ctx.closePath();
+                    ctx.fill();
+                } else if (char.id === 7) { // 사무라이: 삿갓 & 붉은 띠
+                    ctx.fillStyle = "#1e293b";
+                    ctx.beginPath();
+                    ctx.moveTo(-24, -64);
+                    ctx.quadraticCurveTo(0, -82, 24, -64);
+                    ctx.closePath();
+                    ctx.fill();
+                    ctx.strokeStyle = "#ef4444";
+                    ctx.lineWidth = 2;
+                    ctx.stroke();
+                    // 붉은 머리띠 꼬리
+                    ctx.fillStyle = "#ef4444";
+                    ctx.beginPath();
+                    ctx.moveTo(-10, -64);
+                    ctx.lineTo(-26, -56 + capeWave * 0.5);
+                    ctx.lineTo(-14, -56);
+                    ctx.closePath();
+                    ctx.fill();
+                }
+            }
+
+            ctx.restore();
+            ctx.restore();
+        }
+
+        // 무기별 고유 모양 및 공격 모션 그리기 함수 (광택 & 오라 업그레이드)
+        function drawWeapon(ctx, char, p) {
+            ctx.save();
+            ctx.scale(p.facing, 1);
+
+            // 손 위치 기준점
+            ctx.translate(15, -28);
+
+            // 공격 모션 계산
+            const isAtk = p.atkAnim > 0;
+            const prog = isAtk ? (1 - p.atkAnim / 0.25) : 0; // 0 -> 1
+
+            if (char.id === 5 || char.id === 6) {
+                // 찌르기 무기 (레이피어, 창)
+                const thrust = isAtk ? Math.sin(prog * Math.PI) * 34 : 0;
+                ctx.translate(thrust, 0);
+            } else {
+                // 휘두르기 무기 (검, 단검, 언월도, 도끼)
+                const swing = isAtk ? Math.sin(prog * Math.PI) * 1.95 - 0.55 : -0.35;
+                ctx.rotate(swing);
+            }
+
+            // 공격 시 빛나는 궤적 효과
+            if (isAtk) {
+                ctx.shadowColor = char.color;
+                ctx.shadowBlur = 14;
+            }
+
+            if (char.id === 1) {
+                // 1번: 검 (강철 그라데이션 & 금빛 십자 가드)
+                ctx.fillStyle = "#78350f";
+                ctx.fillRect(-5, -3, 13, 6);
+                ctx.fillStyle = "#fbbf24";
+                ctx.fillRect(6, -11, 5, 22);
+                const bladeGrad = ctx.createLinearGradient(11, -5, 58, 5);
+                bladeGrad.addColorStop(0, "#cbd5e1");
+                bladeGrad.addColorStop(0.5, "#f8fafc");
+                bladeGrad.addColorStop(1, "#60a5fa");
+                ctx.fillStyle = bladeGrad;
+                ctx.beginPath();
+                ctx.moveTo(11, -5);
+                ctx.lineTo(50, -4);
+                ctx.lineTo(60, 0);
+                ctx.lineTo(50, 4);
+                ctx.lineTo(11, 5);
+                ctx.closePath();
+                ctx.fill();
+            } else if (char.id === 2) {
+                // 2번: 단검 (보라빛 날카로운 쌍날)
+                ctx.fillStyle = "#312e81";
+                ctx.fillRect(-4, -2.5, 10, 5);
+                ctx.fillStyle = "#a78bfa";
+                ctx.fillRect(5, -8, 3.5, 16);
+                const daggerGrad = ctx.createLinearGradient(8, 0, 38, 0);
+                daggerGrad.addColorStop(0, "#e2e8f0");
+                daggerGrad.addColorStop(1, "#c084fc");
+                ctx.fillStyle = daggerGrad;
+                ctx.beginPath();
+                ctx.moveTo(8, -4);
+                ctx.lineTo(30, -2);
+                ctx.lineTo(38, 0);
+                ctx.lineTo(30, 2);
+                ctx.lineTo(8, 4);
+                ctx.closePath();
+                ctx.fill();
+            } else if (char.id === 3) {
+                // 3번: 언월도 (붉은 장식 & 웅장한 초승달 대도)
+                ctx.fillStyle = "#451a03";
+                ctx.fillRect(-22, -3.5, 65, 7);
+                ctx.fillStyle = "#facc15";
+                ctx.fillRect(40, -7, 7, 14);
+                const glaiveGrad = ctx.createLinearGradient(45, -20, 86, 6);
+                glaiveGrad.addColorStop(0, "#f8fafc");
+                glaiveGrad.addColorStop(1, "#f87171");
+                ctx.fillStyle = glaiveGrad;
+                ctx.beginPath();
+                ctx.moveTo(45, -3);
+                ctx.quadraticCurveTo(66, -24, 86, -2);
+                ctx.quadraticCurveTo(66, 5, 45, 7);
+                ctx.closePath();
+                ctx.fill();
+            } else if (char.id === 4) {
+                // 4번: 도끼 (거대한 양날 배틀액스)
+                ctx.fillStyle = "#78350f";
+                ctx.fillRect(-10, -3.5, 50, 7);
+                const axeGrad = ctx.createLinearGradient(26, -24, 52, 22);
+                axeGrad.addColorStop(0, "#64748b");
+                axeGrad.addColorStop(0.5, "#f8fafc");
+                axeGrad.addColorStop(1, "#fb923c");
+                ctx.fillStyle = axeGrad;
+                ctx.beginPath();
+                ctx.moveTo(26, -3);
+                ctx.lineTo(44, -24);
+                ctx.quadraticCurveTo(54, -2, 44, 22);
+                ctx.lineTo(26, 3);
+                ctx.closePath();
+                ctx.fill();
+            } else if (char.id === 5) {
+                // 5번: 레이피어 (세련된 에메랄드 가드 & 날렵한 검신)
+                ctx.fillStyle = "#34d399";
+                ctx.beginPath();
+                ctx.arc(4, 0, 8, Math.PI * 0.5, Math.PI * 1.5);
+                ctx.fill();
+                ctx.fillStyle = "#f1f5f9";
+                ctx.beginPath();
+                ctx.moveTo(6, -2.5);
+                ctx.lineTo(68, 0);
+                ctx.lineTo(6, 2.5);
+                ctx.closePath();
+                ctx.fill();
+            } else if (char.id === 6) {
+                // 6번: 창 (금빛 창날 & 붉은 술)
+                ctx.fillStyle = "#92400e";
+                ctx.fillRect(-28, -3, 86, 6);
+                ctx.fillStyle = "#ef4444";
+                ctx.beginPath();
+                ctx.moveTo(52, 3); ctx.lineTo(58, 16); ctx.lineTo(48, 14); ctx.closePath();
+                ctx.fill();
+                const spearGrad = ctx.createLinearGradient(56, -7, 88, 7);
+                spearGrad.addColorStop(0, "#facc15");
+                spearGrad.addColorStop(1, "#fef08a");
+                ctx.fillStyle = spearGrad;
+                ctx.beginPath();
+                ctx.moveTo(56, -7.5);
+                ctx.lineTo(88, 0);
+                ctx.lineTo(56, 7.5);
+                ctx.closePath();
+                ctx.fill();
+            } else if (char.id === 7) {
+                // 7번: 일본도 (검은 손잡이, 금빛 코등이, 길고 날렵한 은빛 곡도)
+                ctx.fillStyle = "#0f172a";
+                ctx.fillRect(-10, -2.5, 16, 5);
+                ctx.fillStyle = "#facc15";
+                ctx.fillRect(5, -7, 3, 14);
+                const katanaGrad = ctx.createLinearGradient(8, 0, 74, -8);
+                katanaGrad.addColorStop(0, "#f8fafc");
+                katanaGrad.addColorStop(0.7, "#cbd5e1");
+                katanaGrad.addColorStop(1, "#ffffff");
+                ctx.fillStyle = katanaGrad;
+                ctx.beginPath();
+                ctx.moveTo(8, -2.5);
+                ctx.quadraticCurveTo(42, -5, 74, -10);
+                ctx.lineTo(69, -4);
+                ctx.quadraticCurveTo(42, 0, 8, 2.5);
+                ctx.closePath();
+                ctx.fill();
+            }
+
+            ctx.shadowBlur = 0;
+            ctx.restore();
+        }
+
+        // HUD 업데이트 함수
+        function updateHUD() {
+            if (!player || !selectedChar) return;
+            const poisonTag = player.poisonTimer > 0 ? " [독]" : "";
+            hudHpText.textContent = `${Math.ceil(player.hp)} / ${player.maxHp}${poisonTag}`;
+            hudHpBar.style.width = `${Math.max(0, (player.hp / player.maxHp) * 100)}%`;
+
+            const cfg = getEnemyConfig(wave);
+            hudKillCount.textContent = `처치: ${killsInWave} / ${cfg.targetKills}`;
+
+            const atkRatio = Math.min(1, player.atkTimer / player.atkSpeed);
+            hudAtkBar.style.width = `${atkRatio * 100}%`;
+
+            if (player.skillCdTimer > 0) {
+                hudSkillCdText.textContent = `${player.skillCdTimer.toFixed(1)}s`;
+                hudSkillOverlay.classList.remove('hidden');
+                hudSkillOverlay.textContent = Math.ceil(player.skillCdTimer);
+            } else {
+                hudSkillCdText.textContent = 'READY (Q)';
+                hudSkillOverlay.classList.add('hidden');
+            }
+        }
+
+        // 게임 종료
+        function endGame(isClear) {
+            gameState = isClear ? 'clear' : 'over';
+            resultModal.classList.remove('hidden');
+            document.getElementById('resultIcon').textContent = isClear ? "🏆" : "💀";
+            document.getElementById('resultTitle').textContent = isClear ? "VICTORY!" : "GAME OVER";
+            document.getElementById('resultTitle').className = `game-title text-4xl mb-2 ${isClear ? 'text-amber-400' : 'text-rose-500'}`;
+            document.getElementById('resultDesc').textContent = isClear
+                ? `${selectedChar.name}(으)로 20웨이브 보스 악마를 처치했습니다!`
+                : `Wave ${wave}에서 쓰러졌습니다. 다시 도전해보세요!`;
+        }
+
+        // 키보드 이벤트
+        window.addEventListener('keydown', e => {
+            if (e.key in keys) {
+                e.preventDefault();
+                keys[e.key] = true;
+            }
+            const k = e.key.toLowerCase();
+            if (k === 'q' || e.code === 'KeyQ') {
+                triggerSkill();
+            }
+            if ((k === 'a' || e.code === 'KeyA') && gameState === 'play' && player.atkTimer >= player.atkSpeed) {
+                player.atkTimer = 0;
+                performBasicAttack();
+            }
+        });
+        window.addEventListener('keyup', e => {
+            if (e.key in keys) keys[e.key] = false;
+        });
+
+        // 모바일 터치 버튼 바인딩
+        const bindTouch = (id, onDown, onUp) => {
+            const el = document.getElementById(id);
+            if (!el) return;
+            el.addEventListener('touchstart', e => { e.preventDefault(); onDown(); });
+            el.addEventListener('touchend', e => { e.preventDefault(); if (onUp) onUp(); });
+            el.addEventListener('mousedown', onDown);
+            el.addEventListener('mouseup', () => { if (onUp) onUp(); });
+        };
+
+        bindTouch('btnLeft', () => keys.ArrowLeft = true, () => keys.ArrowLeft = false);
+        bindTouch('btnRight', () => keys.ArrowRight = true, () => keys.ArrowRight = false);
+        bindTouch('btnJump', () => keys.ArrowUp = true, () => keys.ArrowUp = false);
+        bindTouch('btnDodge', () => keys.ArrowDown = true, () => keys.ArrowDown = false);
+        bindTouch('btnSkill', () => triggerSkill());
+        bindTouch('btnAtk', () => {
+            if (gameState === 'play' && player.atkTimer >= player.atkSpeed) {
+                player.atkTimer = 0;
+                performBasicAttack();
+            }
+        });
+
+        // 초기화 실행
+        window.onload = initCharacterSelect;
+    </script>
+</body>
+</html>

@@ -1,0 +1,783 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>좀비 피하기 (픽셀 캐릭터)</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    body {
+      margin: 0;
+      overflow: hidden;
+      background-color: #111827;
+      user-select: none;
+      touch-action: none;
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    }
+    canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
+  </style>
+</head>
+<body class="w-screen h-screen relative flex items-center justify-center bg-gray-900">
+  <!-- 게임 캔버스 -->
+  <canvas id="gameCanvas"></canvas>
+
+  <!-- 시작 화면 오버레이 -->
+  <div id="startScreen" class="absolute inset-0 bg-gray-900/85 flex flex-col items-center justify-center z-20 p-6 text-center">
+    <h1 class="text-4xl sm:text-5xl font-extrabold text-yellow-400 mb-4 drop-shadow-lg">⚔️ 좀비 피하기</h1>
+    <p class="text-gray-200 text-base sm:text-lg mb-8 max-w-md">
+      사방에서 몰려오는 좀비를 피하고<br>
+      원소 스킬을 중첩해 <span class="text-red-400 font-bold">1분마다 나오는 보스</span>를 처치하세요!
+    </p>
+    <div class="text-gray-300 text-sm mb-6 bg-gray-800/80 px-4 py-3 rounded-xl border border-gray-700">
+      <p>🖱️ PC: 마우스 이동 / ⌨️ 방향키</p>
+      <p>📱 모바일: 화면 드래그</p>
+    </div>
+    <button id="startBtn" class="px-8 py-4 bg-yellow-400 hover:bg-yellow-300 text-gray-900 font-extrabold text-xl rounded-2xl shadow-lg transform transition active:scale-95">
+      게임 시작
+    </button>
+  </div>
+
+  <!-- 레벨업 스킬 선택 오버레이 -->
+  <div id="skillScreen" class="hidden absolute inset-0 bg-gray-900/85 flex flex-col items-center justify-center z-30 p-4">
+    <h2 class="text-3xl sm:text-4xl font-extrabold text-yellow-400 mb-2">🎉 레벨 업!</h2>
+    <p class="text-gray-200 text-sm sm:text-base mb-6">원소 스킬을 선택해 칼을 강화하세요 (중첩 가능!)</p>
+    <div id="skillChoices" class="grid grid-cols-2 sm:grid-cols-4 gap-3 sm:gap-4 w-full max-w-2xl">
+      <!-- 스킬 버튼이 JS로 동적 생성됩니다 -->
+    </div>
+  </div>
+
+  <!-- 게임 오버 오버레이 -->
+  <div id="gameOverScreen" class="hidden absolute inset-0 bg-gray-900/90 flex flex-col items-center justify-center z-20 p-6 text-center">
+    <h2 class="text-4xl font-extrabold text-red-500 mb-4">💀 게임 오버</h2>
+    <div class="bg-gray-800 border border-gray-700 rounded-2xl p-6 mb-6 w-full max-w-xs text-white space-y-2 shadow-xl">
+      <p class="text-lg">달성 레벨: <span id="finalLevel" class="text-yellow-400 font-bold">LV.1</span></p>
+      <p class="text-lg">최고 레벨: <span id="bestLevel" class="text-green-400 font-bold">LV.1</span></p>
+      <p class="text-lg">버틴 시간: <span id="finalTime" class="text-blue-400 font-bold">00:00</span></p>
+      <p class="text-lg">처치한 좀비: <span id="finalKills" class="text-purple-400 font-bold">0</span></p>
+    </div>
+    <button id="restartBtn" class="px-8 py-4 bg-yellow-400 hover:bg-yellow-300 text-gray-900 font-extrabold text-xl rounded-2xl shadow-lg transform transition active:scale-95">
+      다시 하기
+    </button>
+  </div>
+
+  <script>
+    const canvas = document.getElementById("gameCanvas");
+    const ctx = canvas.getContext("2d");
+
+    const startScreen = document.getElementById("startScreen");
+    const skillScreen = document.getElementById("skillScreen");
+    const skillChoices = document.getElementById("skillChoices");
+    const gameOverScreen = document.getElementById("gameOverScreen");
+
+    const startBtn = document.getElementById("startBtn");
+    const restartBtn = document.getElementById("restartBtn");
+
+    const finalLevelEl = document.getElementById("finalLevel");
+    const bestLevelEl = document.getElementById("bestLevel");
+    const finalTimeEl = document.getElementById("finalTime");
+    const finalKillsEl = document.getElementById("finalKills");
+
+    // 캔버스 크기 맞추기
+    function resizeCanvas() {
+      canvas.width = window.innerWidth;
+      canvas.height = window.innerHeight;
+    }
+    window.addEventListener("resize", resizeCanvas);
+    resizeCanvas();
+
+    // 게임 설정 상수
+    const MAX_LIVES = 3;
+    const MAX_LEVEL = 10;
+    const EXP_PER_LEVEL = 10;
+    const EXP_PER_ZOMBIE = 2;
+    const SWORD_RANGE = 105;          // 칼을 휘두르는 범위 105
+    const ATTACK_INTERVAL = 1500;     // 기본 공격 속도 1.5초
+    const BASE_ZOMBIE_SPEED = 1.0;    // 좀비 초기 속도 1.0
+    const BOSS_INTERVAL_MS = 60000;   // 1분마다 보스 등장
+
+    // 원소 스킬 정의
+    const SWORD_SKILLS = [
+      { id: "electric", name: "전기", emoji: "⚡", color: "#facc15", slashColor: "rgba(250, 204, 21, 0.35)", desc: "주변 좀비 연쇄 감전" },
+      { id: "fire",     name: "불",   emoji: "🔥", color: "#fb923c", slashColor: "rgba(251, 146, 60, 0.35)", desc: "불꽃 폭발 + 추가 EXP" },
+      { id: "poison",   name: "독",   emoji: "☠️", color: "#4ade80", slashColor: "rgba(74, 222, 128, 0.35)", desc: "주변 좀비 둔화(중독)" },
+      { id: "water",    name: "물",   emoji: "💧", color: "#38bdf8", slashColor: "rgba(56, 189, 248, 0.35)", desc: "파도로 좀비 밀쳐내기" }
+    ];
+
+    // 게임 상태 변수
+    let isPlaying = false;
+    let isPaused = false;
+    let animationId = null;
+
+    let playerPos = { x: canvas.width / 2, y: canvas.height / 2 };
+    let targetPos = { x: canvas.width / 2, y: canvas.height / 2 };
+    let keys = {};
+
+    let items = [];           // 좀비 & 보스 목록
+    let floatingTexts = [];   // 데미지/효과 텍스트
+    let effects = [];         // 원소 시각 효과 (번개, 불꽃, 독 거품, 물 파동)
+
+    let lives = MAX_LIVES;
+    let level = 1;
+    let exp = 0;
+    let bestLevel = parseInt(localStorage.getItem("zombieBestLevel") || "1", 10);
+    let totalKills = 0;
+
+    let skillLevels = { electric: 0, fire: 0, poison: 0, water: 0 };
+    let lastSkillId = null;
+
+    let gameStartTime = 0;
+    let pausedTotalTime = 0;
+    let pauseStartTime = 0;
+
+    let lastAttackTime = 0;
+    let swordSwingEnd = 0;
+    let lastSpawnTime = 0;
+    let lastBossMinute = 0;
+    let playerHitInvulUntil = 0;
+
+    // 오디오 효과 (외부 파일 없이 Web Audio API 사용)
+    let audioCtx = null;
+    function playBeep(freq = 440, duration = 0.08) {
+      try {
+        if (!audioCtx) {
+          audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        }
+        if (audioCtx.state === "suspended") audioCtx.resume();
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.type = "triangle";
+        osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
+        gain.gain.setValueAtTime(0.08, audioCtx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + duration);
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        osc.start();
+        osc.stop(audioCtx.currentTime + duration);
+      } catch (e) {
+        // 오디오 재생 불가 환경 무시
+      }
+    }
+
+    // 입력 이벤트 (키보드 / 마우스 / 터치)
+    window.addEventListener("keydown", (e) => { keys[e.key] = true; });
+    window.addEventListener("keyup", (e) => { keys[e.key] = false; });
+
+    canvas.addEventListener("mousemove", (e) => {
+      if (!isPlaying || isPaused) return;
+      const rect = canvas.getBoundingClientRect();
+      targetPos.x = e.clientX - rect.left;
+      targetPos.y = e.clientY - rect.top;
+    });
+
+    canvas.addEventListener("touchstart", (e) => {
+      if (!isPlaying || isPaused) return;
+      const rect = canvas.getBoundingClientRect();
+      const touch = e.touches[0];
+      targetPos.x = touch.clientX - rect.left;
+      targetPos.y = touch.clientY - rect.top;
+    }, { passive: true });
+
+    canvas.addEventListener("touchmove", (e) => {
+      if (!isPlaying || isPaused) return;
+      const rect = canvas.getBoundingClientRect();
+      const touch = e.touches[0];
+      targetPos.x = touch.clientX - rect.left;
+      targetPos.y = touch.clientY - rect.top;
+    }, { passive: true });
+
+    // 텍스트 효과 추가
+    function addFloatingText(x, y, text, color = "#ffffff") {
+      floatingTexts.push({ x, y, text, color, life: 1.0 });
+    }
+
+    // 원소 시각 효과 추가
+    function addElementEffect(type, x, y, x2 = 0, y2 = 0) {
+      if (type === "lightning") {
+        effects.push({ type: "lightning", x1: x, y1: y, x2, y2, life: 1.0 });
+      } else if (type === "fire") {
+        for (let i = 0; i < 8; i++) {
+          const angle = Math.random() * Math.PI * 2;
+          const speed = 1.5 + Math.random() * 2.5;
+          effects.push({
+            type: "fire",
+            x, y,
+            vx: Math.cos(angle) * speed,
+            vy: Math.sin(angle) * speed,
+            life: 1.0
+          });
+        }
+      } else if (type === "poison") {
+        for (let i = 0; i < 4; i++) {
+          effects.push({
+            type: "poison",
+            x: x + (Math.random() - 0.5) * 26,
+            y: y + (Math.random() - 0.5) * 26,
+            r: 4 + Math.random() * 4,
+            life: 1.0
+          });
+        }
+      } else if (type === "water") {
+        effects.push({ type: "water", x, y, r: 20, maxR: SWORD_RANGE + 110, life: 1.0 });
+      }
+    }
+
+    // 좀비 & 보스 스폰 (사방에서 등장)
+    function spawnItem(isBoss = false) {
+      const side = Math.floor(Math.random() * 4);
+      let x = 0, y = 0;
+      const margin = 40;
+
+      if (side === 0) {        // 위
+        x = Math.random() * canvas.width;
+        y = -margin;
+      } else if (side === 1) { // 오른쪽
+        x = canvas.width + margin;
+        y = Math.random() * canvas.height;
+      } else if (side === 2) { // 아래
+        x = Math.random() * canvas.width;
+        y = canvas.height + margin;
+      } else {                 // 왼쪽
+        x = -margin;
+        y = Math.random() * canvas.height;
+      }
+
+      if (isBoss) {
+        const minuteCount = Math.max(1, lastBossMinute);
+        const bossHp = 6 + minuteCount * 3;
+        items.push({
+          x, y,
+          isBoss: true,
+          hp: bossHp,
+          maxHp: bossHp,
+          poisonUntil: 0,
+          poisonSlowFactor: 1
+        });
+        addFloatingText(canvas.width / 2, 110, "👹 보스 등장!", "#f87171");
+        playBeep(180, 0.35);
+      } else {
+        items.push({
+          x, y,
+          isBoss: false,
+          hp: 1,
+          maxHp: 1,
+          poisonUntil: 0,
+          poisonSlowFactor: 1
+        });
+      }
+    }
+
+    // 경험치 획득 및 레벨업
+    function gainExp(amount) {
+      if (level >= MAX_LEVEL) return;
+      exp += amount;
+      while (exp >= EXP_PER_LEVEL && level < MAX_LEVEL) {
+        exp -= EXP_PER_LEVEL;
+        level += 1;
+        if (level > bestLevel) {
+          bestLevel = level;
+          localStorage.setItem("zombieBestLevel", String(bestLevel));
+        }
+        openSkillSelect();
+        break;
+      }
+    }
+
+    // 레벨업 스킬 선택 창 열기
+    function openSkillSelect() {
+      isPaused = true;
+      pauseStartTime = performance.now();
+      skillChoices.innerHTML = "";
+
+      SWORD_SKILLS.forEach((skill) => {
+        const curLv = skillLevels[skill.id] || 0;
+        const btn = document.createElement("button");
+        btn.className = "bg-gray-800 hover:bg-gray-700 border-2 border-gray-600 hover:border-yellow-400 rounded-2xl p-4 flex flex-col items-center text-white transition transform active:scale-95 shadow-lg";
+        btn.innerHTML = `
+          <div class="text-4xl mb-2">${skill.emoji}</div>
+          <div class="font-bold text-lg" style="color:${skill.color}">${skill.name}</div>
+          <div class="text-xs text-gray-300 mt-1">${skill.desc}</div>
+          <div class="text-xs font-bold text-yellow-300 mt-2">LV.${curLv} → ${curLv + 1}</div>
+        `;
+        btn.addEventListener("click", () => {
+          skillLevels[skill.id] = (skillLevels[skill.id] || 0) + 1;
+          lastSkillId = skill.id;
+          skillScreen.classList.add("hidden");
+          pausedTotalTime += performance.now() - pauseStartTime;
+          isPaused = false;
+          playBeep(720, 0.12);
+          addFloatingText(playerPos.x, playerPos.y - 35, `${skill.emoji} LV.${skillLevels[skill.id]}`, skill.color);
+        });
+        skillChoices.appendChild(btn);
+      });
+
+      skillScreen.classList.remove("hidden");
+    }
+
+    // 칼 휘두르기 공격
+    function performSwordAttack(now) {
+      swordSwingEnd = now + 260;
+      playBeep(520, 0.06);
+
+      let killed = 0;
+      const fireLv = skillLevels.fire || 0;
+      const electricLv = skillLevels.electric || 0;
+      const poisonLv = skillLevels.poison || 0;
+      const waterLv = skillLevels.water || 0;
+      const bonusExp = fireLv * 2;
+
+      for (let i = items.length - 1; i >= 0; i--) {
+        const item = items[i];
+        const dist = Math.hypot(item.x - playerPos.x, item.y - playerPos.y);
+        if (dist <= SWORD_RANGE) {
+          killed += 1;
+          item.hp = (item.hp || 1) - 1;
+          if (item.hp > 0) {
+            addFloatingText(item.x, item.y - 30, `⚔️ ${item.hp}/${item.maxHp}`, "#facc15");
+            continue;
+          }
+          const baseExp = item.isBoss ? EXP_PER_ZOMBIE * 5 : EXP_PER_ZOMBIE;
+          const totalExp = baseExp + bonusExp;
+          if (fireLv > 0) {
+            addElementEffect("fire", item.x, item.y);
+          }
+          if (item.isBoss) {
+            addFloatingText(item.x, item.y - 20, `👑 +${totalExp}EXP`, "#facc15");
+          }
+          items.splice(i, 1);
+          totalKills += 1;
+          gainExp(totalExp);
+        }
+      }
+
+      // 보유한 모든 원소 스킬이 동시에 겹쳐서 발동!
+      if (killed > 0) {
+        if (electricLv > 0) {
+          let prevX = playerPos.x;
+          let prevY = playerPos.y;
+          for (let c = 0; c < electricLv; c++) {
+            let chainIdx = -1;
+            let chainDist = SWORD_RANGE + 110 + (electricLv - 1) * 30;
+            for (let i = 0; i < items.length; i++) {
+              const d = Math.hypot(items[i].x - playerPos.x, items[i].y - playerPos.y);
+              if (d < chainDist) {
+                chainDist = d;
+                chainIdx = i;
+              }
+            }
+            if (chainIdx !== -1) {
+              const target = items[chainIdx];
+              addElementEffect("lightning", prevX, prevY, target.x, target.y);
+              prevX = target.x;
+              prevY = target.y;
+              target.hp = (target.hp || 1) - 1;
+              if (target.hp > 0) {
+                addFloatingText(target.x, target.y - 30, `⚡ ${target.hp}/${target.maxHp}`, "#facc15");
+              } else {
+                const chainExp = target.isBoss ? EXP_PER_ZOMBIE * 5 : EXP_PER_ZOMBIE;
+                items.splice(chainIdx, 1);
+                totalKills += 1;
+                gainExp(chainExp);
+              }
+            } else {
+              break;
+            }
+          }
+        }
+        if (poisonLv > 0) {
+          const poisonDuration = 3000 + (poisonLv - 1) * 1000;
+          const poisonSlowFactor = Math.max(0.2, 0.5 - (poisonLv - 1) * 0.1);
+          const poisonRange = SWORD_RANGE + 120 + (poisonLv - 1) * 25;
+          items.forEach((item) => {
+            const d = Math.hypot(item.x - playerPos.x, item.y - playerPos.y);
+            if (d <= poisonRange) {
+              item.poisonUntil = now + poisonDuration;
+              item.poisonSlowFactor = poisonSlowFactor;
+              addElementEffect("poison", item.x, item.y);
+            }
+          });
+        }
+        if (waterLv > 0) {
+          const pushPower = 80 + (waterLv - 1) * 40;
+          const waterRange = SWORD_RANGE + 110 + (waterLv - 1) * 30;
+          addElementEffect("water", playerPos.x, playerPos.y);
+          items.forEach((item) => {
+            const dx = item.x - playerPos.x;
+            const dy = item.y - playerPos.y;
+            const d = Math.hypot(dx, dy);
+            if (d > 0 && d <= waterRange) {
+              item.x += (dx / d) * pushPower;
+              item.y += (dy / d) * pushPower;
+            }
+          });
+        }
+        playBeep(980, 0.12);
+      }
+    }
+
+    // 현재 장착 칼 색상 얻기
+    function getSwordColors() {
+      const skill = SWORD_SKILLS.find((s) => s.id === lastSkillId);
+      if (skill) {
+        return { blade: skill.color, slash: skill.slashColor };
+      }
+      return { blade: "#e5e7eb", slash: "rgba(255, 255, 255, 0.25)" };
+    }
+
+    // 기본 캐릭터 그리기
+    function drawPixelCharacter(x, y) {
+      ctx.save();
+      ctx.translate(x, y);
+
+      // 그림자
+      ctx.fillStyle = "rgba(0,0,0,0.35)";
+      ctx.beginPath();
+      ctx.ellipse(0, 18, 13, 5, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      // 몸통
+      ctx.fillStyle = "#3b82f6";
+      ctx.beginPath();
+      ctx.arc(0, 0, 14, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.lineWidth = 2;
+      ctx.strokeStyle = "#ffffff";
+      ctx.stroke();
+
+      // 눈
+      ctx.fillStyle = "#111827";
+      ctx.fillRect(-5, -4, 3, 4);
+      ctx.fillRect(2, -4, 3, 4);
+
+      ctx.restore();
+    }
+
+    // 기본 칼 그리기 (회전 베기 + 10레벨 쌍검)
+    function drawSwords(now) {
+      const { blade, slash } = getSwordColors();
+      const isSwinging = now < swordSwingEnd;
+      const swingProgress = isSwinging ? 1 - (swordSwingEnd - now) / 260 : 0;
+
+      // 휘두를 때 360도 원형 검기
+      if (isSwinging) {
+        ctx.save();
+        ctx.beginPath();
+        ctx.arc(playerPos.x, playerPos.y, SWORD_RANGE, 0, Math.PI * 2);
+        ctx.fillStyle = slash;
+        ctx.fill();
+        ctx.lineWidth = 4;
+        ctx.strokeStyle = blade;
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      const swordCount = level >= MAX_LEVEL ? 2 : 1;
+      for (let s = 0; s < swordCount; s++) {
+        ctx.save();
+        ctx.translate(playerPos.x, playerPos.y);
+        const baseAngle = isSwinging
+          ? swingProgress * Math.PI * 2 + s * Math.PI
+          : -Math.PI / 4 + s * Math.PI;
+        ctx.rotate(baseAngle);
+
+        // 단순 칼날
+        ctx.fillStyle = blade;
+        ctx.fillRect(16, -4, 89, 8);
+
+        ctx.restore();
+      }
+    }
+
+    // 게임 종료
+    function endGame() {
+      isPlaying = false;
+      isPaused = false;
+      if (animationId) cancelAnimationFrame(animationId);
+
+      const elapsedMs = Math.max(0, performance.now() - gameStartTime - pausedTotalTime);
+      const totalSec = Math.floor(elapsedMs / 1000);
+      const min = String(Math.floor(totalSec / 60)).padStart(2, "0");
+      const sec = String(totalSec % 60).padStart(2, "0");
+
+      finalLevelEl.textContent = `LV.${level}`;
+      bestLevelEl.textContent = `LV.${bestLevel}`;
+      finalTimeEl.textContent = `${min}:${sec}`;
+      finalKillsEl.textContent = String(totalKills);
+
+      gameOverScreen.classList.remove("hidden");
+      playBeep(150, 0.4);
+    }
+
+    // 게임 시작 / 리셋
+    function startGame() {
+      playerPos = { x: canvas.width / 2, y: canvas.height / 2 };
+      targetPos = { x: canvas.width / 2, y: canvas.height / 2 };
+      items = [];
+      floatingTexts = [];
+      effects = [];
+
+      lives = MAX_LIVES;
+      level = 1;
+      exp = 0;
+      totalKills = 0;
+      skillLevels = { electric: 0, fire: 0, poison: 0, water: 0 };
+      lastSkillId = null;
+
+      gameStartTime = performance.now();
+      pausedTotalTime = 0;
+      lastAttackTime = performance.now();
+      swordSwingEnd = 0;
+      lastSpawnTime = 0;
+      lastBossMinute = 0;
+      playerHitInvulUntil = 0;
+
+      startScreen.classList.add("hidden");
+      gameOverScreen.classList.add("hidden");
+      skillScreen.classList.add("hidden");
+
+      isPlaying = true;
+      isPaused = false;
+      animationId = requestAnimationFrame(gameLoop);
+    }
+
+    startBtn.addEventListener("click", startGame);
+    restartBtn.addEventListener("click", startGame);
+
+    // 메인 게임 루프
+    function gameLoop(now) {
+      if (!isPlaying) return;
+      animationId = requestAnimationFrame(gameLoop);
+      if (isPaused) return;
+
+      const elapsedMs = Math.max(0, now - gameStartTime - pausedTotalTime);
+      const elapsedSec = Math.floor(elapsedMs / 1000);
+
+      // 배경 그리기
+      ctx.fillStyle = "#1f2937";
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+      // 은은한 격자 무늬
+      ctx.strokeStyle = "rgba(255,255,255,0.04)";
+      ctx.lineWidth = 1;
+      const gridSize = 48;
+      for (let x = 0; x < canvas.width; x += gridSize) {
+        ctx.beginPath();
+        ctx.moveTo(x, 0);
+        ctx.lineTo(x, canvas.height);
+        ctx.stroke();
+      }
+      for (let y = 0; y < canvas.height; y += gridSize) {
+        ctx.beginPath();
+        ctx.moveTo(0, y);
+        ctx.lineTo(canvas.width, y);
+        ctx.stroke();
+      }
+
+      // 플레이어 이동 (키보드)
+      const moveSpeed = 4.2;
+      if (keys["ArrowUp"] || keys["w"] || keys["W"]) targetPos.y -= moveSpeed * 1.4;
+      if (keys["ArrowDown"] || keys["s"] || keys["S"]) targetPos.y += moveSpeed * 1.4;
+      if (keys["ArrowLeft"] || keys["a"] || keys["A"]) targetPos.x -= moveSpeed * 1.4;
+      if (keys["ArrowRight"] || keys["d"] || keys["D"]) targetPos.x += moveSpeed * 1.4;
+
+      targetPos.x = Math.max(20, Math.min(canvas.width - 20, targetPos.x));
+      targetPos.y = Math.max(20, Math.min(canvas.height - 20, targetPos.y));
+
+      const pdx = targetPos.x - playerPos.x;
+      const pdy = targetPos.y - playerPos.y;
+      const pdist = Math.hypot(pdx, pdy);
+      if (pdist > 2) {
+        playerPos.x += (pdx / pdist) * Math.min(pdist, moveSpeed);
+        playerPos.y += (pdy / pdist) * Math.min(pdist, moveSpeed);
+      }
+
+      // 1분마다 보스 스폰
+      const currentMinute = Math.floor(elapsedMs / BOSS_INTERVAL_MS);
+      if (currentMinute > lastBossMinute) {
+        lastBossMinute = currentMinute;
+        spawnItem(true);
+      }
+
+      // 일반 좀비 스폰 (20초마다 추가 스폰)
+      const spawnInterval = Math.max(450, 1400 - Math.floor(elapsedSec / 20) * 120);
+      if (now - lastSpawnTime >= spawnInterval) {
+        lastSpawnTime = now;
+        const extraCount = 1 + Math.floor(elapsedSec / 20);
+        for (let k = 0; k < Math.min(extraCount, 4); k++) {
+          spawnItem(false);
+        }
+      }
+
+      // 1레벨이 오를 때마다 공격 속도가 0.05초(50ms)씩 빨라짐!
+      const currentAttackInterval = ATTACK_INTERVAL - (level - 1) * 50;
+      if (now - lastAttackTime >= currentAttackInterval) {
+        lastAttackTime = now;
+        performSwordAttack(now);
+      }
+
+      // 원소 시각 효과 그리기
+      for (let i = effects.length - 1; i >= 0; i--) {
+        const ef = effects[i];
+        ef.life -= 0.05;
+        if (ef.life <= 0) {
+          effects.splice(i, 1);
+          continue;
+        }
+        ctx.save();
+        ctx.globalAlpha = ef.life;
+        if (ef.type === "lightning") {
+          ctx.strokeStyle = "#facc15";
+          ctx.lineWidth = 3;
+          ctx.beginPath();
+          ctx.moveTo(ef.x1, ef.y1);
+          const mx = (ef.x1 + ef.x2) / 2 + (Math.random() - 0.5) * 24;
+          const my = (ef.y1 + ef.y2) / 2 + (Math.random() - 0.5) * 24;
+          ctx.lineTo(mx, my);
+          ctx.lineTo(ef.x2, ef.y2);
+          ctx.stroke();
+        } else if (ef.type === "fire") {
+          ef.x += ef.vx;
+          ef.y += ef.vy;
+          ctx.fillStyle = ef.life > 0.5 ? "#facc15" : "#fb923c";
+          ctx.beginPath();
+          ctx.arc(ef.x, ef.y, 5 * ef.life, 0, Math.PI * 2);
+          ctx.fill();
+        } else if (ef.type === "poison") {
+          ef.y -= 0.8;
+          ctx.fillStyle = "#4ade80";
+          ctx.beginPath();
+          ctx.arc(ef.x, ef.y, ef.r, 0, Math.PI * 2);
+          ctx.fill();
+        } else if (ef.type === "water") {
+          ef.r += (ef.maxR - ef.r) * 0.18;
+          ctx.strokeStyle = "#38bdf8";
+          ctx.lineWidth = 5;
+          ctx.beginPath();
+          ctx.arc(ef.x, ef.y, ef.r, 0, Math.PI * 2);
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
+
+      // 좀비 이동 & 그리기 (초기 속도 1.0, 30초 기준 최대 1.8배)
+      const speedMultiplier = 1 + Math.min(0.8, (elapsedSec / 30) * 0.2);
+
+      for (let i = items.length - 1; i >= 0; i--) {
+        const z = items[i];
+        const dx = playerPos.x - z.x;
+        const dy = playerPos.y - z.y;
+        const dist = Math.hypot(dx, dy) || 1;
+
+        const isPoisoned = z.poisonUntil && now < z.poisonUntil;
+        const slowFactor = isPoisoned ? (z.poisonSlowFactor || 0.5) : 1;
+        const zSpeed = BASE_ZOMBIE_SPEED * speedMultiplier * slowFactor * (z.isBoss ? 0.85 : 1);
+
+        z.x += (dx / dist) * zSpeed;
+        z.y += (dy / dist) * zSpeed;
+
+        // 중독 오라
+        if (isPoisoned) {
+          ctx.fillStyle = "rgba(74, 222, 128, 0.28)";
+          ctx.beginPath();
+          ctx.arc(z.x, z.y, z.isBoss ? 34 : 20, 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        // 좀비 / 보스 이모지 그리기
+        ctx.font = z.isBoss ? "52px sans-serif" : "28px sans-serif";
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillText(z.isBoss ? "👹" : "🧟", z.x, z.y);
+
+        // 보스 체력 바
+        if (z.isBoss) {
+          const bw = 54;
+          const bh = 7;
+          ctx.fillStyle = "rgba(0,0,0,0.6)";
+          ctx.fillRect(z.x - bw / 2, z.y - 38, bw, bh);
+          ctx.fillStyle = "#ef4444";
+          ctx.fillRect(z.x - bw / 2, z.y - 38, bw * Math.max(0, z.hp / z.maxHp), bh);
+        }
+
+        // 플레이어와 충돌 체크 (체력 1 감소, 0이면 게임 오버)
+        const hitRadius = z.isBoss ? 32 : 20;
+        if (dist < hitRadius && now > playerHitInvulUntil) {
+          lives -= 1;
+          playerHitInvulUntil = now + 700;
+          addFloatingText(playerPos.x, playerPos.y - 35, "💔 -1", "#f87171");
+          playBeep(220, 0.15);
+
+          if (z.isBoss) {
+            // 보스와 부딪히면 보스를 살짝 밀쳐냄
+            z.x -= (dx / dist) * 60;
+            z.y -= (dy / dist) * 60;
+          } else {
+            items.splice(i, 1);
+          }
+
+          if (lives <= 0) {
+            endGame();
+            return;
+          }
+        }
+      }
+
+      // 칼과 플레이어 그리기
+      drawSwords(now);
+      if (now > playerHitInvulUntil || Math.floor(now / 80) % 2 === 0) {
+        drawPixelCharacter(playerPos.x, playerPos.y);
+      }
+
+      // 떠다니는 텍스트 그리기
+      for (let i = floatingTexts.length - 1; i >= 0; i--) {
+        const ft = floatingTexts[i];
+        ft.y -= 1.0;
+        ft.life -= 0.025;
+        if (ft.life <= 0) {
+          floatingTexts.splice(i, 1);
+          continue;
+        }
+        ctx.save();
+        ctx.globalAlpha = ft.life;
+        ctx.font = "bold 16px sans-serif";
+        ctx.fillStyle = ft.color;
+        ctx.textAlign = "center";
+        ctx.fillText(ft.text, ft.x, ft.y);
+        ctx.restore();
+      }
+
+      // 왼쪽 위 레벨(및 경험치) + 보유 원소 스킬 표시
+      ctx.font = "bold 22px sans-serif";
+      ctx.fillStyle = "#ffffff";
+      ctx.textAlign = "left";
+      ctx.textBaseline = "top";
+      const skillBadge = SWORD_SKILLS
+        .filter((s) => (skillLevels[s.id] || 0) > 0)
+        .map((s) => `${s.emoji}${skillLevels[s.id]}`)
+        .join(" ");
+      const badgeText = skillBadge ? ` ${skillBadge}` : "";
+      if (level >= MAX_LEVEL) {
+        ctx.fillStyle = "#facc15";
+        ctx.fillText(`LV.${level} (MAX)${badgeText}`, 20, 18);
+      } else {
+        ctx.fillText(`LV.${level} (${exp}/${EXP_PER_LEVEL})${badgeText}`, 20, 18);
+      }
+
+      // 오른쪽 위 경과 시간 + 바로 아래 남은 체력(하트) 표시
+      const minStr = String(Math.floor(elapsedSec / 60)).padStart(2, "0");
+      const secStr = String(elapsedSec % 60).padStart(2, "0");
+      ctx.textAlign = "right";
+      ctx.fillStyle = "#ffffff";
+      ctx.font = "bold 22px sans-serif";
+      ctx.fillText(`⏱️ ${minStr}:${secStr}`, canvas.width - 20, 18);
+
+      const hearts = "❤️".repeat(Math.max(0, lives)) + "🤍".repeat(Math.max(0, MAX_LIVES - lives));
+      ctx.font = "22px sans-serif";
+      ctx.fillText(hearts, canvas.width - 20, 48);
+    }
+  </script>
+</body>
+</html>
